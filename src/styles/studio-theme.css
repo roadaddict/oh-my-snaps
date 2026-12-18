@@ -529,11 +529,11 @@ body.sk2{--mut:var(--k-color-muted);--acc:var(--k-color-accent-a);--acc2:var(--k
 /* Brand: all-caps wordmark + logo, then the switch with more air before it. */
 body.sk2 #cs-brand-name{display:inline-flex;align-items:center;gap:10px}
 body.sk2 .sk2-mark{width:26px;height:26px;flex:none;display:block}
-/* Logo hover: the vermilion square lifts off the ink one and the light edge flashes. */
-body.sk2 .sk2-mark .sk2-mk-f{transition:transform .22s var(--k-motion-easing)}
-body.sk2 .sk2-mark .sk2-mk-l{transition:opacity .22s,stroke-width .22s}
-body.sk2 #cs-brand-name:hover .sk2-mk-f{transform:translate(2.5px,2.5px)}
-body.sk2 #cs-brand-name:hover .sk2-mk-l{opacity:1;stroke-width:1}
+/* Logo hover: the aperture lens subtly focuses and its catchlight brightens. */
+body.sk2 .sk2-mark .sk2-mk-f{transform-box:fill-box;transform-origin:center;transition:transform .24s var(--k-motion-easing)}
+body.sk2 .sk2-mark .sk2-mk-l{transition:opacity .22s}
+body.sk2 #cs-brand-name:hover .sk2-mk-f{transform:scale(1.07) rotate(12deg)}
+body.sk2 #cs-brand-name:hover .sk2-mk-l{opacity:1}
 @media (prefers-reduced-motion:reduce){body.sk2 .sk2-mark .sk2-mk-f{transition:none}}
 body.sk2 #cs-brand-tog{margin-left:22px}
 body.sk2 #cs-brand-tog::after{background:var(--k-color-toggle-b)}

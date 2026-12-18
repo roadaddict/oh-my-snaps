@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="17 17 66 66"><defs><clipPath id="c"><rect x="36" y="32" width="33" height="33"/></clipPath><radialGradient id="a" cx="69" cy="32" r="41.25" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff1e0"/><stop offset=".35" stop-color="#ff6a3a"/><stop offset=".7" stop-color="#b0200e"/><stop offset="1" stop-color="#7a1208"/></radialGradient><radialGradient id="b" cx="69" cy="32" r="41.25" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff1e0"/><stop offset=".4" stop-color="#ff7a4c"/><stop offset="1" stop-color="#ff2a10"/></radialGradient></defs><rect x="17" y="17" width="66" height="66" fill="#0b0b0a"/><rect x="21" y="21" width="48" height="44" fill="#f2f0ea"/><rect x="36" y="32" width="43" height="45" fill="#ff3b1f"/><g clip-path="url(#c)"><polygon points="36,32 69,32 36,65" fill="url(#a)"/><polygon points="69,32 69,65 36,65" fill="url(#b)"/><line x1="69" y1="32" x2="36" y2="65" stroke="#fff1e0" stroke-width=".35" opacity=".8"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="oms-ring" x1="16" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff8652"/>
+      <stop offset=".55" stop-color="#f05a28"/>
+      <stop offset="1" stop-color="#c43812"/>
+    </linearGradient>
+    <radialGradient id="oms-glass" cx="28" cy="27" r="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2a221f"/>
+      <stop offset=".7" stop-color="#151313"/>
+      <stop offset="1" stop-color="#0b0b0c"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0e0f12"/>
+  <path d="M11 22V13.5A2.5 2.5 0 0 1 13.5 11H22M42 11H50.5A2.5 2.5 0 0 1 53 13.5V22M53 42V50.5A2.5 2.5 0 0 1 50.5 53H42M22 53H13.5A2.5 2.5 0 0 1 11 50.5V42" fill="none" stroke="#f3f1eb" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="32" r="12.8" fill="url(#oms-glass)" stroke="url(#oms-ring)" stroke-width="4.2"/>
+  <circle cx="32" cy="32" r="4.8" fill="#f05a28"/>
+  <circle cx="36.2" cy="27.6" r="1.9" fill="#fff2e2" opacity=".92"/>
+</svg>

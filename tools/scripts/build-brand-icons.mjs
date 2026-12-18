@@ -1,26 +1,152 @@
-// Renders assets/brand/favicon.svg into the PNG icons and the 1200x630 link-preview image
-// (og-image.jpeg, used by WhatsApp/iMessage/Slack). Run: node tools/scripts/build-brand-icons.mjs
-import {chromium} from 'playwright';
-import fs from 'fs';
-const root=new URL('../../',import.meta.url).pathname;
-const svg=fs.readFileSync(root+'assets/brand/favicon.svg','utf8');
-const photo='data:image/webp;base64,'+fs.readFileSync(root+'site/assets/story/main1-1600.webp').toString('base64');
-const font='data:font/otf;base64,'+fs.readFileSync(root+'vendor/fonts/gramatika/GramatikaBold.otf').toString('base64');
-const b=await chromium.launch();const p=await b.newPage();
-// Home-screen icons get padding: iOS/Android round off the corners, so the mark sits in the
-// middle ~60% of a full-bleed dark square (mark spans x 21-79, y 21-77 in favicon.svg units).
-const padded=svg.replace(/viewBox="[^"]*"/,'viewBox="3 2 94 94"').replace('<rect x="17" y="17" width="66" height="66"','<rect x="0" y="0" width="100" height="100"');
-for(const [n,s,src] of [['icon-32.png',32,svg],['apple-touch-icon.png',180,padded],['icon-512.png',512,padded]]){
-  await p.setViewportSize({width:s,height:s});
-  await p.setContent(`<body style="margin:0">${src.replace('<svg ',`<svg width="${s}" height="${s}" style="display:block" `)}</body>`);
-  await p.screenshot({path:root+'assets/brand/'+n});
+// Renders assets/brand/favicon.svg into Web/PWA PNG icons, favicon.ico, og-image.jpeg,
+// and (with --all) native assets/*.png + Android mipmap/drawable icons and splash screens.
+// Run: node tools/scripts/build-brand-icons.mjs [--all]
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const includeNative = process.argv.includes('--all');
+const svg = fs.readFileSync(path.join(root, 'assets/brand/favicon.svg'), 'utf8');
+const photoPath = path.join(root, 'vendor/splash/sample.webp');
+const fontPath = path.join(root, 'vendor/fonts/gramatika/GramatikaBold.otf');
+const photo = 'data:image/webp;base64,' + fs.readFileSync(photoPath).toString('base64');
+const font = fs.existsSync(fontPath)
+  ? 'data:font/otf;base64,' + fs.readFileSync(fontPath).toString('base64')
+  : null;
+
+// Bare mark without the rounded background tile, for maskable/adaptive icons and light splashes.
+const bareMark = svg.replace(/<rect width="64" height="64" rx="14" fill="#0e0f12"\s*\/>/, '');
+const bareMarkLight = bareMark.replace('stroke="#f3f1eb"', 'stroke="#141414"');
+
+// Wrap a single PNG buffer inside a standard ICO header (1 entry).
+function pngToIco(pngBuf, size) {
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0); // reserved
+  header.writeUInt16LE(1, 2); // type = icon
+  header.writeUInt16LE(1, 4); // count = 1
+  const entry = Buffer.alloc(16);
+  entry.writeUInt8(size >= 256 ? 0 : size, 0);
+  entry.writeUInt8(size >= 256 ? 0 : size, 1);
+  entry.writeUInt8(0, 2); // palette
+  entry.writeUInt8(0, 3); // reserved
+  entry.writeUInt16LE(1, 4); // planes
+  entry.writeUInt16LE(32, 6); // bpp
+  entry.writeUInt32LE(pngBuf.length, 8);
+  entry.writeUInt32LE(header.length + entry.length, 12);
+  return Buffer.concat([header, entry, pngBuf]);
 }
-await p.setViewportSize({width:1200,height:630});
-await p.setContent(`<style>@font-face{font-family:G;src:url(${font})}body{margin:0;width:1200px;height:630px;background:#0b0b0a url(${photo}) center/cover;font-family:G;color:#f2efe8;position:relative}
-.s{position:absolute;inset:0;background:linear-gradient(90deg,rgba(11,11,10,.92) 0,rgba(11,11,10,.6) 55%,rgba(11,11,10,.1))}
-.c{position:absolute;left:72px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center}
-h1{font-size:92px;line-height:.9;margin:28px 0 0;font-weight:900}p{font-size:28px;color:#c9c5bb;margin:22px 0 0;max-width:560px;line-height:1.3}</style>
-<div class="s"></div><div class="c">${svg.replace('<svg ','<svg width="120" height="120" ')}<h1>OH MY SNAPS</h1><p>Gallery. Studio. Film Lab.<br>your photos, your workflow, your app</p></div>`);
-await p.evaluate(()=>document.fonts.ready);
-await p.screenshot({path:root+'assets/brand/og-image.jpeg',type:'jpeg',quality:82});
-await b.close();
+
+const tileHtml = (mark, bg, pct, size, radius = 0) =>
+  `<div style="width:${size}px;height:${size}px;background:${bg};border-radius:${radius}px;display:flex;align-items:center;justify-content:center;overflow:hidden">${mark.replace('<svg ', `<svg width="${Math.round(size * pct)}" height="${Math.round(size * pct)}" style="display:block" `)}</div>`;
+
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage();
+
+  async function shot(width, height, html, outRel, { type = 'png', quality, omitBackground = false } = {}) {
+    await page.setViewportSize({ width, height });
+    await page.setContent(`<body style="margin:0;background:transparent">${html}</body>`);
+    await page.evaluate(() => document.fonts.ready);
+    const outPath = path.join(root, outRel);
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    return await page.screenshot({
+      path: outPath,
+      type,
+      ...(quality ? { quality } : {}),
+      omitBackground,
+    });
+  }
+
+  // Web/PWA icons + root favicon.ico
+  const icon32 = await shot(32, 32, tileHtml(bareMark, '#0e0f12', 0.84, 32, 7), 'assets/brand/icon-32.png', { omitBackground: true });
+  fs.writeFileSync(path.join(root, 'favicon.ico'), pngToIco(icon32, 32));
+  await shot(180, 180, tileHtml(bareMark, '#0e0f12', 0.72, 180), 'assets/brand/apple-touch-icon.png');
+  await shot(512, 512, tileHtml(bareMark, '#0e0f12', 0.68, 512), 'assets/brand/icon-512.png');
+
+  // Open Graph banner (1200x630)
+  const fontFace = font ? `@font-face{font-family:G;src:url(${font})}` : '';
+  const ogHtml = `<style>${fontFace}
+    .og-wrap{position:relative;width:1200px;height:630px;background:#0e0f12;color:#f3f1eb;font-family:${font ? "'G'," : ''}system-ui,sans-serif;overflow:hidden}
+    .og-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 52%}
+    .scrim{position:absolute;inset:0;background:linear-gradient(95deg,rgba(10,11,14,.92) 0%,rgba(10,11,14,.70) 46%,rgba(10,11,14,.16) 100%)}
+    .content{position:absolute;left:76px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center}
+    h1{font-size:84px;line-height:.94;margin:28px 0 0;font-weight:800;letter-spacing:-.02em}
+    p{font-size:26px;color:#dedad1;margin:20px 0 0;max-width:680px;line-height:1.4;font-family:system-ui,sans-serif}
+  </style>
+  <div class="og-wrap">
+    <img class="og-bg" src="${photo}" alt="">
+    <div class="scrim"></div>
+    <div class="content">
+      ${svg.replace('<svg ', '<svg width="112" height="112" style="display:block" ')}
+      <h1>OH MY SNAPS</h1>
+      <p>Film Emulation · RAW Studio · Colour Grading<br>Private on your device.</p>
+    </div>
+  </div>`;
+  await shot(1200, 630, ogHtml, 'assets/brand/og-image.jpeg', { type: 'jpeg', quality: 86 });
+
+  if (includeNative) {
+    // Generic native app icon + splash templates
+    await shot(1024, 1024, tileHtml(bareMark, '#0e0f12', 0.70, 1024), 'assets/icon-only.png');
+    await shot(2732, 2732, tileHtml(bareMark, '#0e0f12', 0.28, 2732), 'assets/splash-dark.png');
+    await shot(2732, 2732, tileHtml(bareMarkLight, '#f2f0ea', 0.28, 2732), 'assets/splash.png');
+
+    // Android mipmap launcher icons + adaptive foregrounds
+    const mipmaps = [
+      ['mdpi', 48, 108],
+      ['hdpi', 72, 162],
+      ['xhdpi', 96, 216],
+      ['xxhdpi', 144, 324],
+      ['xxxhdpi', 192, 432],
+    ];
+    for (const [density, legacySize, fgSize] of mipmaps) {
+      const dir = `android/app/src/main/res/mipmap-${density}`;
+      await shot(
+        legacySize,
+        legacySize,
+        tileHtml(bareMark, '#0e0f12', 0.72, legacySize, Math.round(legacySize * 0.22)),
+        `${dir}/ic_launcher.png`,
+        { omitBackground: true },
+      );
+      await shot(
+        legacySize,
+        legacySize,
+        tileHtml(bareMark, '#0e0f12', 0.68, legacySize, Math.round(legacySize / 2)),
+        `${dir}/ic_launcher_round.png`,
+        { omitBackground: true },
+      );
+      await shot(
+        fgSize,
+        fgSize,
+        tileHtml(bareMark, 'transparent', 0.56, fgSize),
+        `${dir}/ic_launcher_foreground.png`,
+        { omitBackground: true },
+      );
+    }
+
+    // Android splash screens (matching every existing density dimension)
+    const splashes = [
+      ['drawable', 480, 320],
+      ['drawable-land-mdpi', 480, 320],
+      ['drawable-land-hdpi', 800, 480],
+      ['drawable-land-xhdpi', 1280, 720],
+      ['drawable-land-xxhdpi', 1600, 960],
+      ['drawable-land-xxxhdpi', 1920, 1280],
+      ['drawable-port-mdpi', 320, 480],
+      ['drawable-port-hdpi', 480, 800],
+      ['drawable-port-xhdpi', 720, 1280],
+      ['drawable-port-xxhdpi', 960, 1600],
+      ['drawable-port-xxxhdpi', 1280, 1920],
+    ];
+    for (const [folder, w, h] of splashes) {
+      const markPx = Math.round(Math.min(w, h) * 0.28);
+      const html = `<div style="width:${w}px;height:${h}px;background:#0e0f12;display:flex;align-items:center;justify-content:center">${bareMark.replace('<svg ', `<svg width="${markPx}" height="${markPx}" style="display:block" `)}</div>`;
+      await shot(w, h, html, `android/app/src/main/res/${folder}/splash.png`);
+    }
+  }
+} finally {
+  await browser.close();
+}
+
+console.log(`Generated brand assets${includeNative ? ' (including native + Android)' : ''}.`);
