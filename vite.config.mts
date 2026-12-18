@@ -192,7 +192,6 @@ export default defineConfig({
           '**/vendor/heif/**',
           '**/vendor/libraw/**',
           '**/vendor/mediabunny/**',
-          '**/vendor/web/**',
           '**/coi-serviceworker*.js',
           '**/*.wasm',
           '**/flashraw*',
