@@ -1,0 +1,1169 @@
+{
+  "_readme": "Stable-ID spec for the Editor UX/wireframe alignment pass. Each item: category (bug|topbar|context-menu|library-sidebar|looks-panel), status (open|fixed|backlog), source (verbatim ask), wireframeRef (source line in the .dc.html when the wireframe governs this item, else null), check (the test/check name that will assert it once written, else null). Update status in place as work lands \u2014 do not delete entries. See the removed HANDOVER_EDITOR.md (git history) and the approved plan for the process this file is part of.",
+  "items": {
+    "E1": {
+      "category": "bug",
+      "status": "open",
+      "source": "scrolling and zooming very buggy when full res is enabled",
+      "wireframeRef": null,
+      "check": "perf:test + manual full-res scroll/zoom probe",
+      "note": "Diagnosed: wheel/pan paths never set _fxPreviewInteracting (chromasmith-22.html:14930,14969-14972), unlike sliders (:9779-9788). Fix = extend existing rAF+interacting pattern to wheel/pan."
+    },
+    "E2": {
+      "category": "bug",
+      "status": "open",
+      "source": "reset sometimes doesn't reset the photo",
+      "wireframeRef": null,
+      "check": "editor_wireframe_behaviour.mjs: reset-restores-defaults",
+      "note": "COULD NOT REPRODUCE 2026-09-09 via the real UI path (gear menu > Reset all edits > confirm dialog > OK) \u2014 the behaviour test for this (editor_wireframe_behaviour.mjs) PASSES: an Exposure change correctly reverts to 0. Found one thing while investigating that COULD explain an intermittent no-op: fxResetAll() (chromasmith-22.html) has an early guard `if(!fxHistory.length)return;` \u2014 if fxHistory were ever empty when this fires, reset would silently do nothing with no error. fxHistory is seeded to length 1 on every photo load (line ~9568), so this shouldn't normally be reachable, but not fully ruled out as the 'sometimes' trigger (e.g. a race during a slow photo load). Also worth checking: does the confirm dialog ever get dismissed/cancelled by an accidental Escape or outside click that a user might not notice, reading as 'reset did nothing'? Needs a real repro from the user (which action sequence, which photo state) before chasing further \u2014 left open, not closed."
+    },
+    "E3": {
+      "category": "bug",
+      "status": "fixed",
+      "source": "reset doesn't need a check for confirmation given an undo can fix it",
+      "wireframeRef": null,
+      "check": null
+    },
+    "E4": {
+      "category": "bug",
+      "status": "open",
+      "source": "when you decrease the size of the app, the photos get squeezed instead of shrinking in size",
+      "wireframeRef": null,
+      "check": "editor_responsive_qa.mjs: ASPECT (checkAspectRatioInvariant, wireframe_checks_lib.mjs)",
+      "note": "Check now wired and running (2026-09-09) across 8 viewports 700-1440px, no ASPECT finding yet at those widths \u2014 the reported squeeze may need narrower widths or a specific interaction (e.g. dragging the OS window, not the swept viewport sizes) to reproduce; re-check with a live manual resize before considering this not reproducible."
+    },
+    "E5": {
+      "category": "bug",
+      "status": "fixed",
+      "source": "flag updates in the sidebar (library) but not in the top bar, and the top bar flagging is stuck on the previous photo when switching photos",
+      "wireframeRef": null,
+      "check": "state-leak sweep (wireframe_checks_lib.mjs)",
+      "note": "Fixed in an earlier part of this session (setLabel/setFavorite/openInEditorInner in library-ui.js all call window.fxUpdateFlagBtns() to resync the Editor topbar flag buttons) but the spec status was never updated to reflect it until now (2026-09-09) -- caught only because it was re-verified live rather than trusted from the old commit message. Added test/library_flag_state_leak.mjs (Playwright, wired into playwright.config.mjs): flags photo A Pick, switches to photo B (flag must not leak), switches back to A (flag must persist/resync). Passes."
+    },
+    "E6": {
+      "category": "bug",
+      "status": "fixed",
+      "source": "[found by tooling, not user-reported, 2026-09-08] the docked Library filmstrip (#lib-overlay, left column in deskx) does not re-theme at all \u2014 toggleTheme()/body.light never changes its background/text/border colours, which stay on dark tokens regardless of theme.",
+      "wireframeRef": null,
+      "check": "editor_wireframe_diff.mjs: filmstrip zone borderColor/backgroundColor/color",
+      "note": "2026-09-09: ROOT CAUSE FIXED. #lib-overlay keeps its OWN theme class (.lib-light) separate from body.light, only synced from its own boot/click handlers, never when the Editor's toggleTheme()/fxSetTheme() ran (they share the 'csTheme' localStorage KEY but were never wired to react to each other live). Added window.chromasmithSyncLibTheme (desktop/library-ui.js) called from both chromasmith-22.html theme functions, and made the Library's own opt.onclick set body.light in the reverse direction too \u2014 now genuinely two-way. Verified live in the Browser pane, both directions, both themes (confirmed via a hard cache-bust after an unrelated Browser-pane script-caching artifact briefly made the fix look broken). backgroundColor/color findings now clear. RESIDUAL, still open: a borderColor finding remains \u2014 the dock's border mixes light/dark per-side colours in light theme (a narrower, separate CSS gap from the theme-sync bug just fixed), left as a visible failing finding rather than allowlisted. 2026-09-09 (follow-up): border-colour residual re-checked live in the Browser pane (docked, light theme, .lib-light applied, tab active/inactive, photo loaded) across every bordered element in the filmstrip (#lib-overlay, #lib-side, .lib-side-tabs, both tab buttons, #lib-top, .lib-dock-resizer) via getComputedStyle per side \u2014 every visible (non-zero-width) border resolved to the same theme-correct hairline token, no mismatch found. User independently confirmed the docked filmstrip's border looks consistent in light theme on the real app. Marking FIXED (not reproducible); the only mismatches found were 0px-width sides falling back to currentColor, invisible and already noted as a known non-issue in the code's own comment (library-ui.js ~line 785)."
+    },
+    "E7": {
+      "category": "bug",
+      "status": "closed",
+      "source": "[found by tooling, not user-reported, 2026-09-08] intermittent (roughly half of runs observed): in light theme, once a photo is loaded, the topbar/undo-cluster/rail/tool-panel text colour reverts to the DARK-theme colour (white) even though body.light is set. Same inputs, different result across runs.",
+      "wireframeRef": null,
+      "check": "editor_wireframe_diff.mjs: topbar/rail/panel color, [light/photo] state",
+      "note": "Scoped into this pass per user 2026-09-08. RESOLVED 2026-09-10: root cause was NOT a CSS/theme bug \u2014 --txt/body.light were always correct. The real cause is chromasmithForceLibraryReady() (desktop/library-ui.js, boot watchdog) winning a timing race against the harness's own load/settle window and force-flipping the Library into full-view takeover (body.lib-full, hides #fx-deskbar) mid-run; whatever remained visible then read different computed styles across the board, with color being the property most often reported. Confirmed by 4x clean reruns of editor_wireframe_diff.mjs against an unmodified tree: 16 findings \u2192 0 \u2192 0 \u2192 0. Mitigated by widening the watchdog's initial grace period 10000ms\u219216000ms (chromasmith-22.html, window.bumpBootSplashWatchdog) so real boot has more room before the safety valve fires, cutting the race window with the harness."
+    },
+    "E8": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "[found by tooling, not user-reported, 2026-09-09] the wireframe's View menu has an Appearance (Dark/Light) section that didn't exist in the app at all.",
+      "wireframeRef": "Editor (Developer) View.dc.html:1684-1686",
+      "check": "editor_wireframe_inventory.mjs: viewmenu zone",
+      "note": "User decision 2026-09-09: add it, under the system gear (#fx-overflow/#fx-overflow-menu), matching Library's own gear/View menu Appearance group exactly (desktop/library-ui.js #lib-view-menu). Both already shared the same 'csTheme' localStorage key. Added fxSetTheme(mode) (chromasmith-22.html, near toggleTheme()) and rebuilt ovfBuild()'s theme row into a grp-label + two checkmarked .opt rows. Found and fixed a real bug in the same change: rebuilding the menu (ovfBuild()) from inside the click handler detached the clicked button mid-event, breaking the document-level click-outside-closes listener's closest() check and incorrectly closing the menu on every theme click \u2014 fixed by toggling the .on class directly instead of rebuilding, matching Library's own syncViewMenuChecks() approach. Verified live (Browser pane): menu stays open, checkmark moves, body.light toggles correctly."
+    },
+    "B1": {
+      "category": "backlog",
+      "status": "backlog",
+      "source": "[found by tooling, 2026-09-09] the topbar zoom cluster has 1:1 (loupe) and Full-res preview toggle buttons alongside the slider+%/Fit that 3.1.7/3.1.12 already restructure. Not on the user's original list.",
+      "wireframeRef": null,
+      "check": null,
+      "note": "User decision 2026-09-09: keep both for now (real, useful functionality the static wireframe never modeled), backlog a longer-term simplification of the zoom cluster's visual density."
+    },
+    "3.1.1": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "undo/redo buttons feel not aligned to the rest of the buttons",
+      "wireframeRef": ".dc.html:41-43 .undogrp wrapper",
+      "check": "editor_wireframe_diff.mjs: undogrp pair",
+      "note": "Fixed 2026-09-09: undo/redo wrapped in a new .fx-undogrp div matching the wireframe .undogrp (Editor (Developer) View.dc.html:41-43) \u2014 outer border (8px radius, var(--bdr)), square inner button corners, hairline divider between the two. editor_wireframe_diff.mjs's undo/redo cluster pair was pointed at #fx-deskbar as a stand-in (no real wrapper existed); repointed at .fx-undogrp for a genuine comparison. Resolved borderColor/borderRadius findings across both themes."
+    },
+    "3.1.2": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "undo/redo/export/show original should be greyed out and not clickable when they cannot be used",
+      "wireframeRef": null,
+      "check": "disabled-state audit (wireframe_checks_lib.mjs)",
+      "note": "Fixed 2026-09-09, deskbar only (Show original \u2014 3.1.11 \u2014 is not yet in the deskbar, tracked separately): Undo/Redo now use the real disabled attribute, synced by fxSyncTopbarDisabled() from fxHistoryPush/fxUndo/fxRedo and at boot (undo<=0/redo>=length-1). Export mirrors the existing #btn-fx-export disabled state via a MutationObserver, same pattern already used for #fx-fab-export. New CSS: .fx-db:disabled{opacity:.35;pointer-events:none} matches the wireframe .ibtn.disabled. Verified live via a Playwright probe: boot (no photo) all 3 disabled; after photo load export enables, undo/redo stay disabled (fresh history); after one slider edit undo enables, redo stays disabled."
+    },
+    "3.1.3": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "edit history timeline doesn't work",
+      "wireframeRef": ".dc.html #history-menu",
+      "check": "dead-control probe (checkDeadControls)",
+      "note": "FIXED 2026-09-09 together with 3.1.4 \u2014 DIAGNOSED (subagent): it wasn't dead, it was the WRONG popover. #btn-export-history (fxToggleHistoryPopover) only ever showed Library export versions, never the in-session edit stack (fxHistory) \u2014 a user clicking it expecting edit history saw only exports or nothing. Fixed by the 3.1.4 merge below."
+    },
+    "3.1.4": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "edit history timeline should be combined with export timeline",
+      "wireframeRef": ".dc.html #history-menu",
+      "check": "editor_wireframe_behaviour.mjs: combined history menu",
+      "note": "FIXED 2026-09-09: fxToggleTimelinePopover() (chromasmith-22.html) now fetches export history (if the Library backend exposes chromasmithGetExportHistory) and merges it with the in-session fxHistory undo stack into ONE list sorted newest-first (export ts\u00d71000 to match fxHistory's ms timestamps), each row tagged 'Edit' or an export-version chip. #btn-export-history's onclick was retargeted to the same fxToggleTimelinePopover(), and the now-dead fxToggleHistoryPopover()/#fx-history-popover were retired. Verified live: real edit-history rows render sorted correctly with the current entry highlighted; both buttons open the identical combined popover."
+    },
+    "3.1.5": {
+      "category": "topbar",
+      "status": "open",
+      "source": "gamut warning button doesn't work",
+      "wireframeRef": null,
+      "check": "dead-control probe (checkDeadControls)",
+      "note": "DIAGNOSED LIVE 2026-09-09, NOT a dead-control bug \u2014 the toggle, uniform plumbing, and shader branch are all correctly wired (confirmed: fxGamutWarn flips, .on class updates, render() receives gamutWarn). The shader's OWN comment (chromasmith-22.html ~6360, 'KNOWN SCOPE LIMIT') explains why nothing visibly changes for a normal edit: the 'lut' FBO is an 8-bit RGBA texture, so basicAdjust/curves/masks clipping (a big Exposure push, confirmed tested at slider=100 \u2014 canvas hash genuinely didn't change) is already hard-clamped by the GPU texture write BEFORE the gamut check ever runs. Only clipping introduced AFTER that point (grain's unclamped addition, print-LUT output) is currently catchable \u2014 not tested live yet. This makes the feature effectively invisible for the most common trigger (exposure/highlight recovery), which is very likely why the user experiences it as 'doesn't work' even though it isn't dead code. The code already names its own fix: force hdrIntermediate (RGBA16F) whenever the toggle is on, to extend coverage upstream of the 8-bit clamp. NOT implemented \u2014 real shader/perf tradeoff, needs a decision before touching it (see plan)."
+    },
+    "3.1.6": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "gamut button should be removed but can be enabled from the View menu bar",
+      "wireframeRef": ".dc.html #view-menu",
+      "check": "editor_wireframe_inventory.mjs: topbar zone",
+      "note": "Fixed 2026-09-09: standalone #btn-gamut-warn button removed from the canvas overlay (#fx-preview-tools). New View menu (#fx-view/#fx-view-menu, viewMenuBuild() in chromasmith-22.html) holds Show gamut warning + Appearance, matching Editor (Developer) View.dc.html:215 (#btn-view-menu). Gamut toggle also removed from the Tools menu (was duplicated there); Appearance also removed from the overflow (...) menu (was duplicated there) \u2014 single source now."
+    },
+    "3.1.7": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "zoom: remove +/-, keep the bar; double-click resets to 100%; don't show zoom size unless hovering/clicking",
+      "wireframeRef": ".dc.html .zoomctl .zpct",
+      "check": "editor_wireframe_behaviour.mjs: zoom hover/dblclick",
+      "note": "Fixed 2026-09-09: removed the +/- zoom-step buttons; slider double-click calls zoomFit() (app semantic: fit whole image, not reset-to-100% like the wireframe literal \u2014 matches the plan decision \"double-click fits\"); % readout is hover/drag-only (opacity 0 by default, shown via :hover or a new .active class the slider toggles on mousedown, cleared on any window mouseup \u2014 mirrors the wireframe zoomctl JS at Editor (Developer) View.dc.html:454-458). No keyboard shortcut added yet for jump-to-100% (deferred \u2014 needs a free key picked without live testing of every existing binding)."
+    },
+    "3.1.8": {
+      "category": "topbar",
+      "status": "open",
+      "source": "remove the three dots and move those options under a new Tools button in the menu bar",
+      "wireframeRef": ".dc.html #btn-tools / #tools-menu",
+      "check": "editor_wireframe_inventory.mjs: topbar zone"
+    },
+    "3.1.9": {
+      "category": "topbar",
+      "status": "open",
+      "source": "move export and all fx to the right",
+      "wireframeRef": ".dc.html .topbar 1fr auto 1fr grid",
+      "check": "editor_wireframe_diff.mjs: topbar pair; editor_responsive_qa.mjs OVERLAP",
+      "note": "editor_responsive_qa.mjs (new 2026-09-09) confirms this live: at 1440x900 #db-title-name/#db-title-status genuinely overlap the zoom cluster buttons (Zoom in, Fit, 1:1, Full res, flag). Expected until the 1fr-auto-1fr grid lands."
+    },
+    "3.1.10": {
+      "category": "topbar",
+      "status": "open",
+      "source": "make sure the title is centered",
+      "wireframeRef": ".dc.html .tb-title",
+      "check": "editor_wireframe_diff.mjs: topbar pair; editor_responsive_qa.mjs OVERLAP",
+      "note": "Same overlap evidence as 3.1.9 \u2014 the title isn't centered/isolated in its own grid track yet, so it collides with neighbouring controls instead of just sitting off-center."
+    },
+    "3.1.11": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "change the icon for see original",
+      "wireframeRef": null,
+      "check": null,
+      "note": "Fixed 2026-09-09: #btn-before (Show original) used ICONS.compare, a half-filled circle that reads as a before/after split-view glyph, not \"see the original\". New ICONS.showOriginal (eye shape) matches the wireframe #btn-before (Editor (Developer) View.dc.html:185). compare itself is untouched (still used by the Color Copy reference-image drop zone)."
+    },
+    "3.1.12": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "get rid of fit button",
+      "wireframeRef": null,
+      "check": "editor_wireframe_inventory.mjs: topbar zone",
+      "note": "Fixed 2026-09-09: removed the \"Fit\" text button from #fx-zoom-ctrl; zoomFit() now reachable via the zoom slider double-click (see 3.1.7)."
+    },
+    "3.1.13": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "full res button can be replaced with an icon",
+      "wireframeRef": ".dc.html .ibtn",
+      "check": null,
+      "note": "Fixed 2026-09-09: #btn-fx-fullres is now icon-only (ICONS.fullres, same glyph as the wireframe #btn-fullres, Editor (Developer) View.dc.html:186), reusing the .zc-ic sizing class the removed zoom +/- buttons (3.1.7) left free. The .on active-state highlight (background:var(--acc)) still applies."
+    },
+    "3.1.14": {
+      "category": "topbar",
+      "status": "fixed",
+      "source": "clicking and holding the undo button should reset the photo",
+      "wireframeRef": ".dc.html #btn-undo hold->history",
+      "check": "editor_wireframe_behaviour.mjs: hold-undo / shift-click-undo",
+      "note": "Fixed 2026-09-09: holding Undo (450ms, fxUndoMousedown/fxUndoMouseup) opens the merged edit+export history popover instead of undoing; shift-click calls fxResetAll() (fxUndoBtnClick). A Reset all edits row was also added to the bottom of the history popover itself. Hover title on the button reads \"Undo (\u2318Z) \u00b7 hold for edit history \u00b7 shift-click to reset\". Fixed a real bug found while wiring this up: the popovers own outside-click-closes listener treated the SAME click that ends a long-press (mouseup fires click on btn-undo-db) as an outside click and immediately re-closed what the hold just opened \u2014 exempted btn-undo-db the same way btn-history/btn-export-history already were. Verified live via a Playwright probe: a 600ms hold opens the popover (with the new Reset row present) and does NOT undo; a quick click does not open the popover. Reset itself still confirms (E3, tracked separately, not touched here)."
+    },
+    "3.2.1": {
+      "category": "context-menu",
+      "status": "fixed",
+      "source": "right click rate and flag renamed to Rate should also include hearting",
+      "wireframeRef": ".dc.html #ctx-rate",
+      "check": null,
+      "note": "Fixed 2026-09-09: submenu renamed \"Rate & flag\" -> \"Rate\"; added a hearting row (\u2661/\u2665 Add/Remove favorites, toggles setFavorite() for the selection) below Reject/Pick/Clear flag. Verified live via a Playwright probe: right-click menu text includes \"Rate\", \"\u2661 Add to favorites\", no leftover \"Rate & flag\"."
+    },
+    "3.2.2": {
+      "category": "context-menu",
+      "status": "fixed",
+      "source": "right click version & edit changed to Edit and doesn't need undo option",
+      "wireframeRef": ".dc.html .ctx-menu",
+      "check": null,
+      "note": "Fixed 2026-09-09 (rename only): submenu renamed \"Versions & edit\" -> \"Edit\". Did NOT remove \"Undo last reset\" \u2014 the code carries an explicit, reasoned justification (a misclick on a multi-photo selection could otherwise wipe edits with no recovery) that a literal reading of this item would contradict; left for the user to confirm before removing a deliberate safety net."
+    },
+    "3.2.3": {
+      "category": "context-menu",
+      "status": "fixed",
+      "source": "right click Merge needs renaming to Merge (beta)",
+      "wireframeRef": null,
+      "check": null,
+      "note": "Fixed 2026-09-09: submenu renamed \"Merge into\" -> \"Merge into (beta)\"."
+    },
+    "3.2.4": {
+      "category": "context-menu",
+      "status": "fixed",
+      "source": "right click Find Faces renamed to Scan Photos, greyed out if already scanned",
+      "wireframeRef": null,
+      "check": null,
+      "note": "Fixed 2026-09-09 (rename only, per the plan's Backlog section): context-menu item renamed \"Find faces in selection\" -> \"Scan photos\". Greying out already-scanned photos needs persisted per-photo scan state \u2014 still backlogged, not done here."
+    },
+    "3.2.5": {
+      "category": "context-menu",
+      "status": "fixed",
+      "source": "right click Export should have Quick export and Export custom (opens export sidebar)",
+      "wireframeRef": ".dc.html #ctx-export .sub",
+      "check": null,
+      "note": "Fixed 2026-09-09: context-menu Export is now a submenu \u2014 Quick export (unchanged libExportPaths, fires exportFX() immediately with whatever settings are already configured) and Export custom\u2026 (opens the photo(s) in the editor via openInEditor/openPathsInEditor and reveals the Export section, .fx-ctrl[data-fxsec=export], instead of firing right away). Verified live via a Playwright probe: clicking Export custom\u2026 leaves #panel-fx active and the export section un-collapsed."
+    },
+    "3.2.6": {
+      "category": "context-menu",
+      "status": "fixed",
+      "source": "editor sublist rotate and flip",
+      "wireframeRef": ".dc.html .ctx-menu .sub",
+      "check": null,
+      "note": "Already correct, just untracked -- found while auditing open items 2026-09-09. desktop/library-ui.js buildPathsMenu() already has submenu('Rotate & flip') with Rotate 90 CW/CCW + Flip horizontal/vertical as a nested sublist, exactly matching the wireframe (Editor (Developer) View.dc.html #ctx-rotateflip, lines 262-267). Right-clicking the open photo in the editor canvas routes to this same menu (chromasmith-22.html only intercepts a right-click on the EMPTY background around the photo, not the photo itself). Verified live via a Playwright probe: right-clicking the open photo shows the exact submenu text."
+    },
+    "3.2.7": {
+      "category": "context-menu",
+      "status": "backlog",
+      "source": "right click needs to include add to album",
+      "wireframeRef": null,
+      "check": null,
+      "note": "Needs an albums concept to exist first."
+    },
+    "3.2.8": {
+      "category": "context-menu",
+      "status": "fixed",
+      "source": "BUG: get info popup is always in the top right corner even when scrolling; should move with scroll and be draggable",
+      "wireframeRef": null,
+      "check": "popover anchoring (checkPopoverAnchoring)",
+      "note": "FIXED 2026-09-09. Diagnosed (subagent) then implemented: #lib-info was position:absolute anchored to #lib-main, its own scroll container \u2014 offsets resolve against #lib-main's box regardless of scrollTop, which is what made it look pinned to a fixed corner. Switched to position:fixed, appended to document.body (not #lib-main), with a viewport-clamped left/top restored from localStorage ('chromasmith_lib_info_pos'). Added drag: a mousedown listener on the stable `el` container itself (not on any child inside the innerHTML block, which is rebuilt on every meta/sidecar/clip-tag fetch \u2014 a listener there would be silently lost on the next re-render, same class of bug fixed earlier in ovfBuild()), gated to a data-drag-handle title row so text selection inside the panel still works. Verified live: renders fixed+viewport-positioned, drag moves and persists it, position survives re-render."
+    },
+    "3.3.1": {
+      "category": "library-sidebar",
+      "status": "fixed",
+      "source": "clicking the info button opens it in the sidebar which is mostly hidden outside the screen",
+      "wireframeRef": null,
+      "check": null,
+      "note": "FIXED 2026-09-09, same root cause and same fix as 3.2.8 (subagent diagnosis confirmed it): #lib-overlay is overflow:hidden and, in the docked deskx filmstrip mode, only 120-150px wide \u2014 a 232px panel that was a child of #lib-main (inside that overlay) got clipped to a sliver. Moving #lib-info to document.body with position:fixed (3.2.8's fix) makes it structurally immune to #lib-overlay's clipping regardless of dock width \u2014 verified live that el.parentElement === document.body."
+    },
+    "3.3.2": {
+      "category": "library-sidebar",
+      "status": "fixed",
+      "source": "sidebar size can be readjusted",
+      "wireframeRef": ".dc.html .filmstrip resizer",
+      "check": "editor_wireframe_behaviour.mjs: filmstrip resizer",
+      "note": "Fixed 2026-09-09: docked filmstrip (was hardcoded 120px) now has a drag handle (#lib-dock-resizer) widening it up to 420px, persisted to localStorage. Also fixed a related consistency bug: the Library/Develop tab pair was hardcoded to always show Library active (even while docked/actually in Develop) and was hidden entirely while docked \u2014 now shown (icon-only 150-220px, full text above) with a real active-state sync (syncSideTabs()). Verified live via screenshots at three widths."
+    },
+    "3.3.3": {
+      "category": "library-sidebar",
+      "status": "backlog",
+      "source": "remove cloud button; combine recents with pick-a-folder so Google/Lightroom/recent folders/new folder are all under one button; up/down arrows open the photo instead of just moving the selection",
+      "wireframeRef": null,
+      "check": null,
+      "note": "Descoped from this pass: Library information-architecture change in a different file, unrelated to the rest of this work. Own pass."
+    },
+    "3.4.1": {
+      "category": "looks-panel",
+      "status": "fixed",
+      "source": "BUG: Raw Profile should update based on photo type, greyed out if non-RAW",
+      "wireframeRef": null,
+      "check": "disabled-state audit (checkDisabledState)",
+      "note": "FIXED 2026-09-09: #sel-dcp was populated once at boot (initDcpSelect) and never touched again regardless of the current photo. Added fxSyncDcpProfileUI() (chromasmith-22.html, near updateWork()), called from updateWork() \u2014 the one function every photo-load/switch path already calls (27 sites) \u2014 disabling the select + setting an explanatory title when the current item has no rawFile. Verified live: loading a non-RAW PNG correctly disables it."
+    },
+    "3.4.2": {
+      "category": "looks-panel",
+      "status": "fixed",
+      "source": "dropdown menu style needs changing to match the rest of the app",
+      "wireframeRef": ".dc.html .select",
+      "check": "control-idiom self-consistency check",
+      "note": "Fixed 2026-09-09: .fx-select reskinned to match the wireframe .select-btn idiom (Editor (Developer) View.dc.html:123-127) -- fixed 32px pill height, 8px radius, var(--bdr-pill) border, custom SVG chevron replacing the native arrow (appearance:none), hover/disabled states -- while staying a real native <select> (keyboard/native-picker behavior untouched, unlike the wireframe which mocks it as a plain button). Applies globally, not just Looks. Verified live via screenshot: RAW profile select renders as a rounded pill with a chevron; rows that already use chip buttons (Input/Highlight response/Print) are unaffected since their <select> stays hidden there."
+    },
+    "3.4.3": {
+      "category": "looks-panel",
+      "status": "fixed",
+      "source": "Apply LUT box smaller, moved under Preset section, including LUT chart button, save to library, delete, download cube",
+      "wireframeRef": ".dc.html .presetbox",
+      "check": "editor_wireframe_inventory.mjs: panel zone (Looks)",
+      "note": "Fixed 2026-09-09 (re-verified 2026-09-09 via a safe window.__TAURI__ stub + real screenshot, see 3.4.5's note for the method): a new #fx-apply-lut-row wrapper groups the LUT dropzone + save/delete + chart/download buttons (previously three separate btn-rows with Google Photos/test-chart interleaved between them) into one bordered cluster, moved to after Highlight Response. \"Smaller\" (reduced visual weight vs the rest of the panel) is asserted by the border-top/reduced-margin treatment, not independently verified live."
+    },
+    "3.4.4": {
+      "category": "looks-panel",
+      "status": "fixed",
+      "source": "remove Google Photos button",
+      "wireframeRef": null,
+      "check": "editor_wireframe_inventory.mjs: panel zone (Looks)",
+      "note": "Fixed 2026-09-09: Google Photos import button (#btn-gp-import, in the Image Input card that fxDesktopFoldImageIntoLooks() folds into the Looks panel on desktop) is now hidden by that same function when window.__TAURI__ is true. Untouched on web/mobile \u2014 still a real import path there, and the Guide FAQ still documents it. Photos come from the OS Library on desktop anyway, making the button redundant clutter there specifically."
+    },
+    "3.4.5": {
+      "category": "looks-panel",
+      "status": "fixed",
+      "source": "Input moved right under Raw Profile as a dropdown",
+      "wireframeRef": ".dc.html .presetbox",
+      "check": "editor_wireframe_inventory.mjs: panel zone (Looks)",
+      "note": "Fixed 2026-09-09 (code review only, NOT screenshot-verified \u2014 see caveat below): fxDesktopReorderLooksPanel() (chromasmith-22.html, called from fxDesktopFoldImageIntoLooks right after the existing fold) moves Input (label+select+chips) to directly after the RAW profile row. Re-verified 2026-09-09 with a SAFE window.__TAURI__ stub (core.invoke rejects with a clear error instead of throwing TypeError, event.listen no-ops) -- zero page errors, and a real screenshot confirms the visible order matches exactly: RAW profile -> Input -> Print -> Highlight response -> Apply-LUT row, with the Preset section (empty/hidden pending real photo data in this stub, not a bug) correctly positioned between Input and Print, and Strength genuinely nested between the category chips and the tile grid inside it. Google Photos button confirmed absent from the Looks panel (still visible only in the unrelated canvas-empty-state hint link, which was explicitly out of scope). Not the literal native Tauri binary, but the real HTML/CSS/JS with only the IPC boundary stubbed -- a meaningfully stronger check than code review alone."
+    },
+    "3.4.6": {
+      "category": "looks-panel",
+      "status": "open",
+      "source": "BUG: Highlight Response doesn't seem to do anything to the photo",
+      "wireframeRef": null,
+      "check": "dead-control probe (checkDeadControls)",
+      "note": "DIAGNOSED LIVE 2026-09-09, same shape as 3.1.5 (not a dead-control bug): confirmed live that switching sel-tonemap to 'agx' produces zero canvas change with the test fixture (portrait.png, an 8-bit non-RAW PNG). Traced the shader (chromasmith-22.html useTonemap uniform, ~line 6266): the whole point of the AgX/BT.2390 rolloff is to preserve values ABOVE 1.0 (real highlight headroom) instead of hard-clamping \u2014 an 8-bit source with no values above 1.0 has nothing to roll off, so AgX/Standard/clamp all converge to the same output BY DESIGN. The control's own tooltip already says this ('Only visible once real RAW highlight headroom survives to the render'). Untested: whether it actually differs on a genuine blown-highlight RAW capture \u2014 that's the real thing to verify before concluding this is fully working, but the shader logic itself looks sound and matches its documentation. Likely a discoverability/UX problem (nothing tells the user why nothing happened on their photo), not dead code \u2014 separate from 3.4.7's 'should be moved' (a layout ask, independent of this)."
+    },
+    "3.4.7": {
+      "category": "looks-panel",
+      "status": "fixed",
+      "source": "Highlight Response should be moved",
+      "wireframeRef": null,
+      "check": null,
+      "note": "Fixed 2026-09-09 (re-verified 2026-09-09 via a safe window.__TAURI__ stub + real screenshot, see 3.4.5's note for the method): Highlight Response (label+select+chips) moved to after Print, just before the new Apply-LUT row -- a specific downstream spot was not given by the user, so it was placed with the other secondary/output-adjacent controls rather than in the primary Raw Profile/Input/Preset flow. Worth re-confirming placement once seen live, given 3.4.6 already flags this control as currently invisible in effect on non-RAW-headroom photos."
+    },
+    "3.4.8": {
+      "category": "looks-panel",
+      "status": "fixed",
+      "source": "Strength should be moved under Preset, between preset filter menu and the tiles, greyed until a preset is selected",
+      "wireframeRef": ".dc.html #strength-row",
+      "check": "disabled-state audit",
+      "note": "Fixed 2026-09-09 (re-verified 2026-09-09 via a safe window.__TAURI__ stub + real screenshot, see 3.4.5's note for the method): #row-lut-mix (Strength) moved via catsRow.insertAdjacentElement('afterend', strengthRow) to sit between #fx-looks-cats (the category filter chips) and #fx-looks (the tile grid), inside #fx-looks-ctrl -- matches \"between preset filter row and tiles\" precisely."
+    },
+    "3.4.9": {
+      "category": "looks-panel",
+      "status": "fixed",
+      "source": "Preset section should be expandable/contracted, fit 6 filters with internal scroll",
+      "wireframeRef": ".dc.html .presetbox collapse + .preset-grid",
+      "check": "editor_wireframe_behaviour.mjs: preset box collapse",
+      "note": "Fixed 2026-09-09: Preset section (#fx-looks-ctrl) has its own collapse/expand toggle (#fx-preset-head, chevron rotates, persisted to localStorage chromasmith_fx_preset_collapsed) independent of the whole panel-level collapse every .fx-ctrl already has. Grid max-height set to fit exactly 6 tiles (3 rows at the real 2-column deskx layout) with overflow-y:auto for the rest -- measured live (tiles render 118.625px tall, gap 6px -> 368px exact), not estimated; the FIRST attempt at this used the wrong selector (body.fx-deskb .looks-grid, 2 columns, beats the base 3-column rule under real deskx) and would have shipped inert. Verified live via Playwright: 0 page errors, collapse toggles both directions, grid clientHeight=368 with scrollHeight=7615 confirming the scroll actually engages for the other 116 tiles."
+    },
+    "3.4.10": {
+      "category": "looks-panel",
+      "status": "fixed",
+      "source": "arrow keys while selecting a preset should change the preset",
+      "wireframeRef": ".dc.html preset arrow-key nav",
+      "check": "editor_wireframe_behaviour.mjs: preset arrow-key nav",
+      "note": "Fixed 2026-09-10: #fx-looks (looks-grid) is now tabindex=0 with a keydown handler (initLookGalleryKeyNav) that moves a .kbd-focus cell Left/Right by 1 and Up/Down by the grid's LIVE column count, read every keypress via getComputedStyle(host).gridTemplateColumns.split(/\\s+/).length -- not hardcoded -- so it tracks the existing 3-col default and the 2-col .fx-deskb override without separate wiring (same lesson as virtMetrics in library_perf.mjs). Enter/Space applies the focused cell. Click and arrow-nav now share one fxPickLookCell() so .sel/selectLUT stay in sync either way."
+    },
+    "E9": {
+      "category": "bug",
+      "status": "fixed",
+      "source": "user: the docked Library filmstrip (left column in the Editor tab) shows a full toolbar (search, grid/list, rate/flag/favorite, sort, filters, view-menu) that isn't in the wireframe; the filmstrip should be treated as a genuinely different surface from the full Library view, not the full view with pieces conditionally hidden.",
+      "wireframeRef": "Editor (Developer) View.dc.html:71-84,227-248 (.filmstrip: fs-tabs + fs-head + fs-list only, no toolbar, at any width 90-280px)",
+      "check": "test/library_dock_states.mjs (state-matrix ARIA snapshot, 90/150/280px) + editor_wireframe_behaviour.mjs (theme-sync E6 tests)",
+      "note": "2026-09-09: Root cause was #lib-top (the full Library toolbar) staying display:flex while docked (body.deskx #lib-overlay:not(.full) never hid it) \u2014 confirmed live via a real screenshot from the user, and reproduced/measured in the Browser pane (199px of chrome above the tabs at every dock width). Architecture changed per user request: instead of a growing per-element CSS selector allowlist (previously 9 separate selectors across two rules, one miss \u2014 #lib-top \u2014 being exactly this bug), every full-view-only element now carries a single shared class, .lib-fullview-only, at its own definition site (#lib-top/#lib-filters/#lib-viewbar/#lib-bottom/#lib-filters-panel/#lib-collections/#lib-folders-header/#lib-tree/#lib-collections-post), and the docked-mode CSS collapses to ONE rule: body.deskx #lib-overlay:not(.full) .lib-fullview-only{display:none}. A future full-view-only feature is excluded by construction the moment it's tagged, instead of needing a matching CSS selector added elsewhere. Full-view (#lib-overlay.full) is untouched \u2014 the rule only fires under :not(.full) \u2014 verified live (toggled into full view, all elements still display:flex/block as before). One real regression found and fixed during verification: hiding #lib-top also hid #lib-view-menu-btn, the Library's own theme toggle, which broke editor_wireframe_behaviour.mjs's 'reverse direction' E6 test (confirmed via A/B against clean main \u2014 passes on main, failed with this change). User confirmed the theme toggle is meant to be a single system-wide control (already synced two-way with the Editor's own gear menu), so no replacement toggle was added to the dock; the test was updated to open full Library view first (where #lib-view-menu-btn still exists) rather than testing a docked-only trigger surface that no longer exists \u2014 verified the updated test can still fail (temporarily broke the real sync handler, confirmed RED, restored, confirmed GREEN). Single-column thumbnails at all three widths were already correct (#lib-grid's minmax(var(--lib-thumb),1fr) is inherently single-column at dock widths) \u2014 not a bug, no change made. Verification: test/library_dock_states.mjs 3/3 pass at 90/150/280px; full editor_wireframe_behaviour.mjs + wireframe_behaviour.mjs suite 90 passed / 1 failed (the pre-existing, documented E3 'not yet built' gap, unrelated); test/verify.py --editor shows the same 2 pre-existing failures confirmed via A/B against clean main (editor:inventory, editor:responsive-test \u2014 unrelated topbar/panel findings) plus E7's own-documented ~50% flakiness, none caused by this change."
+    },
+    "3.4.11": {
+      "category": "looks-panel",
+      "status": "open",
+      "source": "[found by tooling, 2026-09-09] tool panel carries 2 icons where the wireframe's panel carries 8",
+      "wireframeRef": "Editor (Developer) View.dc.html: .toolpanel / .tp-panel[data-panel=looks]",
+      "check": "editor:inventory ([panel] MISSING 6x icon)",
+      "note": "Surfaced when editor_gates.mjs first ran the inventory as part of npm test. Allowlisted in test/editor_wireframe_inventory_accepted.json pending this item. 2026-09-10: root cause confirmed, not yet fixed. [panel] maps to [data-fxsec=\"looks\"] (editor_wireframe_inventory.mjs:43), vs the wireframe's .tp-panel[data-panel=looks] (Editor (Developer) View.dc.html:290-352). The wireframe's 8 icons are 2 select-btn chevrons (Raw profile, Input) + 1 presetbox-head chevron + a lutrow with a LUT select-btn chevron and 4 ibtn icons (chart/save/delete/download) -- ALL of that lutrow plus the Raw-profile select currently live in the app's data-fxsec=\"image\" section (chromasmith-22.html ~1642-1675: sel-dcp, btn-lut-save/btn-lut-del/\"LUT chart\"/btn-lut-dl, all TEXT buttons), a different fx-ctrl than data-fxsec=\"looks\". The app's 2 current icons in-panel are the fx-ctrl-title section chevron and #fx-preset-chev (3.4.9). Real fix needs a decision, not just code: either move the Raw-profile select + the 4 LUT action buttons into data-fxsec=\"looks\" (matching the wireframe's panel grouping) and give the 4 action buttons icons, or accept the cross-section layout as a deliberate difference and re-baseline. Don't move code blind -- fxDesktopFoldImageIntoLooks() already relocates part of this section at runtime and depends on the current DOM split."
+    },
+    "3.4.12": {
+      "category": "looks-panel",
+      "status": "open",
+      "source": "[found by tooling, 2026-09-09] tool panel atom count: wireframe 24 vs app 25",
+      "wireframeRef": "Editor (Developer) View.dc.html: .toolpanel",
+      "check": "editor:inventory ([panel] atom count)",
+      "note": "One extra atom in the app. 2026-09-10: confirmed NOT the same root cause as 3.4.11 \u2014 it's independent of the missing-icons gap (fixing 3.4.11 by moving/iconifying the LUT row would change this count again, so re-diff after, don't assume it clears automatically). Current extra-atom candidates from the live report (test/output/editor_wireframe_inventory_report.json): app's \"Presets & Looks\" fx-ctrl-title text has no wireframe counterpart, and the panel's Input/Print rows render as custom chip-row buttons (chips-input/chips-tonemap/chips-print, each option a real <button>) where the wireframe has plain <select> dropdowns \u2014 that's a deliberate, already-shipped UX choice (chips > native select for touch), not a bug, so the fix is narrowing which atoms the comparison counts for that row rather than changing the UI."
+    },
+    "D1": {
+      "category": "panel-design",
+      "status": "done",
+      "source": "9 of the wireframe's 11 tool panels are placeholders ('<X> tools live here') \u2014 color, crop, detail, export, film, frame, info, masks, retouch have no design yet",
+      "wireframeRef": "Editor (Developer) View.dc.html:374-382",
+      "check": "editor:coverage (designed column)",
+      "note": "This is DESIGN work, not implementation work \u2014 nothing can be coded against a placeholder. Only `looks` and `adjust` are designed. Each panel becomes its own item as it is designed; see docs/editor-redesign-plan.md for the per-panel loop (design -> PAIRS entry -> spec item -> behaviour test -> implement). UPDATED 2026-09-11: all 11 wireframe tool panels now have designed content (npm run editor:coverage confirms 11/11 designed) \u2014 this item is resolved; per-panel remaining work is tracked via the individual spec/PAIRS entries, not here."
+    },
+    "D2": {
+      "category": "panel-design",
+      "status": "open",
+      "source": "4 app tool sections have no wireframe panel to live in: deconv, diag, image, wheels",
+      "wireframeRef": null,
+      "check": "editor:coverage (orphan list)",
+      "note": "DECIDED 2026-09-09 by the user: `wheels` (colour wheels) joins Color alongside curves/hsl/pointcolor; `deconv` (deconvolution sharpening) joins Detail alongside nr/lens. `image` needs no home \u2014 the app already folds Image Input into Looks on desktop (fxDesktopFoldImageIntoLooks), so the wireframe having no Image tab is correct; it stays its own tab on web/mobile where drag-drop is how a photo gets in. `diag` is a developer panel and stays out of the wireframe. IMPLEMENTATION: add 'wheels' to FX_GROUPS.color.members and 'deconv' to FX_GROUPS.detail.members (chromasmith-22.html) as part of designing/building those two panels \u2014 not as a standalone edit, since both panels are still placeholders in the wireframe (D1)."
+    },
+    "D3": {
+      "category": "panel-design",
+      "status": "fixed",
+      "source": "[found by tooling, 2026-09-09] wireframe has 11 tool panels but only 10 rail buttons \u2014 `crop` has a panel and no way to open it",
+      "wireframeRef": "Editor (Developer) View.dc.html:374 (tp-panel crop) vs the .rail button list",
+      "check": "editor:coverage (rail column)",
+      "note": "DECIDED 2026-09-09 by the user: the APP is right \u2014 crop keeps its own rail entry and the WIREFRAME was missing the button. Fixed in the wireframe (Editor (Developer) View.dc.html, .rail), inserted between Retouch and Masks to match the app's own rail order (see the RAIL_GROUP_BREAK comment in chromasmith-22.html: [Image Looks] [Adjust] [Color] [Detail Retouch] [Crop] [Masks] [Film] [Frame] [Export Info]). Icon is the Lucide crop glyph at the same 24x24 / stroke-width 2 / round-cap spec as the rail's other icons. No app change."
+    },
+    "R1": {
+      "category": "retouch-panel",
+      "status": "backlog",
+      "source": "rather than undo spot, it should be a delete spot with a selection similar to retouch",
+      "wireframeRef": null,
+      "check": null,
+      "panel": "retouch",
+      "note": "Interaction change, not a layout one \u2014 deferred out of the Retouch panel redesign (test/panel_proposals.mjs) for exactly this reason: proposal removed the old \"Undo spot\" button rather than restyling it, since replacing it with a real delete-a-specific-spot flow needs new interaction design (select a placed spot on the photo, then remove just that one) that a compare-page mockup cannot decide. Until this lands, undo is still \u2318Z / the gear-menu undo, same as every other tool."
+    },
+    "R2": {
+      "category": "export-panel",
+      "status": "backlog",
+      "source": "[found while proposing the Export panel redesign, 2026-09-10] the localStorage save/restore slider-settings pair, Style .json import/export, and the two Google Photos buttons (sign in, set OAuth client ID) were cut from the Export proposal as session/setup actions rather than export settings",
+      "wireframeRef": null,
+      "check": null,
+      "panel": "export",
+      "note": "The proposal (test/panel_proposals.mjs) removes these from Export but does not say where they land instead beyond \"belongs in the gear menu with the other session commands, which is where 'Save the current recipe' already half-lives.\" That relocation is undecided and unimplemented \u2014 flagging so it does not get lost between \"cut from Export\" and \"actually placed somewhere\". Needs a decision on which existing gear/overflow menu these join and in what grouping before implementation."
+    },
+    "R3": {
+      "category": "panel-design",
+      "status": "backlog",
+      "source": "[found while proposing the Info panel redesign, 2026-09-10] the proposed \"Scan this photo for faces\" button in the Info panel has no wired action for a single open photo",
+      "wireframeRef": null,
+      "check": null,
+      "panel": "info",
+      "note": "runFindFaces(photoIds) exists (desktop/library-ui.js:6762) and drives the Library's right-click \"Scan photos\" (renamed from \"Find Faces\" per an earlier item, see the item at source \"right click Find Faces renamed to Scan Photos\") \u2014 it is batch-oriented over Library selection state, not wired to fxImages[fxCurIdx] from the Editor. Needs a single-photo call path before the Info panel button can do anything."
+    },
+    "R4": {
+      "category": "bug",
+      "status": "backlog",
+      "source": "[found while proposing the Info panel redesign, 2026-09-10] the People section (fxRenderPeoplePanel) renders nothing \u2014 not even an empty state \u2014 for a photo with no it.path (e.g. drag-dropped rather than opened from the Library), or for a Library photo where face detection has not run yet",
+      "wireframeRef": null,
+      "check": null,
+      "panel": "info",
+      "note": "chromasmith-22.html: fxRenderPeoplePanel() returns early to el.innerHTML='' in both cases. Nobody reported this as a bug because the feature is invisible either way, which is exactly the problem \u2014 the redesigned Info panel (test/panel_proposals.mjs) adds a \"Scan this photo for faces\" affordance for the no-detection-yet case (see R3 for wiring it up), but the no-path case (drag-dropped photo) has no proposed treatment yet \u2014 worth deciding whether that state gets an explanation (\"open from your Library to use faces\") or stays silent."
+    },
+    "R5": {
+      "category": "bug",
+      "status": "backlog",
+      "source": "[found while implementing the Frame panel, 2026-09-10] the Borders section's header Reset button (fx-ctrl-title-reset) only becomes visible once a SLIDER differs from default (fxMarkModifiedSliders/.fx-mod), so changing only the border colour (cl-b1/cl-b2) without touching a thickness slider leaves the Reset button hidden even though the section has changed",
+      "wireframeRef": null,
+      "check": null,
+      "panel": "frame",
+      "note": "fxResetSection() itself was already extended (FR1) to correctly reset colours when clicked; the remaining gap is purely the VISIBILITY signal, which is slider-only. Fix needs either adding colour inputs to a fx-mod-equivalent tracked set, or a separate lightweight change-tracker for input[type=color]."
+    },
+    "R6": {
+      "category": "panel-design",
+      "status": "backlog",
+      "source": "[found while implementing the Frame panel, 2026-09-10] the Canvas section's real aspect-ratio picker (#cv-ar-chips, a wrapping row of tap chips built by cvBuildChips()) was left as-is rather than converted to the proposal's checklist-style .rlist layout",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=frame] .grp[data-fxsec=canvas] .rlist",
+      "check": null,
+      "panel": "frame",
+      "note": "A real UI redesign (different interaction shape, not a markup relocation), deferred rather than risked without a fresh design pass \u2014 Crop's ratio list was already corrected once this session after being drawn from a wrong reference screenshot, so converting Canvas's picker on the same kind of assumption seemed too risky to do inline. Background swatches, Custom colour and Zoom were already structurally correct and are untouched."
+    },
+    "R8": {
+      "category": "bug",
+      "status": "fixed",
+      "source": "[found while implementing the Color panel, 2026-09-10] test/panel_proposals.mjs's raw HTML for Point Color literally nests a <button class=info-i> inside a <button class=pick-btn> \u2014 invalid HTML that browsers auto-correct by closing the outer button early",
+      "wireframeRef": null,
+      "check": "editor:html-check (T4, test/editor_html_validity_check.mjs)",
+      "panel": "color",
+      "note": "Fixed in the real chromasmith-22.html implementation (info-i moved to a sibling of the button, CO1) and in the merged wireframe's Crop panel (Auto level button, CR1's merge). The full audit this note called for is now automated as T4's editor:html-check rather than a one-off grep \u2014 running it found two more instances in panel_proposals.mjs (Crop's Auto level, Masks' Refine edges) that this note hadn't caught by eye; all fixed directly in panel_proposals.mjs."
+    },
+    "R9": {
+      "category": "panel-design",
+      "status": "backlog",
+      "source": "[found while implementing the Color panel, 2026-09-10] Tone Curves/Color Mixer/Point Color/Colour Wheels each still have their reset action(s) as bottom-of-section buttons rather than moved into the header, unlike RT1/DT1/F1/FR1",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=color] .grp .rst",
+      "check": null,
+      "panel": "color",
+      "note": "Deferred because these are the first sections with a DUAL reset (e.g. curves' 'Reset channel' vs 'Reset all', hsl/pointcolor/wheels' 'Reset band/point' vs 'Reset all') \u2014 collapsing that into one header slot (the proposal's 'Reset | All' link) needs new per-section override logic, not just reusing _fxSectionResetOverride's single-action pattern. Bottom buttons still work correctly in the meantime."
+    },
+    "T8": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools themselves, 2026-09-10] editor_wireframe_inventory.mjs's INVENTORY_FN classifies every button/input/select/textarea/a as an atom to compare, but has no concept of DISABLED state \u2014 a button that's disabled=true (e.g. #btn-denoise-now before a RAW photo loads) reads identically to an enabled one",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "A control that's visually present but silently non-interactive (wrong disabled state, e.g. always-disabled or never-disabled when it should gate) is invisible to every current check. Add `disabled: !!child.disabled` to each atom and diff it the same way font-size is diffed. CLOSED (by a concurrent session, 2026-09-10/11): editor_wireframe_inventory.mjs's atom extraction now records `disabled: !!child.disabled` per control and diffs it via disabledSignatures()."
+    },
+    "T9": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] editor_wireframe_diff.mjs's PROPS list (fontFamily/fontSize/fontWeight/letterSpacing/lineHeight/backgroundColor/color/borderRadius/borderColor/borderWidth/boxShadow/height) never checks `width`, `padding`, or `gap`",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "A row could match on every checked property yet still be visibly cramped or oversized because its padding/gap drifted from the token scale \u2014 that class of regression has no gate at all right now. CLOSED (by a concurrent session): editor_wireframe_diff.mjs's PROPS list now includes 'width' (and the concurrent session's own comment records that 'padding'/'gap' were tried and reverted \u2014 see that file's own note on the repo-wide container-padding-vs-gap convention difference this immediately found)."
+    },
+    "T10": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] no check asserts that a NEW colour or spacing value introduced anywhere in chromasmith-22.html actually resolves to one of :root's own custom properties",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Same root problem as T5 (no automated 'never invent a colour' enforcement) but broader \u2014 spacing/radius/shadow tokens are just as easy to invent as colours and nothing catches an invented `border-radius:7px` next to a design system that defines `--radius-sm`. A single static-analysis pass covering all of :root's token categories, not just colour, would be more efficient to build than doing colour alone first. CLOSED 2026-09-11 (combined with T5): test/editor_token_check.mjs's static scan covers spacing (border-radius/gap/padding/margin) literals against :root tokens in the same pass as colour, per this ticket's own suggestion that one combined pass is more efficient than colour alone first."
+    },
+    "T11": {
+      "category": "tooling-gap",
+      "status": "backlog",
+      "source": "[audit of the testing tools, 2026-09-10] editor_wireframe_behaviour.mjs's fixture is a single PNG (test/fixtures/portrait.png) \u2014 every behaviour test in the file runs against exactly one photo shape/type",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Several panels this session are RAW-only or format-gated (Detail's High-tier NR/Denoise-now only meaningfully differ for a RAW file per `it.rawFile`; Frame's sprocket styles care about aspect ratio) but no test ever loads a RAW fixture or a non-square-ish image, so a RAW-specific regression (e.g. Denoise-now staying disabled for a real RAW photo) cannot be caught by this suite at all. Needs at least one small real or synthetic .RW2/.DNG fixture. STILL OPEN 2026-09-11: no real .RW2/.DNG capture exists anywhere in this repo (CLAUDE.md deliberately gitignores original RAW/JPEG/TIFF captures \u2014 'supply your own'), and a synthetically fabricated RW2 wouldn't actually exercise the real LibRaw decode path (it would just fail to decode, giving false confidence rather than real coverage) \u2014 so this can't be responsibly closed without the user supplying a real small RAW capture to commit as a fixture. Left open with this blocker recorded rather than faked."
+    },
+    "T12": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] every behaviour test in editor_wireframe_behaviour.mjs runs at the fixed 1440x900 deskx viewport \u2014 none run the same interactions at the <=700px phone shell (CLAUDE.md section 4)",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "editor_responsive_qa.mjs checks STRUCTURE (overlap/wrap) down to 700px and ui_audit.mjs has a separate phone PASS, but neither one clicks anything \u2014 'does the segmented control / info-i tooltip / header Reset actually work in the bottom-sheet shell' is untested for every panel built this session. A parametrized version of editor_wireframe_behaviour.mjs's fixture (desktop + phone) for at least the click-and-assert tests (not the ones inherently deskx-only, like the rail) would close this. CLOSED 2026-09-11: added two editor_wireframe_behaviour.mjs tests at the 390x844 phone viewport (editorWeb fixture) exercising the bottom-sheet shell. The first immediately found a real bug (see T12 fix note in the same commit): the mobile .fx-ctrl-title-reset CSS rule showed the header Reset button unconditionally whenever the sheet was open, with no :has(.fx-row.fx-mod) gate at all, unlike the desktop rule. Fixed to mirror desktop. This closes the concrete part of the gap (representative click-and-assert coverage in the phone shell); NOT every desktop behaviour test has a phone-viewport twin \u2014 that remains a larger, ongoing lift, but the specific untested claim this ticket made (header Reset in the sheet) is now tested and was found broken."
+    },
+    "T13": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] editor:gates has no dark-mode pass distinct from editor:wireframe-diff's own theme loop \u2014 light/dark is exercised there, but editor:inventory (structural atom counts) and the new editor:snap-check/editor:html-check never vary by theme at all",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Not a real gap for snap-check/html-check (theme is style-only, doesn't change DOM structure), but editor:inventory's disabled-state and atom-count logic COULD theoretically differ if a future change made something theme-conditional in the DOM (not just CSS) \u2014 worth a one-line note in that script rather than silent assumption. Low priority; listed for completeness of the audit. CLOSED (documented, not code-fixed \u2014 matches the ticket's own 'low priority... worth a one-line note' framing): editor_gates.mjs now carries an explicit comment on the theme-coverage gap and why it's accepted for inventory/snap-check/html-check today."
+    },
+    "T14": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] none of the Editor gates assert anything about KEYBOARD accessibility \u2014 tab order, focus rings, or that a control built as a <button> (e.g. every fx-info-i, chip, seg button) is reachable and operable without a mouse",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "ui_audit.mjs checks pointer-target size and contrast but not keyboard operability. Every info-i/chip/seg control introduced this session is a real <button>, which is a reasonable default, but nothing confirms it, and a future control built as a styled <div onclick> would sail through every current check while being unusable by keyboard. CLOSED 2026-09-11: new test/editor_keyboard_check.mjs (`npm run editor:keyboard-check`), wired into editor:gates as a blocking (non-advisory) gate \u2014 passes clean today because a concurrent session's a11yEnhanceToggles() (chromasmith-22.html) already made every .fx-toggle/.fx-toggle-lb keyboard-operable (role+tabindex+keydown); this gate makes that fact enforced going forward instead of incidental."
+    },
+    "T15": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] editor_wireframe_behaviour.mjs has no test asserting that a section's Reset button (RT1/DT1/F1/FR1's header-reset pattern) is INVISIBLE by default on a freshly loaded photo \u2014 every existing reset test starts by making a change and checks the button becomes visible, never checks the negative/resting case first",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "A regression that made the Reset button permanently visible (e.g. a CSS selector typo broadening :has()) would pass every current test, since none of them assert 'hidden at rest' before making a change. Retouch's own test (RT1) does check this ('Reset is hidden until a spot exists') \u2014 the pattern should be copied to DT1/F1/FR1's reset tests too, which currently jump straight to 'make a change, then check visible'. CLOSED (by a concurrent session): RT1 already checked the resting/hidden state; DT1 (NR + Deconv resets), F1 (bloom + vig resets) and FR1 (border reset) now all assert `.toBeHidden()` before making any change, per this ticket's own request to copy RT1's pattern."
+    },
+    "T16": {
+      "category": "tooling-gap",
+      "status": "backlog",
+      "source": "[audit of the testing tools, 2026-09-10] test/editor_html_validity_check.mjs's tokenizer strips <script> blocks entirely before scanning, so a nested-button defect INSIDE an inline script's HTML-string template (the exact panel_proposals.mjs shape, just embedded in the app instead of a separate file) would not be caught if it ever existed there",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Not urgent (no known instance of this in chromasmith-22.html's own inline scripts today), but it's a real blind spot the check's own comment only partially acknowledges. A future pass could extract JS template-literal string contents that look like HTML (a heuristic: contains multiple `<tag`) and run the same tokenizer over them."
+    },
+    "T17": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] test/editor_snap_lists_check.mjs's KNOWN_EXCLUSIONS is a hand-maintained object with no test of its own \u2014 an exclusion reason could go stale (the referenced mechanism removed) and nothing would notice",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Lower priority meta-gap: the exclusions list is itself exactly the kind of hand-maintained id list T2 was built to stop trusting blindly elsewhere. A periodic manual re-verification (or a comment requiring the PR that removes an excluded mechanism to also remove its KNOWN_EXCLUSIONS entry) is the realistic mitigation, not another automated check on top of a check. CLOSED (documented, not automated \u2014 matches the ticket's own conclusion that process is the realistic mitigation): test/editor_snap_lists_check.mjs now carries an explicit comment above KNOWN_EXCLUSIONS stating the removal-must-update-this-list convention."
+    },
+    "T18": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] no gate verifies that _fxSectionResetOverride (chromasmith-22.html) stays in sync with which sections actually HAVE a bespoke reset function \u2014 an override entry pointing at a renamed/deleted function would silently fall through to `typeof window[override]==='function'` being false and use the generic reset instead, with no warning",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Concretely exploitable: rename resetNR to something else without updating the override map, and Noise Reduction's header Reset silently starts using the generic slider/toggle walk instead of the RAW-aware bespoke one \u2014 visually indistinguishable in a quick check, wrong in a way only a careful diff of behavior would catch. A one-line startup assertion (`Object.values(_fxSectionResetOverride).forEach(fn => console.assert(typeof window[fn]==='function', ...))`) would catch this for free at load time. CLOSED (by a concurrent session, 2026-09-10/11): chromasmith-22.html now runs a startup assertion right after _fxSectionResetOverride's declaration, console.error-ing if any override entry names something that isn't a function. Confirmed present and the app still boots clean (export_harness.mjs run with no GLSL/console errors)."
+    },
+    "T19": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] editor_wireframe_behaviour.mjs's per-test error collection (page.on('pageerror', ...)) is declared FRESH inside almost every individual test rather than once in the shared `editor` fixture, and the fixture's own `errors` array (asserted empty in its teardown) is a SEPARATE array from each test's local one",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "This means a pageerror thrown BEFORE a test's own local `page.on('pageerror', ...)` line executes (e.g. during the click that immediately precedes it) is only caught by the fixture's teardown assertion, not the test's own explicit `expect(errors).toEqual([])` \u2014 usually harmless since the fixture still fails the test, but the failure then reports as a generic teardown error rather than pointing at the specific action that threw. Consolidating to always read the fixture's own `errors` array (already provided) instead of redeclaring a local one per test would remove the duplication and the double bookkeeping is doing right now. CLOSED (by a concurrent session): editor_wireframe_behaviour.mjs's tests now destructure `errors` from the shared `editor`/`editorWeb` fixture instead of redeclaring a local page.on('pageerror',...) per test."
+    },
+    "T20": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] the debounce-race problem T7 already flags (fx-mod's 120ms timer) has a sibling nobody's checked for: fxRawNrSyncUI's _chipsRender-on-external-write pattern (selectToSeg/selectToChips) has no test asserting a PROGRAMMATIC value change (session restore, undo, copy-paste) re-renders the seg/chip UI, only that a USER click on a chip updates the underlying select",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Concretely: if a future change restored sel-raw-nr.value via s.rawNr without going through fxRawNrSyncUI (which explicitly calls sel._chipsRender()), the seg control would silently show the WRONG selection while the real underlying state was correct \u2014 a visible bug an undo/redo or session-restore test would catch immediately, but nothing currently exercises that path for any of the three selectToSeg/selectToChips-converted controls (heal-mode, raw-nr, crop-ar/input/tonemap chips). CLOSED (by a concurrent session): editor_wireframe_behaviour.mjs now has a dedicated test (search 'T20' in that file) asserting a PROGRAMMATIC value change re-renders the seg/chip UI, not just a user click."
+    },
+    "T21": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] editor_gates.mjs's FLAKE_RETRIES=6 applies only to editor:wireframe-diff \u2014 the new editor:snap-check and editor:html-check gates run once with no retry, which is correct for them (they're pure static/DOM-structure checks with no known timing flake) but nothing DOCUMENTS that distinction, so a future contributor might reflexively add retries to a check that should never need them",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Trivial fix: a one-line comment on the GATES array noting that only wireframe-diff carries the documented E7 flake, and a new gate should default to zero retries unless it has its OWN documented, understood flake \u2014 retries are a targeted workaround for one known issue, not a default reliability blanket. CLOSED (documented, not code-changed \u2014 this was the ticket's own ask, 'a one-line comment'): editor_gates.mjs's FLAKE_RETRIES now carries an explicit comment that retries are E7-specific, not a default reliability blanket, and lists every other gate's implicit zero-retry convention."
+    },
+    "T22": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] test/panel_compare_build.mjs's generated comparison pages (design/wireframes/project/panels/*.compare.html) have not been regenerated since the Retouch/Detail/Film/Frame/Crop/Color proposals were corrected and then implemented this session \u2014 they still show the ORIGINAL (some since-fixed-for-fabrication) proposal content, not what actually shipped",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Not a test gate exactly, but a documentation-drift risk with the same shape as every other item here: a reviewer opening a .compare.html page today sees stale content and could waste time reviewing something already superseded, or worse, use the stale version as a reference while implementing Export/Info/Masks. Regenerating (or at least stamping each page with 'implemented \u2014 see chromasmith-22.html' once its panel ships) would prevent that. CLOSED 2026-09-11: regenerated every design/wireframes/project/panels/*.compare.html via `node test/panel_compare_build.mjs --force`, so they reflect the actually-shipped Retouch/Detail/Film/Frame/Crop/Color/Masks/Export/Info implementations instead of stale pre-correction proposal content."
+    },
+    "T23": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] npm test (package.json) does not include editor:snap-check or editor:html-check directly \u2014 they only run via editor:gates, which npm test DOES call, so they're covered transitively, but there's no STANDALONE fast-path for a contributor who only wants the two new cheap checks without also paying for the slower inventory/responsive/wireframe-diff runs",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Minor ergonomics gap, not a coverage gap (npm test already reaches both checks via editor:gates). A combined `editor:fast-check` script running just snap-check + html-check (both sub-second, no Playwright page navigation needed for snap-check... actually both need Playwright/a page load, so 'fast' is relative \u2014 still faster than the full inventory/responsive/diff trio) would make iterating on either check itself quicker. CLOSED 2026-09-11: added `npm run editor:fast-check` (snap-check + html-check only) to package.json."
+    },
+    "T24": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] editor_coverage.mjs's report treats a panel as fully checked once it has a PAIRS entry + spec item + at least one behaviour test \u2014 it has no notion of whether the behaviour tests actually exercise EVERY control in the panel, only that at least one test exists for the panel at all",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Concretely: Detail's behaviour suite (DT1) has 5 tests but Lens Correction alone has 9 sliders (Distortion/Vignette/CA/Vertical/Horizontal/Rotate/Scale/Defringe + the Auto toggle already tested) with zero behaviour coverage on the 8 untested sliders \u2014 editor:coverage reports 'detail: behav yes' regardless. A per-control coverage metric (cross-referencing the Stage-1 extraction's control inventory against which ids appear in behaviour-test source) would be far more honest than a boolean. CLOSED 2026-09-11: editor_coverage.mjs now cross-references every sl-/cl-/tg- id in a section's markup against the behaviour-test source and reports a per-panel tested/total count plus the untested id list, instead of the old panel-level boolean. Informational only (no --strict gate), same report-by-default posture as the rest of that script. Immediately surfaced real gaps (e.g. adjust: 1/14, info: 0/23) confirming the exact problem this ticket described."
+    },
+    "T25": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] none of the new panel PAIRS entries in editor_wireframe_diff.mjs were EVER visually screenshotted and looked at by a human this session for the panels compared via the new multi-root zones (detail/film/frame/color's grouped .grp entries) \u2014 the plan's own step 6 ('screenshot the result and look at it \u2014 not to measure, to catch the class of defect no check has an opinion about') was done for Retouch alone",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "This is a PROCESS gap, not strictly a tooling gap, but it belongs on this list: every automated check in this project explicitly disclaims that it cannot see 'something ugly or in a nonsensical place' \u2014 that disclaimer is only honored if a human screenshot step actually happens per panel. It didn't, consistently, after Retouch. Cheap to fix going forward: screenshot each panel at the end of its own implementation pass, before moving to the next. CLOSED 2026-09-11 (process reinforcement, not a new tool \u2014 matches the ticket's own framing that this is a process gap): docs/editor-redesign-plan.md's step 6 now explicitly calls out that this step was skipped for every panel after Retouch and must happen per-panel, not batched at the end."
+    },
+    "T26": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] editor_wireframe_inventory.mjs's new appToggleOn mechanism (added for T1) clicks a toggle ON for measurement but never clicks it back OFF \u2014 state leaks across zones within the same script run",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Verified harmless for the current zone ORDER (grain/hal/bloom/borders are only ever toggled on by their OWN zone, and no later zone depends on them being off), but it's fragile: reordering ZONES, or adding a new zone that (for example) measures overall panel height/scroll position, could silently pick up bleed-over state from an earlier zone's toggle-on. Resetting each appToggleOn id back to its prior state after diffZone() finishes would remove the fragility instead of relying on today's zone order staying accidentally safe. CLOSED (by a concurrent session, 2026-09-10/11): editor_wireframe_inventory.mjs's diffZone() now tracks which appToggleOn ids it turned on and clicks them back off at the end of the zone, so state no longer leaks across zones regardless of ZONES order."
+    },
+    "T27": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10] there is no test asserting that FX_GROUPS/FX_GROUP_OF (chromasmith-22.html) and editor_coverage.mjs's own panel-to-app-section mapping stay in sync \u2014 editor:coverage's 'app sections' column is built by re-deriving group membership from a SEPARATE copy of that logic in test/editor_coverage.mjs, not by reading FX_GROUPS off the live app",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Same class of risk T2 fixed for _FX_SNAP_*: two lists meant to describe the same thing, maintained by hand in two files, can silently drift. Confirmed this session in miniature \u2014 when 'wheels' was added to FX_GROUPS.color.members, editor_coverage.mjs's own report picked it up correctly, which is reassuring, but only because someone (this session) remembered to check both places; nothing would have flagged a drift if editor_coverage.mjs's copy had been forgotten. CLOSED 2026-09-11: editor_coverage.mjs now evaluates the real FX_GROUPS/FX_GROUP_OF statements via `new Function(...)` instead of regex-parsing them, so its 'app sections' column can no longer silently drift from a formatting change in the real object literal. Verified: coverage report output unchanged after the switch."
+    },
+    "T28": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10, from the mskRebuild()/fxEnsureDepthMap() infinite-loop hang] every existing Editor gate assumes an action either succeeds or fails within its own timeout \u2014 nothing distinguishes 'genuinely slow' from 'looping forever', and once the renderer is wedged like that it also stops responding to CDP, so Playwright's own failure screenshot/trace capture can hang too, leaving a bare timeout with no diagnostic artifact",
+      "wireframeRef": null,
+      "check": "test/editor_hang_diagnose.mjs",
+      "note": "Diagnosing the mskRebuild() loop this session took a sequence of hand-written throwaway Node+Playwright+CDP scripts (fire the suspect action un-awaited, poll Debugger.pause every second, print the call-stack sample) before the actual loop (fxEnsureDepthMap().then(()=>mskRebuild()) re-entering its own dead branch forever) was visible. Built as a reusable tool (test/editor_hang_diagnose.mjs) instead of leaving that process to be reinvented by hand next time: point it at any exported function name, it fires it un-awaited against the live app and polls Debugger.pause on a timer, printing the call stack each tick so a real loop (stack keeps returning to the same few frames) is visually distinct from real, if slow, progress (stack keeps changing / eventually settles)."
+    },
+    "T29": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10, from the Masks/MA1 baseline pass] Masks (mskRebuild()) is the ONLY Editor panel built entirely dynamically from JS with no static markup, and it was also the first panel anyone actually clicked through end-to-end (add/edit/delete a mask) in this whole redesign \u2014 which is exactly why the mskRebuild() infinite-loop bug (T28) survived undetected until this session",
+      "wireframeRef": null,
+      "check": "test/editor_coverage.mjs",
+      "panel": null,
+      "note": "T24 already flags that per-control behaviour coverage is a boolean (a panel counts as 'covered' once ANY test exists for it), but this is a sharper, narrower case worth its own item: a panel with NO static markup at all cannot be structurally inventoried by editor_wireframe_inventory.mjs the normal way (there is nothing to walk until JS builds it), so behaviour tests are its ONLY coverage mechanism, full stop \u2014 there is no structural-diff safety net underneath it the way every other panel has. Implemented 2026-09-10: editor_coverage.mjs now derives 'fully dynamic' structurally (no hand-maintained panel list) \u2014 it finds an empty `id=\"*-list\"`/`id=\"*-ctl\"` container in a section's static markup, then confirms some function actually repopulates it via getElementById(id)+.innerHTML=/.appendChild( within the following ~2000 chars, so a real rebuild function is required, not just a matching id. A fully-dynamic panel gets its own 'dynamic' table column and requires an add/edit/delete-shaped smoke test \u2014 the container's item count going up AND down (`#id...toHaveCount` at least twice) in editor_wireframe_behaviour.mjs \u2014 before it counts as covered; --strict fails on a fully-dynamic panel with no such test. First run correctly flagged masks (#local-list) as smoke-ok (the existing MA1 baseline add/mute/delete test) and additionally caught two panels nobody had named for this: color's point-color list (#pc-list) and export's style-list (#style-list), both fully dynamic with zero smoke coverage \u2014 filled the same day with the same add+delete shape (editor_wireframe_behaviour.mjs: 'point color panel \u2014 dynamic #pc-list (T29)', 'export panel \u2014 dynamic #style-list (T29)'). All three fully-dynamic panels now report smoke-ok."
+    },
+    "T30": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10, from the mskRebuild()/fxEnsureDepthMap() infinite-loop hang] the actual bug shape \u2014 a rebuild function chaining `somePromise().then(()=>rebuildSameThing())` with no attempt/memoization guard, where the promise's own failure condition is a STABLE condition the rebuild re-observes on every call \u2014 is a generic footgun, not specific to Depth Range, and nothing in the testing tools looks for this pattern anywhere else in chromasmith-22.html",
+      "wireframeRef": null,
+      "check": "test/editor_self_reschedule_check.mjs",
+      "note": "Same class of two-things-drift risk as T2/T27 but for a CONTROL-FLOW shape instead of a data list: a function that calls itself again (directly or by name) inside a `.then()` off its own return value, with no local guard variable checked before the call, will loop forever the instant that promise's resolution doesn't change the condition that triggered it \u2014 exactly what fxEnsureDepthMap()/mskRebuild() did. Built a static source-text check (test/editor_self_reschedule_check.mjs) that flags `X(...)` calls inside `.then(()=>{...})` bodies where `X` matches the name of the function the `.then()` chain's own call sits inside AND no identifier containing 'attempt'/'running'/'pending' appears anywhere in that function's body \u2014 a heuristic, not a proof, but it would have flagged this exact function on sight."
+    },
+    "T31": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[audit of the testing tools, 2026-09-10, from the mskRebuild()/fxEnsureDepthMap() infinite-loop hang] fxEnsureDepthMap() gated its one native `_samFramedInvoke('depth_run',...)` call on capNative() (the CAPACITOR/iOS flag) instead of window.__TAURI__ (the desktop flag depth_run actually requires) \u2014 every OTHER _samFramedInvoke/`.core.invoke` call site in the file gates on window.__TAURI__, so this was a copy-paste-able mistake with no check catching the mismatch",
+      "wireframeRef": null,
+      "check": "test/editor_native_gate_check.mjs",
+      "note": "A grep-based consistency check: every function whose body calls _samFramedInvoke(...) or window.__TAURI__.core.invoke(...) must also reference window.__TAURI__ somewhere in that same function (directly, or via a caller already known to gate on it) and must NOT gate its own native-availability check on capNative() instead \u2014 capNative() is Capacitor/iOS-only and every one of these commands is a Tauri/main.rs desktop command. Built as test/editor_native_gate_check.mjs; it would have caught fxEnsureDepthMap() on sight."
+    },
+    "R12": {
+      "category": "panel-design",
+      "status": "backlog",
+      "source": "[found while implementing the Info panel, 2026-09-10] the reviewed proposal's Keywords group (test/panel_proposals.mjs PROPOSALS.info) has no real implementation \u2014 no #fx-keywords in chromasmith-22.html, no fxRenderKeywords(), no wiring to the Editor at all",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=info] .grp:last-child",
+      "check": null,
+      "panel": "info",
+      "note": "Backend exists (desktop/library-ui.js: addKeywordToPhoto/removeKeywordFromPhoto/catalog_keywords, all private to that file's closure) but keyed off the Library's own state.sidecars/state.selected model, not the Editor's fxImages/curItem() model \u2014 a real cross-file state-model bridge, not a markup move. Needs: (1) exposing equivalents to window (or a shared module), (2) a new fxRenderKeywords() in chromasmith-22.html paralleling fxRenderPeoplePanel(), called from the same showExif() choke point, (3) a catalog_keywords/set_keywords case added to the ?libtest=1 mock so editor_wireframe_behaviour.mjs can actually test it. Deferred rather than rushed: a wrong bridge (e.g. reusing Library's state.selected instead of the Editor's current photo) risks silently writing a keyword to the wrong photo."
+    },
+    "R11": {
+      "category": "panel-design",
+      "status": "backlog",
+      "source": "[found while implementing the Export panel, 2026-09-10] the reviewed proposal (test/panel_proposals.mjs PROPOSALS.export) has no design at all for three real, shipped feature blocks in the app's Export section: Save/Load session, Styles (save current as a named recipe, import a Style .json, the style-list), and Google Photos (upload toggle, Connect, client-ID entry)",
+      "wireframeRef": null,
+      "check": null,
+      "panel": "export",
+      "note": "Left structurally untouched below the designed groups (their own border-top dividers already separate them visually, same as before this pass). Needs its own design pass rather than inventing subheadings/layout for them without review \u2014 same reasoning as R6/R7's deferred picker-widget redesigns, just for whole undesigned feature blocks instead of one control."
+    },
+    "R10": {
+      "category": "panel-design",
+      "status": "backlog",
+      "source": "[found while implementing T1's new editor:inventory panel zones, 2026-09-10] editor:inventory now reports real structural findings across all 6 implemented panels (retouch/detail/film/frame/crop/color) that were previously invisible \u2014 mostly title casing (app keeps Title Case, e.g. 'Noise Reduction'; wireframe grp-hd labels are sentence case, e.g. 'Noise reduction' \u2014 a deliberate choice explained in each panel's own spec note) and Detail's conditional High-tier NR rows (wireframe shows them unconditionally, app correctly hides them until High is selected)",
+      "wireframeRef": null,
+      "check": "editor:inventory (retouch-panel/detail-panel/film-panel/frame-panel/crop-panel/color-panel zones)",
+      "panel": null,
+      "note": "None of these are allowlisted yet. Two ways to close this: (a) allowlist each with a one-line reason referencing the spec item that already explains the deliberate divergence (RT1/DT1/F1/FR1/CR1/CO1), or (b) for the casing ones specifically, just rename the app's fx-ctrl-title text to match the wireframe's sentence case \u2014 a trivial, zero-risk text change that would remove most of these findings outright rather than allowlisting them. Prefer (b) where it's purely cosmetic; use (a) only for genuine, intentional behavioural differences like the conditional NR rows."
+    },
+    "R7": {
+      "category": "panel-design",
+      "status": "backlog",
+      "source": "[found while implementing the Crop panel, 2026-09-10] the proposal's checklist-style .rlist aspect-ratio picker was not implemented; the real tap-chip row (#crop-ar-chips) was kept",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=crop] .chiprow",
+      "check": null,
+      "panel": "crop",
+      "note": "Same deferral reasoning as R6 (Canvas): a real picker-widget redesign, not a markup move. Crop's ratio list was already corrected once this session after being drawn from a wrong reference screenshot, so converting the widget again without a fresh design pass was judged too risky. If R6 and R7 are ever tackled, do them together \u2014 same underlying redesign (list-with-tick-and-value rows replacing tap chips), likely the same shared component."
+    },
+    "RT1": {
+      "category": "retouch-panel",
+      "status": "fixed",
+      "panel": "retouch",
+      "source": "implement the reviewed Retouch panel proposal (test/panel_proposals.mjs)",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=retouch]",
+      "check": "editor_wireframe_behaviour.mjs: retouch-mode-segmented, retouch-primary-action, retouch-clear",
+      "note": "Mode select -> Heal|Clone segmented control (same sel-heal-mode value underneath); Reset moves into the header, borderless, hidden until edited; Retouch/Clear all spots/hint line all kept verbatim per the proposal. Undo spot is cut (tracked separately as R1). Implemented 2026-09-10: Mode -> selectToSeg (Heal|Clone), long explanation -> fx-info-i tooltip, Retouch button promoted to .bpri primary + own row, Undo spot removed. Desktop per-section Reset (feedback COLOR 1) implemented as a SHARED mechanism, not retouch-specific: the existing mobile-only fxResetSection()/.fx-ctrl-title-reset was extended to desktop, gated on :has(.fx-row.fx-mod) for sliders that already use that tracking, plus a retouch-specific .fx-has-heal class (driven by spot count via healSyncUI) since brush-size sliders are intentionally outside the _FX_SNAP_SLIDERS/undo system. Benefits all 22 sections, not just Retouch. Verified live: hidden by default, appears after a spot is added, click resets sliders AND clears spots, adjacent sections layout unaffected. 4 Playwright behaviour tests added/updated (RT1 describe block)."
+    },
+    "FR1": {
+      "category": "panel-design",
+      "status": "fixed",
+      "panel": "frame",
+      "source": "implement the reviewed Frame panel proposal (test/panel_proposals.mjs PROPOSALS.frame)",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=frame]",
+      "check": "editor_wireframe_behaviour.mjs: frame-border-color-order, frame-border-reset-colors",
+      "note": "Frame groups two pre-existing app sections (borders, canvas). Borders section restructured per the proposal: title renamed Borders->Border; the two mono-caps sub-headings ('Inner border'/'Outer border') and the standalone hint paragraph (sprocket-accuracy + Load-frame caveat) are dropped from the proposal's layout \u2014 the hint's real content is preserved as a fx-info-i tooltip on the Style field rather than silently deleted, since the proposal itself gives no equivalent for it (unlike DT1/F1 where the proposal's own info-i was just copied). Row order swapped to colour-then-thickness per border (was thickness-then-colour) to match the proposal exactly; real ids/values (cl-b1 #000000, sl-b1-t 1, cl-b2 #ffffff, sl-b2-t 2, sel-film-frame, in-frame-edge) all verified against chromasmith-22.html and preserved verbatim. Real bug found and fixed while exposing this section's header Reset: fxResetSection() only ever reset sliders and toggles ([id^=\"sl-\"]/[id^=\"tg-\"]) since every earlier section using it was slider/toggle-only \u2014 Borders is the first with a colour input (cl-b1/cl-b2), so Reset would previously have restored thickness while silently leaving a changed border colour untouched. Extended the generic reset to also walk input[type=color][id^=\"cl-\"] against _fxPristineDefault.colors. Known gap (not fixed this pass, tracked as R5 below): changing ONLY a border colour (no slider touch) does not mark .fx-mod on any row, so the header Reset button never becomes visible for a colour-only edit \u2014 fxMarkModifiedSliders only tracks _FX_SNAP_SLIDERS, not _FX_SNAP_COLORS. Canvas section left structurally as-is this pass: its aspect-ratio picker is a chip row (cvBuildChips/#cv-ar-chips), while the proposal shows a checklist-style .rlist \u2014 a real UI redesign, not a markup move, and Crop's ratio list was already corrected once this session after being drawn from a wrong reference screenshot (see CLAUDE.md's editor-redesign lessons), so this was deferred rather than risked without a fresh design review. Tracked as R6 below."
+    },
+    "T1": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[found while implementing 6 panels in one session, 2026-09-10] test/editor_wireframe_inventory.mjs's ZONES list only has a structural atom-count entry for the 'looks' panel \u2014 Retouch/Detail/Film/Frame/Crop/Color have none",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Implemented 2026-09-10: added a ZONES entry per panel (retouch/detail/film/frame/crop/color), each activating the panel's rail group first (appSection) and, for members in _ALLFX (grain/hal/bloom/borders \u2014 inline display:none until first toggled, not just dimmed), clicking their toggle on (appToggleOn) before measuring; the wireframe side needed the same treatment (wfPanel switches its own .tp-panel.active class, since only 'looks' is active by default there too). INVENTORY_FN itself was extended from single-selector (document.querySelector) to comma-separated multi-root (querySelectorAll + combine), since Detail/Film/Frame/Color group several sibling .fx-ctrl cards with no shared wrapper \u2014 no single selector could span exactly them before. Running it immediately surfaced real, previously-invisible findings across all 6 panels (casing differences the app deliberately keeps \u2014 e.g. 'Noise Reduction' vs the wireframe's sentence-case 'Noise reduction' \u2014 plus Detail's conditional High-tier rows, which the wireframe shows unconditionally but the app correctly hides until High is selected, and Frame/Crop's chip-vs-checklist picker already tracked as R6/R7). None of these are allowlisted yet \u2014 that triage is its own pass (tracked as R10 below), not part of building the check itself. editor:inventory currently fails on these plus the unrelated concurrent topbar work; the point of this fix was making the findings visible, not silently suppressing them with a rubber-stamp allowlist."
+    },
+    "T2": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[found while fixing the deconv/wheels homeless-section bugs, 2026-09-10] nothing cross-checks _FX_SNAP_SLIDERS/_FX_SNAP_COLORS/_FX_SNAP_TOGGLES (chromasmith-22.html) against the DOM's actual sl-/cl-/tg- ids",
+      "wireframeRef": null,
+      "check": "editor:snap-check (test/editor_snap_lists_check.mjs)",
+      "panel": null,
+      "note": "Implemented 2026-09-10 as test/editor_snap_lists_check.mjs (npm run editor:snap-check, wired into editor:gates). Loads the app, walks every input[id^=sl-]/input[type=color][id^=cl-]/[id^=tg-] inside a .fx-ctrl[data-fxsec] card, and asserts each id (minus its prefix, except colours which keep 'cl-' since _FX_SNAP_COLORS itself stores full ids) appears in the matching _FX_SNAP_* list or an explicit KNOWN_EXCLUSIONS entry with a one-line reason. First run found adj-dehaze had the EXACT same gap as deconv-amt/deconv-rad (present in _SESS_SLIDERS for session save/restore, absent from _FX_SNAP_SLIDERS \u2014 undo/copy-paste/.fx-mod silently skipped it) \u2014 fixed alongside the check. The rest of the first run's ~26 findings were false positives from structured state (curves/hsl/wheels/point-color/masks each have their OWN getUISnapshot() field, e.g. s.curveParam/s.hsl/s.wheels/s.pointColors \u2014 the live slider is just today's editing widget for whichever band/point is selected, not the value of record) plus video-only and Export-tab-setting sliders/toggles that were never meant to be in the graded-photo snapshot; each got a verified KNOWN_EXCLUSIONS reason rather than being silently ignored. Also checks the reverse direction (a snapshot entry naming an id no longer in the DOM)."
+    },
+    "T3": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[found while implementing the Detail/Film/Frame panels, 2026-09-10] fxMarkModifiedSliders()/.fx-mod (chromasmith-22.html), which gates every header Reset button's visibility, only ever tracks _FX_SNAP_SLIDERS \u2014 no colour inputs, no toggles-as-content",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Concretely: R5 (Borders header Reset never becomes visible from a colour-only edit, since cl-b1/cl-b2 aren't tracked). No tool asserts the general invariant 'every control type that can appear in a resettable .fx-ctrl participates in its own changed-state signal' \u2014 it can only be checked per-section by hand, the way R5 was found. Worth its own gate once a second colour-bearing section exists. CLOSED 2026-09-11: fxMarkModifiedSliders() (chromasmith-22.html) now also marks colour swatches and row-level toggles as .fx-mod, and the input/click listeners that call it were widened to type='color' and .fx-toggle clicks. Verified live (colour swatch + Halation White-glow toggle both correctly flip/revert .fx-mod)."
+    },
+    "T4": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[found while implementing the Color panel, 2026-09-10] neither editor:inventory nor editor:wireframe-diff parses generated/authored markup for HTML validity",
+      "wireframeRef": null,
+      "check": "editor:html-check (test/editor_html_validity_check.mjs)",
+      "panel": null,
+      "note": "Implemented 2026-09-10 as test/editor_html_validity_check.mjs (npm run editor:html-check, wired into editor:gates). A plain-text tag tokenizer (no HTML-parsing npm dependency exists in this project) walks chromasmith-22.html's <body> (scripts stripped) and every test/panel_proposals.mjs PROPOSALS.<key>.html string, flagging a <button> opened while another <button> is already open. Deliberately narrowed to just 'button' \u2014 an earlier version also tracked a/select/textarea/label with a naive stack and produced ~150 false positives, because the app's real-world HTML has enough irregularity (some <select> this tokenizer's simple tag-boundary regex doesn't parse correctly) to make a multi-tag stack unreliable; <button> nesting alone was unambiguous and every hit was a genuine defect. First run found chromasmith-22.html itself was already clean (R8's CO1/FR1 fixes held), but panel_proposals.mjs still had the SAME bug in three more places: Point Color (already known, R8), Crop's Auto level button, and \u2014 new \u2014 Masks' Refine edges button. All three fixed in panel_proposals.mjs directly (cheap, and Masks is still upcoming work, so this closes the gap before it gets copied forward into that implementation)."
+    },
+    "T5": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[found while implementing 6 panels in one session, 2026-09-10] the 'never invent a colour' rule (docs/editor-redesign-plan.md \u00a73) is enforced entirely by manual re-reading of DESIGN 2.md before every colour choice, not by any script",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "editor:wireframe-diff only diffs computed style on the specific elements named in PAIRS, so a hard-coded hex anywhere ELSE in chromasmith-22.html has no gate at all \u2014 every invented-colour bug this project has hit (HSL bands, curve-channel dots, danger-button tint, Retouch's .bpri, Frame Border's invented #101014) was caught by a human re-audit, never a tool. A static-analysis pass over chromasmith-22.html's inline style/CSS for hex/rgb literals not present in :root's token list (or an explicit verbatim-copy allowlist) would catch a future violation automatically instead of depending on the next reviewer's diligence. PARTIALLY CLOSED 2026-09-11 (combined with T10, per T10's own suggestion): test/editor_token_check.mjs added, wired as `npm run editor:token-check` and into editor:gates (advisory \u2014 225 pre-existing findings to triage over time, same posture as inventory/responsive/coverage)."
+    },
+    "T6": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[re-confirmed while running the full behaviour suite after this session's 6-panel pass, 2026-09-10] editor:wireframe-diff's documented E7 flake (light-theme colour reads intermittently returning dark-theme values) is worked around by a 6x retry, but the plan doc itself says the CSS-transition-race root cause is 'not proven live'",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "This is a live blind spot, not a tolerated flake: a real light-theme colour regression that happens to fail all 6 retries would be caught, but the mechanism causing the FALSE positives has never been confirmed with a dedicated non-headless run, so nobody actually knows how close a real regression could get to looking like this flake before being missed. Needs the non-headless confirmation pass the plan already calls for. CLOSED \u2014 editor_gates.mjs's own E7 comment documents the live confirmation this ticket asked for: root-caused via live instrumentation (document.getAnimations()), fixed in settleForCapture(), and verified across 17 consecutive real (non-retry-loop) runs with 0 recurrences."
+    },
+    "T7": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[found while writing/debugging this session's header-Reset behaviour tests, 2026-09-10] no shared test helper encapsulates fxMarkModifiedSliders()'s 120ms debounce before a header Reset button becomes clickable \u2014 several tests raced it and flaked (F1's vig/bloom test, DT1's nr/deconv tests, FR1's border-colour test), each fixed individually with an ad-hoc page.waitForTimeout(200)",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "A reusable waitForFxMod(page, rowSelector) helper in test/wireframe_diff_lib.mjs (or a new shared test-utils file) that polls the row's classList instead of a fixed timeout would be both faster and immune to future debounce-duration changes \u2014 the ad-hoc fixed waits are a stopgap, not a real fix for the underlying test-authoring gap. CLOSED 2026-09-11: added waitForFxMod(page, rowSelector) to test/wireframe_diff_lib.mjs (polls the real .fx-mod class instead of a flat sleep); applied to the 5 tests in editor_wireframe_behaviour.mjs that had each independently re-derived the same 200ms magic number. Re-ran all 5; pass."
+    },
+    "CO1": {
+      "category": "panel-design",
+      "status": "fixed",
+      "panel": "color",
+      "source": "implement the reviewed Color panel proposal (test/panel_proposals.mjs PROPOSALS.color)",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=color]",
+      "check": "editor_wireframe_behaviour.mjs: color-wheels-reachable, color-pointcolor-info",
+      "note": "Color groups four pre-existing app sections (curves, hsl, pointcolor, wheels). Real bug found and fixed: wheels was never added to FX_GROUPS.color.members (spec D2, the same class of gap as deconv/Detail) \u2014 its rail button existed (own standalone entry) but the Color group button never revealed it, so it was unreachable from the Color rail entry despite having a fully working canvas UI. Wired 'wheels' into FX_GROUPS.color.members, same fix shape as DT1's deconv wiring. Point Color's Pick button had its long title= tooltip folded into a fx-info-i button per the proposal (RT1/DT1/F1 pattern) \u2014 placed as a SIBLING of the button, not nested inside it: the proposal's own raw markup (`<button class=pick-btn>Pick from photo <button class=info-i>i</button></button>`) nests a button inside a button, which is invalid HTML that browsers silently mis-parse (the outer button closes early); this was caught and fixed here, and is a latent defect in panel_proposals.mjs itself worth an audit pass across the other panels (not done this session \u2014 see R8). Curves' canvas-based point/parametric editor and Colour Wheels' 3 canvas discs were left structurally untouched \u2014 both are real interactive canvas widgets with their own pointer-handling code (_crvInit, wheel drag handlers), and the proposal's static SVG/disc mockups are illustrative only, not literal markup to move. Header-level 'Reset | All' (curves has a channel-vs-all distinction; hsl/pointcolor/wheels each have their own dual reset already as bottom buttons) was NOT moved into the section header this pass \u2014 deferred as R9, since collapsing a two-action reset into one header slot needs new override logic per section, unlike the single-action case RT1/DT1/F1/FR1 already covered. Real defaults verified: all four toggles OFF by default; HSL band colours already matched HSL_COLS exactly from an earlier correction pass this session."
+    },
+    "MA1": {
+      "category": "panel-design",
+      "status": "backlog",
+      "panel": "masks",
+      "source": "reviewed Masks panel proposal (test/panel_proposals.mjs PROPOSALS.masks) merged into the wireframe (Stage 4) 2026-09-10; real app implementation deliberately NOT attempted this pass",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=masks]",
+      "check": null,
+      "note": "Masks is fundamentally a different class of work from every other panel implemented this session (RT1/DT1/F1/FR1/CR1/CO1/EX1/IN1), all of which were static markup already sitting in the DOM that could be regrouped/relabelled in place. The mask list (#local-list) and per-mask control panel (#local-ctl) have NO static markup at all \u2014 both are generated entirely by mskRebuild(), a ~367-line function (chromasmith-22.html:13893-14259) that builds different controls per mask TYPE (radial/linear/brush/sky/skin-tone/AI/colour-range/luminance-range each have their own real gate/geometry controls), handles drag-reorder, mute/solo, rename, and per-mask Selection vs Adjust sub-panels. Matching the proposal's row shape (drag grip, thumbnail, name, Inv chip, mute-eye button) and per-mask groups (Selection: Feather/Range/Invert/Refine edges/Combine mode; Adjust: Amount/Exposure/Contrast/Temp/Saturation/Texture, both with header Reset|All) means rewriting significant portions of that generation function, not moving markup \u2014 genuinely new engineering across the app's most sensitive feature (docs/skin-tone.md flags mskRebuild/skinUniformity/colRangeWeight as sensitive to changes), with no existing behaviour-test coverage for drag-reorder or per-type control rendering to catch a regression. Two things already independently match the design without any change needed: the '+ Mask' button already opened a grouped Draw/Detect/Range menu (mskAddMenu) from an EARLIER redesign pass, and the 'Show on photo' Overlay/Isolate/Selection/Off seg already exists verbatim. Recommend its own dedicated session: write behaviour tests for the CURRENT mskRebuild() output first (per the plan's 'grow the behaviour suite before moving anything' rule), then implement row-by-row against those tests, rather than attempting it inline with everything else this session already covered."
+    },
+    "IN1": {
+      "category": "panel-design",
+      "status": "fixed",
+      "panel": "info",
+      "source": "implement the reviewed Info panel proposal (test/panel_proposals.mjs PROPOSALS.info)",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=info]",
+      "check": "editor_wireframe_behaviour.mjs: info-order",
+      "note": "Info's real content (#fx-info EXIF block, #fx-people) is built dynamically per-photo by showExif()/fxRenderPeoplePanel() rather than static per-panel markup like every other section \u2014 so unlike DT1/F1/FR1/CR1/CO1/EX1, this required NO markup changes to chromasmith-22.html: the metadata-then-people order the user asked for ('it should be metadata, followed by people, followed by keywords') was already fixed in an earlier pass that predates this redesign session, confirmed still correct here rather than re-fixed. The wireframe's third group, Keywords, is real, reviewed, in-scope design (the plan document explicitly calls it out: 'surfacing existing plumbing, not new storage') but its backend \u2014 addKeywordToPhoto/removeKeywordFromPhoto/catalog_keywords in desktop/library-ui.js \u2014 is private to that file's closure, keyed off the LIBRARY's own state.sidecars/state.selected model, not bridged to the Editor's fxImages/curItem() model at all. Wiring it correctly needs: exposing those functions (or equivalents) to window, a new fxRenderKeywords() paralleling fxRenderPeoplePanel(), and a catalog_keywords/set_keywords case in the ?libtest=1 mock the Editor's own behaviour-test harness uses \u2014 real, non-trivial integration work across two files' state models, not a markup move, so it was deferred rather than rushed (a wrong bridge here risks writing a keyword to the wrong photo \u2014 a real data-safety concern, not just a cosmetic gap). Tracked as R12."
+    },
+    "EX1": {
+      "category": "panel-design",
+      "status": "fixed",
+      "panel": "export",
+      "source": "implement the reviewed Export panel proposal (test/panel_proposals.mjs PROPOSALS.export)",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=export]",
+      "check": "editor_wireframe_behaviour.mjs: export-subheads, export-filename-info",
+      "note": "Export is one real app section but much larger than the proposal covers \u2014 the proposal only designs Output/Watermark/Preset/Match series/Export; Save/Load session, Styles (save/import/list), and Google Photos are real, shipped features the proposal never mentions at all (tracked as R11, not fixed this pass). Implemented 2026-09-10: added five .fx-sub subheadings (Output/Watermark/Preset/Match series/Export) matching the proposal's five .grp groups and reusing the existing app primitive (same as CR1's Crop regrouping) rather than inventing anything; reordered nothing except moving the HDR checkbox row (fx-hdr-row, conditionally shown only when the source photo actually carries HDR headroom \u2014 fxSyncHdrOption) from the very top of the panel down into the Output group, after Output sharpening, matching the proposal's placement \u2014 it was structurally isolated at the top before, with no heading context at all. Filename's long title= tooltip folded into a fx-info-i (RT1/DT1/F1/FR1/CO1 pattern); Match series's separate always-visible hint paragraph folded into a fx-info-i on its new subheading instead (same content, matches how DT1/F1 handled similarly-long real explanatory text). Export scope (Current/All photos) moved under the new 'Export' subheading alongside the Export button itself, matching the proposal's single combined group \u2014 previously it sat between Match series and the button with no heading of its own. HDR's underlying <input type=checkbox> was left as a native checkbox (not converted to the app's .fx-toggle convention) since chromasmith-22.html reads its .checked property directly in two places (fxSyncHdrOption) \u2014 a real behavioural change, not a markup move, so out of scope here. All existing ids/onclick handlers preserved verbatim."
+    },
+    "CR1": {
+      "category": "panel-design",
+      "status": "fixed",
+      "panel": "crop",
+      "source": "implement the reviewed Crop panel proposal (test/panel_proposals.mjs PROPOSALS.crop)",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=crop]",
+      "check": "editor_wireframe_behaviour.mjs: crop-subheads, crop-chips-still-work",
+      "note": "Crop is a single real app section (data-fxsec=crop), unlike Detail/Film/Frame which map several. Implemented 2026-09-10: regrouped the existing controls under two new .fx-sub subheadings ('Aspect ratio' then 'Transform') per the proposal's two-group layout, reordering rows (aspect chips + orientation + custom width/height first, then rotate/flip/straighten/grid/auto-level/region/crop) \u2014 .fx-sub already existed as the app's sub-group-heading primitive (CLAUDE.md 3b), reused rather than inventing a new class. The proposal's aspect-ratio picker is a checklist-style .rlist; the real picker is a tap-chip row (#crop-ar-chips, selectToChips('sel-crop-ar','crop-ar-chips')) that was already corrected once this session after an earlier pass fabricated its ratio list from an unrelated app's screenshot (see CLAUDE.md's editor-redesign lessons) \u2014 converting the widget itself again on the same kind of assumption was judged too risky without a fresh design pass, so it was deferred (tracked as R7), matching the precedent already set for Canvas's ratio picker (R6). All ids/onclick handlers (cropSetAspect, cropSwapOrientation, cropCustomChanged, geomRotate/geomFlip/geomStraighten, autoHorizon, ahRoiArm/ahRoiClear, cropSetGrid, cropToggle, geomReset, geomApplyToAll) preserved verbatim \u2014 only container/heading markup moved. The wireframe merge approximates the untouched chip row with a new minimal .chip/.chiprow wireframe class (matching the app's existing plain-button chip look) purely so the panel renders recognizably in the wireframe; it does not drive any real behaviour."
+    },
+    "F1": {
+      "category": "panel-design",
+      "status": "fixed",
+      "panel": "film",
+      "source": "implement the reviewed Film panel proposal (test/panel_proposals.mjs PROPOSALS.film)",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=film]",
+      "check": "editor_wireframe_behaviour.mjs: film-halation-info, film-artifacts-reroll",
+      "note": "Film groups five pre-existing app sections (grain, hal, bloom, art, vig), all real on/off toggle sections (tg-grain/tg-hal/tg-bloom/tg-art/tg-vig already exist as the section's own fx-toggle in its title, which is the app's existing equivalent of the wireframe's grp-hd .sw switch \u2014 left in place, not duplicated). All real defaults verified against chromasmith-22.html match the proposal exactly (grain Amount 30/Size 3/Format 65mm; halation Amount 70/Radius 6/Shadow protect 0; bloom Amount 40/Threshold 10/Radius 12; artifacts Dust 30/Scratches 20/Light leak 0; vignette Amount 50) \u2014 all five toggles default OFF, so the wireframe merge (Stage 4) strips the proposal's demo 'edited'/on state down to .grp.off for every section, matching real defaults. Implemented 2026-09-10: Halation's Shadow protect/White glow/No remjet/Extreme rows had their long title= tooltips moved into fx-info-i buttons (matching the RT1/DT1 pattern) instead of invisible-on-touch title attributes. Film Artifacts' Reshuffle button relabelled 'Re-roll' per the proposal, kept as the existing .btn.bgh class (not the wireframe's .wide-btn \u2014 that class does not exist in the app and inventing it for one button would violate the never-invent-tokens rule; reuse an existing app primitive instead). Dust colour chip row (chips-dustmode) and the per-section toggles/sliders were already structurally correct and untouched. All existing ids/onclick handlers preserved verbatim."
+    },
+    "DT1": {
+      "category": "panel-design",
+      "status": "fixed",
+      "panel": "detail",
+      "source": "implement the reviewed Detail panel proposal (test/panel_proposals.mjs PROPOSALS.detail)",
+      "wireframeRef": "Editor (Developer) View.dc.html: .tp-panel[data-panel=detail]",
+      "check": "editor_wireframe_behaviour.mjs: detail-nr-segmented, detail-nr-conditional-block, detail-lens-cond-block",
+      "note": "Detail groups three pre-existing app sections (nr, lens, deconv) with no real on/off toggle on any of them (secPlain in the proposal, not sec) \u2014 header Reset for nr/deconv already used their bespoke resetNR()/resetDeconv() via the existing _fxSectionResetOverride map (added for RT1), so no new override needed; lens has no bespoke reset and falls through to the generic fxResetSection() sliders/toggles walk. Implemented 2026-09-10: sel-raw-nr (Off/Fast/High) -> selectToSeg into a real .seg (same selectToSeg() helper RT1 introduced for sel-heal-mode), its old always-visible 419-char hint paragraph moved into a .fx-info-i tooltip on the field label (matching the proposal's info-i, not the old inline hint block); the conditional High-tier job UI (High strength slider, Denoise now/Cancel, progress bar) wrapped in a new .fx-cond-block (dashed top border, added to app CSS) matching the wireframe's .cond-block; Sparkle-optimized RAW's long hint also folded into a fx-info-i tooltip. Lens correction's manual-lens sub-rows (row-lens-manual, row-lens-manual-focal) are grouped in the same .fx-cond-block class rather than the wireframe's literal <details> disclosure, since their visibility is STATE-driven (fxLensAutoToggled/fxLensManualChanged toggle each row's own display) \u2014 a manual expand/collapse <details> would fight that. Deconvolution unchanged besides dropping its now-redundant bottom Reset button (header Reset covers it). All existing ids/onclick handlers preserved verbatim; only container markup and long inline hint text moved. Wireframe merge (Stage 4) tagged each of the three placeholder .grp blocks with data-fxsec=\"nr\"/\"lens\"/\"deconv\" so PAIRS can map them individually (no single app container spans the group, unlike Retouch's single-section panel)."
+    },
+    "T32": {
+      "category": "tooling-gap",
+      "status": "backlog",
+      "source": "[testing-tool gap audit, 2026-09-11, researched against current WebGL testing practice] nothing measures GPU/texture memory across repeated LUT swaps, mask rebuilds, or tile-export runs \u2014 a slow leak (e.g. an uncleared WebGLBuffer/WebGLUniformLocation on every redraw, a documented WebGL failure pattern) would never show up in export_harness.mjs's one-shot renders.",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Needs a stress loop (hundreds of LUT swaps / mask rebuilds / tiled exports in one page session) sampling performance.memory or a WebGL context-loss/texture-count probe between iterations, asserting no monotonic growth."
+    },
+    "T33": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[testing-tool gap audit, 2026-09-11] resizing an on-screen WebGL canvas is a documented WebKit/iOS Safari memory-leak trigger (Apple Developer Forums thread 668999) \u2014 directly relevant since the shipping desktop/iOS engine IS WebKit \u2014 and nothing here resizes the FXR canvas repeatedly and checks for growth.",
+      "wireframeRef": null,
+      "check": "test/editor_canvas_resize_leak.mjs",
+      "panel": null,
+      "note": "A loop that resizes the preview canvas (window resize / panel open-close / loupe toggle, all of which resize the backing store) N times and checks performance.memory doesn't grow monotonically. CLOSED 2026-09-11: test/editor_canvas_resize_leak.mjs resizes the viewport (4 sizes, 15 cycles) with a forced GC before each JS-heap sample, comparing early-run vs late-run mean heap size (trend, not a single delta, to tolerate normal allocator noise). Wired as `npm run editor:canvas-resize-leak` and into editor:gates as advisory (heap-growth measurement is inherently noisier than a structural check). Verified live: 15 cycles, 1.7% growth, well under the 40% threshold. Chromium doesn't reproduce the WebKit-specific bug this was researched from, but does catch a genuine leak in the app's OWN resize handling; T34's webkit-smoke is the complementary engine-specific gate."
+    },
+    "T34": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[testing-tool gap audit, 2026-09-11] docs/testing.md already documents that every gate here drives Chromium via Playwright, never the real WKWebView engine the shipping desktop (Tauri) and iOS (Capacitor) apps render with \u2014 the single largest structural blind spot: a shader/CSS/JS bug specific to WebKit ships invisible to every gate.",
+      "wireframeRef": null,
+      "check": "test/editor_webkit_smoke.mjs",
+      "panel": null,
+      "note": "Playwright's webkit browser channel is the closest automatable approximation (still not the exact WKWebView build, but far closer than Chromium) \u2014 running export_harness.mjs/editor_wireframe_behaviour.mjs against it too would catch a real class of engine-specific regression current gates cannot see at all. CLOSED 2026-09-11: test/editor_webkit_smoke.mjs boots the real desktop/dist build under Playwright's webkit channel, loads a fixture, and confirms crossOriginIsolated + a real non-transparent WebGL render + zero console errors. Wired as `npm run editor:webkit-smoke` and into editor:gates (skips gracefully, exit 0, if webkit isn't installed locally rather than faking pass/fail). Verified live: passes clean against the current build."
+    },
+    "T35": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[testing-tool gap audit, 2026-09-11] coi-serviceworker.min.js is load-bearing for RAW decode (SharedArrayBuffer/COOP-COEP on GitHub Pages) but nothing verifies actual offline behaviour: cache-hit on repeat load, correct fallback on a stale cache, or a genuine offline reload after first visit \u2014 the standard failure signature ('repeat load as slow as first load') is exactly what's untested.",
+      "wireframeRef": null,
+      "check": "test/editor_offline_check.mjs",
+      "panel": null,
+      "note": "A Playwright test that loads the page once, goes into `context.setOffline(true)`, reloads, and asserts the app still boots and crossOriginIsolated stays true \u2014 plus a load-timing comparison between first and second load to catch a service worker that isn't actually intercepting. CLOSED 2026-09-11: test/editor_offline_check.mjs verifies coi-serviceworker.min.js's register/self-reload cycle actually lands on crossOriginIsolated=true, then verifies the REAL offline claim (lutWarmCache() populates IndexedDB; a warmed preset resolves via presetBytes() with genuine network offline and zero errors). Found along the way that coi-serviceworker.min.js has NO Cache Storage layer at all (pure fetch-passthrough header rewriting) \u2014 a full page reload while offline fails with net::ERR_FAILED. That's a real, separate product-level finding, not a testing-tool gap, so it's tracked as new item T54 rather than silently fixed or hidden; this test logs it as a note without failing the gate on something outside coi-serviceworker's actual documented scope. Wired as `npm run editor:offline-check` and into editor:gates. Verified live: passes clean."
+    },
+    "T36": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[testing-tool gap audit, 2026-09-11] one behavioural test exercises undo/redo functionally; none hammer it (hundreds of edits, undo-to-start, redo-to-end) and check the history array doesn't grow unbounded or that memory is reclaimed after a long session.",
+      "wireframeRef": null,
+      "check": "test/editor_undo_stress.mjs",
+      "panel": null,
+      "note": "Needs a stress test: N slider edits -> N undos -> N redos, asserting final state matches, fxHistIdx/history-array length stays bounded, and no console error/hang. CLOSED 2026-09-11: test/editor_undo_stress.mjs pushes 30 slider edits (past the 20-entry cap), confirms fxHistory.length actually stays <=20, then undoes to the oldest SURVIVING entry (not the pre-edit start, which the cap correctly evicts) and redoes back to the last edit, asserting exact values both ways. Found and worked around a real timing subtlety along the way: fxHistoryPush's ~400ms debounce can take noticeably longer under main-thread/GPU load, so the test polls for the actual history-length change instead of a fixed sleep. Wired as `npm run editor:undo-stress` and into editor:gates. Verified live: passes clean."
+    },
+    "T37": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[testing-tool gap audit, 2026-09-11] loadSession()/_fxPristineDefault and the per-feature snapshot paths (masks, curves, HSL, wheels, point colors \u2014 CLAUDE.md's own lesson #11 on typed-array/snapshot pitfalls) are load-bearing but nothing round-trips a session with every feature touched, reloads it, and diffs restored state byte-for-byte against what was saved.",
+      "wireframeRef": null,
+      "check": "test/editor_session_roundtrip.mjs",
+      "panel": null,
+      "note": "Set every graded feature (sliders, a mask, a curve point, HSL band, point colour) to a non-default value, save session, reload, and assert getUISnapshot() before/after are deep-equal. CLOSED 2026-09-11: test/editor_session_roundtrip.mjs sets a slider, a colour swatch, and an HSL band value in one pass, calls saveSession(true), does a REAL page.reload() (a fresh JS realm reading the same localStorage \u2014 the part a same-context snapshot test can't prove), and diffs all three against what was saved. Wired as `npm run editor:session-roundtrip` and into editor:gates. Verified live: passes clean."
+    },
+    "T38": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[testing-tool gap audit, 2026-09-11] no test feeds a corrupt .cube LUT, a truncated RW2, or an oversized/zero-byte image and asserts a clean user-facing error instead of a silent hang or crash \u2014 exactly the failure shape the hang-diagnose skill and editor_hang_diagnose.mjs (T28) exist to clean up AFTER the fact, with nothing catching it before ship.",
+      "wireframeRef": null,
+      "check": "test/editor_fuzz_input.mjs",
+      "panel": null,
+      "note": "A small corpus of deliberately malformed fixtures (truncated PNG, a .cube with a wrong LUT_3D_SIZE header, a 0-byte file) run through the real load paths, asserting a bounded time-to-error and a visible toast/log rather than a hang (reuse editor_hang_diagnose.mjs's Debugger.pause polling as the hang detector). CLOSED 2026-09-11: test/editor_fuzz_input.mjs runs 7 adversarial fixtures (garbage .cube text, a truncated .cube header, a huge claimed LUT_3D_SIZE, a zero-byte .cube, a truncated PNG, a zero-byte image, a mislabeled non-image .png) through the real hf()/loadFXImages() entry points with a generous 8s per-case timeout via Promise.race, asserting each settles (a caught/reported error is a PASS \u2014 only a HANG or an uncaught page error is a finding). Wired as `npm run editor:fuzz-input` and into editor:gates. Verified live: passes clean, ~3.8s/case."
+    },
+    "T39": {
+      "category": "tooling-gap",
+      "status": "backlog",
+      "source": "[testing-tool gap audit, 2026-09-11] library_perf.mjs checks virtualisation SPEED with a synthetic small fixture set, but nothing loads a genuinely large batch (50+ full-resolution photos) and watches for OOM/degraded frame time under real memory pressure \u2014 the failure mode an actual power user hits.",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Needs a large synthetic fixture batch (or repeated real fixtures) loaded through the real Library/multi-photo path, sampling performance.memory and frame time across the load, not just measuring one virtualised scroll."
+    },
+    "T40": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[testing-tool gap audit, 2026-09-11] the app can be opened in two tabs against the same IndexedDB (lutcache, session store) \u2014 a realistic user mistake \u2014 and nothing tests concurrent-write behaviour between them; today's outcome is undefined.",
+      "wireframeRef": null,
+      "check": "test/editor_crosstab_check.mjs",
+      "panel": null,
+      "note": "Two Playwright pages against the same origin, one writing a LUT-cache entry / session save while the other reads, asserting no corruption and a defined (even if 'last write wins') outcome rather than an undefined one. CLOSED 2026-09-11: test/editor_crosstab_check.mjs opens two tabs in the same browser context, writes a lutcache entry from tab A, confirms tab B reads it back correctly, then has both tabs write DIFFERENT values to the SAME key concurrently and asserts the final value is exactly one of the two writes (not a corrupted in-between state) with no uncaught error in either tab. Wired as `npm run editor:crosstab-check` and into editor:gates. Verified live: passes clean."
+    },
+    "T41": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[testing-tool gap audit, 2026-09-11] editor:keyboard-check (T14) only proves a control is tabbable; nothing asserts it announces sensibly to a screen reader \u2014 no axe-core/full ARIA-semantics audit across the Editor. A role=\"switch\" with no accessible name passes T14 today but is useless to VoiceOver.",
+      "wireframeRef": null,
+      "check": "test/editor_axe_check.mjs",
+      "panel": null,
+      "note": "Run @axe-core/playwright (or axe-core injected directly) against the Editor's main panels, asserting zero serious/critical violations \u2014 a broader pass than T14's tag/role/tabindex heuristic. CLOSED 2026-09-11: test/editor_axe_check.mjs runs a real @axe-core/playwright WCAG 2.0/2.1 A+AA sweep across 11 panels. First run found 33 serious/critical violations (every plain slider/select/colour input had NO accessible name; every section-master toggle had role=switch+tabindex from a11yEnhanceToggles() but still no name). Fixed live: added a11yEnhanceFormLabels() (chromasmith-22.html) deriving aria-label from each row's sibling .fx-label text (stripping nested buttons), same 'derive don't hand-maintain' shape as a11yEnhanceToggles() itself, with a MutationObserver-covered boot pass. Found and fixed a real bug in the process: section-master toggles are NOT a direct child of .fx-ctrl-title (a header-reset injector wraps them in a .fx-title-right span), so the first version's `:scope >` selector silently matched nothing \u2014 fixed to a descendant query. This closed all 23 label/select-name/aria-toggle-field-name violations; 10 color-contrast findings remain (all on intentionally-dimmed .fx-fields.ff-off labels, CLAUDE.md \u00a73b's off-section dim pattern \u2014 a real but pre-existing design-token decision, not a regression). Wired as `npm run editor:axe-check` and into editor:gates as advisory (same reasoning as the contrast backlog). Verified live: 33->10 violations, all remaining are the known contrast pattern."
+    },
+    "T42": {
+      "category": "tooling-gap",
+      "status": "backlog",
+      "source": "[testing-tool gap audit, 2026-09-11] RAW decode correctness (LibRaw + Adobe DCP camera profile, docs/raw-dcp.md) has probes (probe_heic.mjs etc.) but no automated pixel-level check of decoded RW2+DCP output against a known-correct reference image.",
+      "wireframeRef": null,
+      "check": null,
+      "panel": null,
+      "note": "Blocked on the same real-RAW-fixture gap as T11: no .RW2 capture exists in the repo (deliberately gitignored) to decode and diff against a reference. Needs the user to supply one before this can be built for real, same reasoning as T11 \u2014 do not fabricate a fake RW2, it wouldn't exercise the real decode path."
+    },
+    "T43": {
+      "category": "tooling-gap",
+      "status": "done",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11, researched against current design-QA practice] no test exercises hover/focus/active states as a MATRIX across component types \u2014 ui_audit.mjs checks a resting-state contrast/tap-target floor and one focus-indicator pass, but nothing captures a hover screenshot for buttons/chips/sliders/toggles and diffs it the way rest-state is diffed.",
+      "wireframeRef": null,
+      "check": "npm run editor:hover-focus-matrix",
+      "panel": null,
+      "note": "Built as a computed-style snapshot diff (resting vs hover vs focus) rather than a screenshot pixel-diff \u2014 cheaper, and catches the exact failure mode (no visible change at all) without needing a baseline image per component. test/editor_hover_focus_matrix.mjs found a real gap: .fx-select shows no visible hover OR focus state change. Several classes (.fx-toggle/.fx-sec-btn/.fx-act/.look-cell/.fs-thumb/.hdr-btn/.fx-chip/.fx-preset-chev) reported MISSING because no instance is visible in the harness's default panel state (sections closed) \u2014 a known scope limit, not a false pass. Wired as advisory into editor:gates."
+    },
+    "T44": {
+      "category": "tooling-gap",
+      "status": "done",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11] no visual coverage of EMPTY/ERROR/LOADING states \u2014 the no-photo empty state, a failed RAW decode, an export-in-progress overlay, a 'no results' Library filter. All of ui_audit/wireframe_diff/wireframe_inventory implicitly assume a photo is loaded and everything succeeded.",
+      "wireframeRef": null,
+      "check": "npm run editor:empty-error-states",
+      "panel": null,
+      "note": "Covers 3 of the 4 named states: EMPTY (fresh boot, no photo \u2014 #fx-add-btn visible), LOADING (_expOverlay(true) \u2014 overlay + text legible/contrast-checked), ERROR (a corrupt image fed through loadFXImages \u2014 asserts a visible, legible #fx-toast/[role=alert] surface appears, not just that it doesn't crash, which is T38's territory). The 4th (Library's 'no results' filter state) is explicitly OUT OF SCOPE here \u2014 the Library is native-gated (desktop/library-ui.js) and needs its own ?libtest=1-based harness, not this Editor-focused one; left as a residual gap. Legibility-only (visibility + WCAG contrast), not a pixel-baseline diff \u2014 passes clean on a first real run after fixing the toast selector to match the app's actual #fx-toast/.show implementation."
+    },
+    "T45": {
+      "category": "tooling-gap",
+      "status": "fixed",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11] no forced-colors/prefers-contrast (Windows High Contrast Mode) test \u2014 a real accessibility mode that can invert the app's own custom colours entirely, distinct from the light/dark theme pair already tested.",
+      "wireframeRef": null,
+      "check": "test/editor_forced_colors_check.mjs",
+      "panel": null,
+      "note": "Playwright's emulateMedia({ forcedColors: 'active' }) can drive this; assert nothing becomes invisible (a custom-painted control with a `background` but no `border` is a classic forced-colors casualty \u2014 it can vanish entirely when the browser strips author backgrounds). CLOSED 2026-09-11: test/editor_forced_colors_check.mjs emulates forced-colors:active and flags any interactive control with no border/outline/content relying purely on background-colour. First run found exactly the predicted casualty: .fx-toggle (no text/icon, no real border, painted only via background). Fixed live in chromasmith-22.html: added `border:1px solid transparent` (invisible normally) that switches to `border-color:CanvasText` under `@media (forced-colors:active)` \u2014 border survives forced-colors stripping even though background/color don't, same reason .btn was never flagged (it already had a real border). Wired as `npm run editor:forced-colors-check` and into editor:gates (non-advisory \u2014 passes clean). Verified live and against export_harness.mjs (no shader/JS regression)."
+    },
+    "T46": {
+      "category": "tooling-gap",
+      "status": "done",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11] no browser-zoom / OS-text-scaling test \u2014 ui_audit.mjs/wireframe_diff_lib.mjs reference 'zoom' only for the app's own 1:1 loupe feature, not the browser chrome zoom (150%/200%) or OS-level large-text accessibility settings a real user might have on.",
+      "wireframeRef": null,
+      "check": "npm run editor:zoom-check",
+      "panel": null,
+      "note": "Emulates real browser-chrome zoom via CDP's Page.setDeviceMetricsOverride (viewport CSS px shrinks the way a genuine zoom does, not just a font-size hack) at 100%/150%/200%, reusing editor_responsive_qa.mjs's own overlap-detection algorithm against #fx-deskbar/#fx-toolrail, plus a text-clipping-without-ellipsis scan. Passes clean today. Wired as advisory into editor:gates."
+    },
+    "T47": {
+      "category": "tooling-gap",
+      "status": "done",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11] no text-overflow/localization-length stress test \u2014 every wireframe/behaviour fixture uses the app's own real (short, English) copy. A longer label (German UI strings routinely run 30-40% longer) or a very long user-supplied filename/preset name is never tried against any layout.",
+      "wireframeRef": null,
+      "check": "npm run editor:long-string-check",
+      "panel": null,
+      "note": "Injects an oversized filename into fxImages[0].name (filmstrip) and an oversized preset name into the look-gallery's .look-nm captions, then checks for clipping-without-ellipsis and sibling overlap. Confirms .look-nm's existing text-overflow:ellipsis CSS actually still applies to a real long string (not just present in the stylesheet \u2014 a stale/overridden rule elsewhere could defeat it silently). Filmstrip check is scoped-limited: #fx-filmstrip is hidden under body.deskx entirely and only builds with >1 photo, so that half doesn't exercise a real filmstrip render in this harness. Passes clean; wired as advisory into editor:gates."
+    },
+    "T48": {
+      "category": "tooling-gap",
+      "status": "done",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11] no HiDPI/Retina (deviceScaleFactor 2/3) rendering check \u2014 icons, 1px hairline borders, and canvas-drawn UI (the histogram, curve editor, colour wheels) can all render blurry or misaligned at a scale factor current tests never set.",
+      "wireframeRef": null,
+      "check": "npm run editor:hidpi-check",
+      "panel": null,
+      "note": "Checks canvas backing-store resolution (canvas.width/height) scales with emulated deviceScaleFactor (2x/3x via CDP) relative to CSS box size, for fx-hist/cv-curve/cv-wheel-*/fx-canvas \u2014 a canvas whose buffer DOESN'T scale up renders blurry (browser upscales a low-res bitmap). fx-canvas (the main preview, always visible) passes clean. The histogram/curve/wheel canvases report MISSING because their panels aren't open in the harness's default state \u2014 a known scope limit (documented in the script's own output) rather than a confirmed pass or fail; note explicitly flags that a CDP DPR override may not trigger every canvas's resize-redraw path the way real hardware would, so a finding here is a manual-verification signal, not an automatic bug confirmation. Wired as advisory into editor:gates."
+    },
+    "T49": {
+      "category": "tooling-gap",
+      "status": "done",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11] design-token drift is checked once per run (T5/T10's editor:token-check) but nothing tracks it OVER TIME \u2014 current guidance recommends a periodic (e.g. monthly/per-release) token-drift report to catch slow reintroduction of hand-typed colours as new code lands, distinct from a point-in-time gate.",
+      "wireframeRef": null,
+      "check": "npm run editor:token-drift-report",
+      "panel": null,
+      "note": "Built exactly as scoped: test/editor_token_drift_report.mjs runs editor:token-check, appends {date,colorFindings,spacingFindings,total} to test/token_drift_history.json (tracked in git), and FAILs if total increased since the last recorded run. --check mode reports without recording (for CI/pre-push use without growing the history file every run). First recorded baseline: 225 findings on 2026-09-11 \u2014 matches token-check's own documented count. Deliberately NOT wired into editor:gates (per-commit) \u2014 this is a periodic/per-release check per the source note, run manually or from a separate cron/CI step."
+    },
+    "T50": {
+      "category": "tooling-gap",
+      "status": "done",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11] no colour-vision-deficiency (colour-blindness) simulation check \u2014 the app leans on colour signals in several places (amber .fx-mod fill, red/green flag buttons, the sat/vib red-vs-green preview) with no automated check that meaning survives a protanopia/deuteranopia/tritanopia simulation.",
+      "wireframeRef": null,
+      "check": "npm run editor:cvd-check",
+      "panel": null,
+      "note": "Two-part static check rather than a full screenshot-filter pipeline: (1) applies standard protanopia/deuteranopia/tritanopia simulation matrices directly to the app's own paired design tokens (--ok/--err, --acc/--mut) and checks the simulated colours stay distinguishable (RGB distance above an empirical floor) \u2014 verified against the real token hex values (#52c97a/#e05454, #61a0af/#cccccc). (2) confirms known colour-coded UI (flagGreen/flagRed buttons, .fx-mod row signal) also carries a non-colour signal in markup (distinct icons, not just a colour swap). Passes clean today. Wired as advisory into editor:gates."
+    },
+    "T51": {
+      "category": "tooling-gap",
+      "status": "done",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11] visual-regression baseline coverage (visual_scorecard.mjs/visual_baseline.mjs) is scoped to a handful of scenarios, not a full state matrix per component (default/hover/active/disabled/error x light/dark x desktop/mobile) the way current tooling guidance (Percy/Applitools-style) recommends \u2014 most components only have ONE baseline captured.",
+      "wireframeRef": null,
+      "check": "npm run visual:baseline && npm run visual:scorecard",
+      "panel": null,
+      "note": "Extended the EXISTING harness exactly as scoped (not a new tool): test/visual_baseline.mjs's SCENARIOS gained default_light (theme axis), default_mobile (viewport axis), and adjust_hover (hover state), on top of the 6 pre-existing panel scenarios \u2014 the two axes (theme, viewport) that had ZERO coverage before, plus one hover-state baseline. NOT the full default/hover/active/disabled/error x light/dark x desktop/mobile cross product (that's a much larger baseline set to build and maintain) \u2014 a deliberately partial widening, per the note's own 'not a full commercial visual-AI tool' framing. Found and fixed a real flake while building this: toggling the light-theme class left an in-flight CSSTransition unfinished at screenshot time (2.4% diff between two back-to-back captures of identical state) \u2014 same root cause as E7 (editor_gates.mjs) \u2014 fixed by finishing all animations via document.getAnimations() after each theme/mobile class toggle. All 9 scenarios now capture deterministically (0.000% self-diff)."
+    },
+    "T52": {
+      "category": "tooling-gap",
+      "status": "partial",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11] no animation/motion QA beyond the binary prefers-reduced-motion check (editor_wireframe_behaviour.mjs's existing test) \u2014 nothing verifies a transition's actual DURATION/EASING matches --dur-1/--dur-2/--ease tokens, or that an animation doesn't jank (dropped frames) on a real interaction like the mobile sheet opening.",
+      "wireframeRef": null,
+      "check": "npm run editor:motion-token-check",
+      "panel": null,
+      "note": "Cheap first step built as scoped: test/editor_motion_token_check.mjs statically scans transition/animation/transition-duration/transition-timing-function/animation-duration/animation-timing-function declarations for durations/easings that don't resolve to --dur-1/--dur-2/--ease. Found 39 pre-existing hand-typed literals on 2026-09-11 (e.g. .btn's .15s/ease instead of var(--dur-1)/var(--ease)) \u2014 added to editor:gates as advisory (--strict), same posture as editor:token-check. Frame-timing jank measurement (the larger lift, a real DevTools Performance trace over a live interaction like the mobile sheet opening) is still NOT built \u2014 remains backlog."
+    },
+    "T53": {
+      "category": "tooling-gap",
+      "status": "done",
+      "source": "[UI/UX design-testing gap audit, 2026-09-11] no icon/glyph rendering-consistency check across the ICONS stroke set (CLAUDE.md 3b: one Lucide-shaped set at 16/20/22px only) \u2014 nothing asserts every icon actually renders (no broken/empty SVG path), is used at only those 3 documented sizes, or stays visually aligned (stroke-width consistency) across the set.",
+      "wireframeRef": null,
+      "check": "npm run editor:icon-check",
+      "panel": null,
+      "note": "Built exactly as scoped: test/editor_icon_check.mjs statically scans ICONS (92 entries) for empty/degenerate drawable bodies and stroke-width drift, and every literal icon(name,size) call site (42 of 53 total; 11 use a dynamic name/size and are skipped, can't be statically resolved) for a missing ICONS key or a size outside {16,20,22}. Real finding on 2026-09-11: CLAUDE.md 3b's '16/20/22px only' claim is FALSE in the current app \u2014 28 call sites use 12/14/18/34px (pause/play/nr/wand/flagGreen/star/chevron/etc). Missing-icon-key and empty-ICONS-entry findings hard-fail (a real blank-icon render); bad-size and stroke-width findings are advisory, wired into editor:gates."
+    },
+    "T54": {
+      "category": "app-bug",
+      "status": "backlog",
+      "source": "[found while building T35's offline test, 2026-09-11] coi-serviceworker.min.js has no Cache Storage usage at all \u2014 its fetch handler is pure passthrough (fetch(request).then(rewrite headers)). A full page reload while genuinely offline fails outright (net::ERR_FAILED), even after a first successful visit. CLAUDE.md \u00a72's 'genuinely offline-capable after one visit' claim is true only for LUT preset DATA (via lutWarmCache()->IndexedDB), not for the HTML/JS app shell surviving a cold reload with no network.",
+      "wireframeRef": null,
+      "check": "test/editor_offline_check.mjs (documents/detects; does not fix)",
+      "panel": null,
+      "note": "This is a product-scope decision, not an obvious bug fix: either (a) accept 'stay on the page while offline, don't rely on reload' as the real guarantee and adjust the CLAUDE.md claim to be precise about what's cached (LUT data) vs not (the shell), or (b) extend the service worker with an actual Cache Storage app-shell strategy (cache chromasmith-22.html + its same-origin assets on install, serve from cache when the network fetch fails) \u2014 a bigger, deliberate change to a vendored third-party file that should be a conscious choice, not a side effect of a testing pass. Left open for the user to decide which."
+    },
+    "T55": {
+      "category": "ui-fix",
+      "status": "backlog",
+      "wireframeRef": "design/wireframes/project/Editor (Developer) View.dc.html",
+      "panel": null,
+      "source": "User decision 2026-09-11: tool rail width = 64px (wireframe), not the app's 72px. Allowlist audit found the mismatch only in the LIGHT-theme states \u2014 check whether dark already computes 64px and light differs because of a theme-only rule (border/scrollbar) before changing the width token.",
+      "check": "test/editor_wireframe_diff.mjs \u2014 'tool rail: width' (remove its editor_wireframe_accepted.json entry once fixed)",
+      "note": "Wireframe's 64px may force fitRail() icons-only; verify rail labels still render (see allowlist rail font-size entries)."
+    },
+    "T56": {
+      "category": "ui-fix",
+      "status": "backlog",
+      "wireframeRef": "design/wireframes/project/Editor (Developer) View.dc.html",
+      "panel": null,
+      "source": "User decision 2026-09-11: tool panel width = 300px (wireframe), not the app's 320px. Same light-theme-only pattern as T55 \u2014 likely the same root cause; fix together.",
+      "check": "test/editor_wireframe_diff.mjs \u2014 'tool panel: width' (remove its accepted entry once fixed)",
+      "note": null
+    },
+    "T57": {
+      "category": "app-bug",
+      "status": "backlog",
+      "source": "User decision 2026-09-11: Library thumbnails must offer 'Square crops' / 'Original dimensions' as the wireframe shows (Library View.html gear menu). User reports it 'disappeared when switching to the submenu layout'. Found 2026-09-11: it still exists as ONE toggle, 'Real aspect ratio' (#lib-aspect-toggle, desktop/library-ui.js ~1934), now hidden inside Gear \u2192 Thumbnails (the menu opens on the Library tab) \u2014 AND it silently does nothing in folders of 400+ photos (virtualised grid assumes uniform cells; the only signal is a tooltip, ~5155). On the user's real library that reads as 'gone'.",
+      "wireframeRef": "design/wireframes/project/Library View.html",
+      "check": "test/wireframe_inventory.mjs \u2014 MISSING 'Square crops' / 'Original dimensions' (remove the two wireframe_accepted.json entries once fixed)",
+      "panel": null,
+      "note": "Two parts: (1) UI \u2014 present it as the wireframe's two-option choice in the Thumbnails pane; (2) behaviour \u2014 make original-aspect work for virtualised (400+) folders, or at minimum show a visible in-grid note instead of tooltip-only. (2) needs a design for variable-height virtualised rows; research prior art (justified/masonry virtual grids) before building."
+    },
+    "T58": {
+      "category": "ui-fix",
+      "status": "backlog",
+      "source": "[found 2026-09-11 by the new CLIP check in editor_responsive_qa.mjs] At a 700px-wide window with the tool panel closed, the preview canvas #fx-canvas is cut off by its wrapper #fx-wrap (9px with the rail labelled, 58px with the rail narrowed). Below the wireframe's own 760px floor, but the photo itself being cropped is a real defect, not just 'cramped'.",
+      "wireframeRef": null,
+      "check": "test/editor_responsive_qa.mjs CLIP (allowlisted in editor_responsive_accepted.json until fixed)",
+      "panel": null,
+      "note": null
+    },
+    "T59": {
+      "category": "ui-fix",
+      "status": "backlog",
+      "source": "[found 2026-09-11 by the new CLIP check in library_responsive_qa.mjs] At a 640px window with the Library sidebar dragged to its 420px max, grid thumbnails are cut off horizontally (45px) \u2014 the sidebar's max isn't clamped relative to the window, leaving the grid narrower than one card.",
+      "wireframeRef": null,
+      "check": "test/library_responsive_qa.mjs CLIP",
+      "panel": null,
+      "note": "Likely fix: clamp --lib-side-w to min(420px, window - one card width)."
+    },
+    "T60": {
+      "category": "tooling",
+      "status": "backlog",
+      "source": "[2026-09-11] design/surfaces.json (S5 inventory) has no entries for the app's CHROME \u2014 Editor top bar, tool rail, tool panel frame, docked filmstrip, Library top bar, sidebar, status bars \u2014 so the S7 review page can't show them and there's nowhere to give feedback on them. test/surface_coverage_check.mjs now fails while any such region is missing; S6b adds them.",
+      "wireframeRef": null,
+      "check": "test/surface_coverage_check.mjs (editor:surface-coverage, advisory until S6b lands, then hard)",
+      "panel": null,
+      "note": null
+    },
+    "T61": {
+      "category": "editor-chrome",
+      "status": "open",
+      "source": "[allowlist-audit.md, 2026-09-11] #fx-statusbar not built \u2014 the wireframe's empty 26px status bar has no app counterpart yet.",
+      "wireframeRef": "Editor (Developer) View.dc.html: #fx-statusbar",
+      "check": "editor:inventory ([topbar]/[panel] app container #fx-statusbar NOT FOUND), editor:wireframe-test (status bar not found in app)",
+      "note": "Real, scheduled UI work (plan Phase F). Allowlisted in test/editor_wireframe_accepted.json and test/editor_wireframe_inventory_accepted.json until built."
+    },
+    "T62": {
+      "category": "editor-chrome",
+      "status": "open",
+      "source": "[allowlist-audit.md, 2026-09-11] topbar height: wireframe \"48px\" vs app \"44px\" (--deskx-topbar-h).",
+      "wireframeRef": "Editor (Developer) View.dc.html: topbar",
+      "check": "editor:wireframe-test (topbar: height)",
+      "note": "Real, scheduled: bump --deskx-topbar-h 44->48px (plan Phase F item 1, copied from the wireframe). Allowlisted in test/editor_wireframe_accepted.json until fixed."
+    },
+    "T63": {
+      "category": "editor-chrome",
+      "status": "open",
+      "source": "[allowlist-audit.md, 2026-09-11] title block overlaps flag/favourite buttons at desktop width.",
+      "wireframeRef": "Editor (Developer) View.dc.html: topbar title block",
+      "check": "editor:responsive",
+      "note": "3 accepted findings (item 3.1.10). Real layout overlap, not yet fixed."
+    },
+    "T64": {
+      "category": "library-chrome",
+      "status": "open",
+      "source": "[allowlist-audit.md, 2026-09-11] Library gear icon hardcoded at 15x15 instead of using the icon-size token.",
+      "wireframeRef": "Library View.html: gear icon",
+      "check": "wireframe:test",
+      "note": "Tiny fix, low priority. Allowlisted in test/wireframe_accepted.json until fixed."
+    },
+    "T65": {
+      "category": "editor-chrome",
+      "status": "open",
+      "source": "[allowlist-audit.md, 2026-09-11] rail label font-size tallies (font-size 9px/11px) drift from the wireframe, tied to the rail-geometry change tracked in T55.",
+      "wireframeRef": "Editor (Developer) View.dc.html: tool rail labels",
+      "check": "editor:inventory ([rail] font-size N)",
+      "note": "Downstream of T55 (tool rail width). Re-verify once T55 is fixed; may clear on its own."
+    }
+  }
+}

@@ -1,0 +1,263 @@
+function clBookClose(){const review=document.getElementById('cl-book-review');if(review)review.classList.remove('on');clBookReleasePreviews(CL_BOOK);CL_BOOK=null;clRenderFrame();}
+async function clBookPrint(){
+  const book=CL_BOOK;if(!book||!book.pages.length){toast('Build book pages first');return;}
+  const win=window.open('about:blank','_blank');if(!win){toast('Allow pop-ups to open the print-ready book',false);return;}
+  win.document.open();win.document.write('<!doctype html><title>Preparing photo book</title><p style="font:16px sans-serif">Preparing print pages…</p>');win.document.close();
+  const urls=[];try{
+    const blobs=[];for(let i=0;i<book.pages.length;i++){const cv=clBookCanvas(book,book.pages[i],i+1,Math.min(2400,Math.max(1200,+((document.getElementById('cl-res')||{}).value||2400))));blobs.push(await clBookCanvasBlob(cv));cv.width=cv.height=0;}
+    blobs.forEach(b=>urls.push(URL.createObjectURL(b)));
+    const setup=clBookPaperSettings(book),{width:wide,height:tall,margin}=setup;
+    const pages=urls.map((u,i)=>`<section class="page"><img src="${u}" alt="Page ${i+1}"></section>`).join('');
+    win.document.open();win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${clBookPaginateHtmlEscape(book.title||'Photo book')}</title><style>
+      @page{size:${wide.toFixed(3)}in ${tall.toFixed(3)}in;margin:0}
+      *{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}.page{width:${wide.toFixed(3)}in;height:${tall.toFixed(3)}in;padding:${margin.toFixed(2)}in;overflow:hidden;break-after:page;page-break-after:always}.page:last-child{break-after:auto;page-break-after:auto}
+      .page img{display:block;width:100%;height:100%;object-fit:contain}
+      @media screen{body{background:#ddd;padding:24px}.page{margin:0 auto 20px;box-shadow:0 2px 12px #0004}.printbar{position:sticky;top:8px;z-index:1;width:max-content;margin:0 auto 20px;padding:10px;background:#fff;border:1px solid #aaa;border-radius:8px;font:14px sans-serif}.printbar button{padding:8px 14px}}
+      @media print{.printbar{display:none}}
+      </style></head><body><div class="printbar"><button onclick="window.print()">Print / Save PDF</button> ${book.pages.length} page${book.pages.length===1?'':'s'} · ${setup.paper==='photo'?'Photo':setup.paper.toUpperCase()} · ${wide.toFixed(2)} × ${tall.toFixed(2)} in · ${margin.toFixed(2)} in margins</div>${pages}</body></html>`);win.document.close();
+    win.addEventListener('beforeunload',()=>urls.forEach(u=>URL.revokeObjectURL(u)),{once:true});
+    const head=win.document.querySelector('.printbar');if(head){head.setAttribute('data-page-count',String(book.pages.length));head.setAttribute('data-paper',setup.paper);head.setAttribute('data-margin-in',margin.toFixed(2));}
+  }catch(e){urls.forEach(u=>URL.revokeObjectURL(u));win.close();toast(`Could not prepare the print book: ${String(e?.message||e)}`,false);}
+}
+// ══ ?catalog=1 — component catalogue (docs/ui-workflow/STATE.md S1(d)) ══════════════════════
+// No refactor: reuses the real app's own <style> tag (already loaded) and clones REAL section
+// markup out of the already-booted app (so .seg's options, real onclick wiring, real computed
+// styles are all genuine) instead of hand-authoring component HTML. Renders one theme per load
+// (toggle with fxSetTheme(), same as every other test harness) — hover/focus are driven live by
+// Playwright on the "rest" instance, not simulated with extra classes.
+// ?catalog=1&panel=<fxsec> shows just that one .fx-ctrl section, states below still apply to it.
+function _catStub(root){
+  [root,...root.querySelectorAll('*')].forEach(el=>{
+    ['onclick','oninput','onchange','onkeydown','onkeyup','onmousedown'].forEach(a=>{if(el.hasAttribute(a))el.removeAttribute(a);});
+    el.onclick=el.oninput=el.onchange=null;
+  });
+}
+// Force-hover support: a synthetic mouseover does NOT trigger real `:hover` styling (that's
+// driven by the OS pointer, not the DOM event), so a static report card can't just dispatch an
+// event. Instead, walk every same-origin stylesheet once, clone each rule whose selector uses
+// `:hover` with `:hover` replaced by `.is-cat-hover`, and append those clones into one injected
+// sheet — the same "force pseudo-state" approach devtools use, done in plain CSSOM so it works
+// inside this catalog's own iframe with no extra tooling.
+let _catHoverSheet=null;
+function _catEnsureHoverSheet(){
+  if(_catHoverSheet)return _catHoverSheet;
+  const style=document.createElement('style');
+  style.id='cat-hover-shim';
+  document.head.appendChild(style);
+  const sheet=style.sheet;
+  for(const s of Array.from(document.styleSheets)){
+    if(s.ownerNode===style)continue;
+    let rules;
+    try{rules=s.cssRules;}catch(e){continue;} // cross-origin sheet — skip, never happens here
+    for(const r of Array.from(rules||[])){
+      if(!r.selectorText||!r.selectorText.includes(':hover'))continue;
+      const sel=r.selectorText.split(',').map(p=>p.trim().replace(/:hover\b/g,'.is-cat-hover')).join(', ');
+      try{sheet.insertRule(sel+'{'+r.style.cssText+'}',sheet.cssRules.length);}catch(e){}
+    }
+  }
+  _catHoverSheet=sheet;
+  return sheet;
+}
+function _catState(clone,state){
+  // Applied to the CLONE, never the live app node.
+  if(state==='hover'){
+    _catEnsureHoverSheet();
+    clone.classList.add('is-cat-hover');
+    clone.querySelectorAll('*').forEach(el=>el.classList.add('is-cat-hover'));
+  } else if(state==='disabled'){
+    const ctl=clone.matches('input,select,button')?clone:clone.querySelector('input,select,button');
+    if(ctl)ctl.disabled=true; else clone.classList.add('is-cat-disabled'); // no native control on this node (e.g. .fx-sub) — nothing to disable, kept as rest
+  } else if(state==='modified'){
+    if(clone.matches('.fx-row'))clone.classList.add('fx-mod');
+    else if(clone.matches('.fx-ctrl')){const r=clone.querySelector('.fx-row');if(r)r.classList.add('fx-mod');}
+    else if(clone.matches('.fx-toggle'))clone.classList.add('on');
+    else if(clone.matches('.seg')){const b=clone.querySelector('button');if(b){clone.querySelectorAll('button.on').forEach(x=>x.classList.remove('on'));b.classList.add('on');}}
+    else clone.classList.add('is-cat-modified'); // btn/fx-sub/fx-info-i have no distinct "modified" visual — rest stands in
+  } else if(state==='longlabel'){
+    if(clone.matches('.fx-info-i')){
+      // A 14x14 icon has no visible label text of its own (its "label" is the tooltip) — stress
+      // the title instead of overwriting the "i" glyph, which would just look broken.
+      clone.title='A very long tooltip label that would wrap across multiple lines to stress the layout width if it were shown on screen instead of on hover';
+      return;
+    }
+    const lbl=clone.matches('.fx-ctrl')?clone.querySelector('.fx-ctrl-title'):
+               clone.matches('.fx-row')?clone.querySelector('.fx-label'):
+               clone.matches('.btn')?clone:
+               clone.matches('.fx-sub')?clone:null;
+    if(lbl){
+      // Keep any child controls (toggle/info-i) — only rewrite the label's own leading text node.
+      const walker=[...lbl.childNodes].find(n=>n.nodeType===3);
+      if(walker)walker.textContent='A very long label that wraps across multiple lines to stress the layout width';
+      else lbl.textContent='A very long label that wraps across multiple lines to stress the layout width';
+    }
+  }
+}
+function _catItem(label,key,srcSel,state){
+  const wrap=document.createElement('div');wrap.className='cat-item';
+  wrap.innerHTML='<div class="cat-item-label">'+label+' — '+state+'</div>';
+  const src=document.querySelector(srcSel);
+  if(!src){wrap.innerHTML+='<div class="cat-missing">missing selector: '+srcSel+'</div>';return wrap;}
+  const clone=src.cloneNode(true);
+  clone.removeAttribute('id');clone.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+  clone.classList.add('sec-active'); // .fx-ctrl is display:none without it under body.fx-single (S1(d))
+  _catStub(clone);
+  _catState(clone,state);
+  clone.setAttribute('data-cat',key+'-'+state);
+  wrap.appendChild(clone);
+  return wrap;
+}
+function buildCatalogPage(){
+  document.body.classList.add('catalog-mode');
+  const css=document.createElement('style');
+  css.textContent='body.catalog-mode>*:not(#catalog-root){display:none!important}'
+    +'#catalog-root{padding:24px;display:flex;flex-direction:column;gap:20px;max-width:920px;margin:0 auto;background:var(--bg);min-height:100vh}'
+    +'#catalog-root .cat-item{border:1px solid var(--bdr);border-radius:8px;padding:14px;background:var(--sur)}'
+    +'#catalog-root .cat-item-label{font-family:var(--sans);font-size:11px;color:var(--mut);margin-bottom:8px;text-transform:uppercase;letter-spacing:var(--ls-2)}'
+    +'#catalog-root .cat-missing{font-family:var(--mono);font-size:11px;color:var(--err)}'
+    +'#catalog-root .cat-group-title{font-family:var(--sans);font-size:16px;font-weight:600;color:var(--txt);margin:8px 0 -6px}'
+    +'#catalog-root .cat-live-badge{display:inline-block;background:var(--acc);color:#000;font-size:9px;font-weight:700;letter-spacing:var(--ls-2);border-radius:3px;padding:1px 5px;text-transform:uppercase;vertical-align:middle}'
+    // ?only=<key> (report iframe embed): drop the page margin/max-width/gap chrome so the clone
+    // fills the iframe edge-to-edge instead of floating in a centered 920px column.
+    +'#catalog-root.cat-root-compact{padding:10px;max-width:none;gap:0}'
+    +'#catalog-root .cat-item-compact{border:none;padding:0;background:transparent}'
+    // A clone's .sec-active is added for parity with real markup (:has(.fx-mod) reset-icon rules
+    // key off it too), but the app's own fxSection() does a GLOBAL
+    // querySelectorAll('.fx-ctrl.sec-active').forEach(remove) on boot, which wipes it straight
+    // back off these clones (they're real .fx-ctrl nodes to that selector). Force visibility
+    // inside #catalog-root directly instead of depending on winning that race.
+    +'#catalog-root .fx-ctrl{display:block!important}';
+  document.head.appendChild(css);
+  const root=document.createElement('div');root.id='catalog-root';
+  document.body.appendChild(root);
+  const params=new URLSearchParams(location.search);
+  const onlyPanel=params.get('panel');
+  const isLive=/^1$/.test(params.get('live'));
+  // ?only=<key>&state=<state> renders a single component/state pair with no grid chrome around
+  // it — the compact form an iframe embed (token report) wants, vs. the full review grid above.
+  const onlyKey=params.get('only');
+  const onlyState=params.get('state')||'rest';
+  const STATES=['rest','hover','disabled','modified','longlabel'];
+  // ?theme=light|dark (report iframe embed): the report's own theme toggle re-points the iframe
+  // src at the new theme so the embedded clone matches the report's light/dark state instead of
+  // always booting into whatever csTheme was last left in the shared app's localStorage.
+  const themeParam=params.get('theme');
+  if(themeParam==='light'||themeParam==='dark')fxSetTheme(themeParam);
+  // Real source elements to clone from, per S1(d)'s tested Retouch pairing plus one .bpri/.fx-sub
+  // instance (contract: "the older .bpri is still used by 10 elements, so include both"), plus
+  // the remaining design/components.json families reachable from the plain web build (chip,
+  // search-input, and menu live only in desktop/library-ui.js — not loaded here — so they are
+  // deliberately left out rather than silently faked; see docs/ui-workflow/component-visuals-plan.md §0/§1).
+  const COMPONENTS=[
+    ['.fx-ctrl (section card)','fx-ctrl','.fx-ctrl[data-fxsec="retouch"]'],
+    ['.fx-row (slider row)','fx-row','#sl-heal-size'],
+    ['input[type=range] (slider)','slider','#sl-heal-size'],
+    ['.fx-toggle','fx-toggle','#tg-retouch'],
+    ['.fx-sub','fx-sub','.fx-ctrl[data-fxsec="export"] .fx-sub'],
+    ['.btn.fx-btn-primary','fx-btn-primary','#btn-heal-paint'],
+    ['.btn (secondary)','btn','.fx-ctrl[data-fxsec="retouch"] .btn:not(.fx-btn-primary)'],
+    ['.bpri','bpri','#btn-fx-export'],
+    ['.seg (selectToSeg)','seg','#seg-heal-mode'],
+    ['.fx-info-i','fx-info-i','#ff-retouch .fx-info-i'],
+    ['select / .fx-select','select','#sel-dcp'],
+    ['.btn-icon (icon-button)','btn-icon','.btn-icon'],
+    // Library-only families: markup exists solely in desktop/library-ui.js (loaded by
+    // desktop/dist/index.html, never by this plain web file) and needs
+    // chromasmithForceLibraryReady()+#lib-overlay opened first — done once, above, by the
+    // 'load'-deferred catalog bootstrap. On the plain web build these three simply have no
+    // matching selector and fall back to _catItem's "missing selector" placeholder.
+    ['.lib-chip','chip','.lib-chip'],
+    ['.lib-search-wrap','search-input','.lib-search-wrap'],
+    ['.lib-menu (#lib-sort-menu)','menu','#lib-sort-menu'],
+  ];
+  // Real click/drag wiring is registered with addEventListener on the ORIGINAL nodes at boot
+  // (fxSecToggle's title listener, selectToSeg's button.onclick) or via an onclick="" ATTRIBUTE
+  // that calls a global function keyed off an id (toggleFX('retouch') -> getElementById('tg-retouch')).
+  // cloneNode(true) copies neither addEventListener listeners nor JS-property onclick — and the
+  // attribute-based ones would, if left in place, mutate the REAL hidden app instance sharing this
+  // page (same ids still resolve on the original nodes) rather than the clone. _catStub() already
+  // strips all of that. Live mode re-wires a small, deliberately inert-to-the-real-app equivalent
+  // per family — never the real global functions — so a click only ever touches the clone's own
+  // classes. Families not listed here are either native (slider/select — drag/open already works
+  // with zero JS) or hover-only (button/icon-button/info-button/chip) and need no shim.
+  const LIVE_WIRE={
+    'fx-toggle':(clone)=>{clone.addEventListener('click',()=>clone.classList.toggle('on'));},
+    'fx-ctrl':(clone)=>{
+      const title=clone.querySelector(':scope > .fx-ctrl-title');
+      if(!title)return;
+      title.addEventListener('click',(e)=>{
+        if(e.target.closest('.fx-toggle,.fx-ctrl-title-reset,.fx-toggle-lb,button,input,select'))return;
+        clone.classList.toggle('fx-sec-collapsed');
+      });
+    },
+    'seg':(clone)=>{
+      clone.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+        clone.querySelectorAll('button.on').forEach(x=>x.classList.remove('on'));
+        b.classList.add('on');
+      }));
+    },
+  };
+  // .fx-ctrl's own "sec-active" (added unconditionally below) is enough to make it visible — but
+  // .lib-menu is shown/hidden by a DIFFERENT class (.open, desktop/library-ui.js:1013) that
+  // sec-active doesn't touch, so it would otherwise clone in with its real closed-by-default
+  // display:none. Menus are also position:absolute against their real #lib-overlay ancestor
+  // (top:36px;right:0) — reset to static so the clone lays out in-flow in its own card instead of
+  // pinning to a corner of whatever ends up its positioned ancestor once detached.
+  const FORCE_VISIBLE={
+    'menu':(clone)=>{clone.classList.add('open');clone.style.position='static';},
+  };
+  function renderOne(label,key,sel,state,compact){
+    const src=key==='fx-row'?document.querySelector(sel)?.closest('.fx-row'):document.querySelector(sel);
+    if(!src){const item=_catItem(label,key,sel,state);root.appendChild(item);return;}
+    const wrap=document.createElement('div');wrap.className='cat-item'+(compact?' cat-item-compact':'');
+    const live=isLive&&state==='rest';
+    if(!compact)wrap.innerHTML='<div class="cat-item-label">'+label+' — '+state+(live?' <span class="cat-live-badge">live</span>':'')+'</div>';
+    const clone=src.cloneNode(true);
+    clone.removeAttribute('id');clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));
+    clone.classList.add('sec-active');
+    if(FORCE_VISIBLE[key])FORCE_VISIBLE[key](clone);
+    _catStub(clone);_catState(clone,state);
+    if(live&&LIVE_WIRE[key])LIVE_WIRE[key](clone);
+    clone.setAttribute('data-cat',key+'-'+state);
+    wrap.appendChild(clone);root.appendChild(wrap);
+  }
+  if(onlyKey){
+    // Compact single-component mode for report iframes: no grid title, no other states, tight
+    // padding — root already gets #catalog-root's own background/border from the injected CSS.
+    root.classList.add('cat-root-compact');
+    const found=COMPONENTS.find(([,key])=>key===onlyKey);
+    if(!found){root.innerHTML='<div class="cat-missing">no COMPONENTS entry for key "'+onlyKey+'"</div>';return;}
+    renderOne(found[0],found[1],found[2],onlyState,true);
+    return;
+  }
+  COMPONENTS.forEach(([label,key,sel])=>{
+    if(onlyPanel)return; // panel mode below shows one section instead of the component grid
+    const title=document.createElement('div');title.className='cat-group-title';title.textContent=label;
+    root.appendChild(title);
+    STATES.forEach(state=>renderOne(label,key,sel,state,false));
+  });
+  if(onlyPanel){
+    const src=document.querySelector('.fx-ctrl[data-fxsec="'+onlyPanel+'"]');
+    if(!src){root.innerHTML='<div class="cat-missing">no .fx-ctrl[data-fxsec="'+onlyPanel+'"]</div>';return;}
+    const clone=src.cloneNode(true);
+    clone.querySelectorAll('[id]').forEach(n=>{}); // keep ids for panel mode — selectToSeg-built .seg content already baked in via clone
+    clone.classList.add('sec-active');
+    _catStub(clone);
+    clone.setAttribute('data-cat','panel-'+onlyPanel);
+    root.appendChild(clone);
+  }
+}
+if(/[?&]catalog=1/.test(location.search)){
+  // library-ui.js (desktop/dist/index.html only — absent from the plain web build) loads via a
+  // <script src> AFTER this inline block, so chromasmithForceLibraryReady is not yet defined at
+  // this point in the parse — deferring to 'load' (or running now if already past it) lets the
+  // Library families (chip/search-input/menu) resolve when this page IS the desktop build,
+  // while changing nothing for chromasmith-22.html where the function never exists.
+  const _startCatalog=()=>{
+    if(typeof window.chromasmithForceLibraryReady==='function'){
+      try{window.chromasmithForceLibraryReady();}catch(e){}
+      document.getElementById('lib-overlay')?.classList.add('on','full');
+    }
+    buildCatalogPage();
+  };
+  if(document.readyState==='complete')_startCatalog();else window.addEventListener('load',_startCatalog);
+}

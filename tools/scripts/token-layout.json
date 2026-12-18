@@ -1,0 +1,1120 @@
+{
+  "root": [
+    {
+      "var": "--bg",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sur",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sur2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--bdr",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--acc",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--acc2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--txt",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--mut",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ok",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--err",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--warn",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--r",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sl-thumb",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--sl-thumb-sh",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--bdr-panel",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--bdr-pill",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--r-sm",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--r-pill",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--hov",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sans",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--display",
+      "pre": "\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--serif",
+      "pre": "\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--mono",
+      "pre": "\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--fs-0",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--fs-1",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--fs-2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--fs-3",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--fs-4",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--fs-6",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--fs-7",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-1",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-3",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-4",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-5",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-6",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-7",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-8",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-9",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-10",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-11",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-control-stack",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-panel-section",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-control-stack-compact",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sp-panel-section-compact",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ease",
+      "pre": "\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--dur-1",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--dur-2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--dur-3",
+      "pre": "",
+      "hadSemi": true
+    },
+    {"var":"--reveal-exit","pre":"\n  ","hadSemi":true},
+    {"var":"--reveal-morph","pre":"","hadSemi":true},
+    {"var":"--reveal-wipe","pre":"","hadSemi":true},
+    {"var":"--reveal-sharpen","pre":"","hadSemi":true},
+    {"var":"--reveal-ease","pre":"","hadSemi":true},
+    {
+      "var": "--sat",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--sab",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--lift-1",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--lift-2",
+      "pre": "\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--glass-bg",
+      "pre": "\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--ctl-toggle-w",
+      "pre": "\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--ctl-toggle-h",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ctl-slider-thumb",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ctl-slider-roll",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ctl-slider-track",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ctl-square-radius",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--msk-group-hd-h",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--msk-section-gap",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--msk-badge-size",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--scrim-b1",
+      "pre": "\n  /* Neutral scrim/overlay ramp (T-scrim): a short fixed alpha scale for shadows, dimming\n     scrims and translucent chrome, same idea as Material Design elevation levels or Carbon's\n     layer/overlay tokens — components snap to the nearest step instead of inventing their own\n     alpha. Always the same value in both themes, so no body.light override exists for these. */\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--scrim-b2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--scrim-b3",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--scrim-b4",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--scrim-b5",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--scrim-w1",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--scrim-w2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--scrim-w3",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--scrim-w4",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--tint-1",
+      "pre": "\n  /* Mist-blue accent tint ramp (T-tint): same discipline as the scrim scale above, but keyed\n     to --acc's mist-blue RGB for active/selected/hover states instead of neutral black/white. */\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--tint-2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--tint-3",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--tint-4",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--tint-5",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--tint-6",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--err-border",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--lh-tight",
+      "pre": "\n  /* Line-height + font-weight scale (T-lh/T-fw): validated against Apple HIG (system text-style\n     ratios cluster ~1.2-1.3x) and Adobe Spectrum (its own line-height-100 token is 1.3x) — see\n     design/tokens.json typography.lineHeight for the full validation note. */\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--lh-base",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--fw-regular",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--fw-medium",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--fw-semibold",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--fw-bold",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-raise",
+      "pre": "\n  /* Stacking-order scale (T-z): named tiers instead of ad-hoc literals, same discipline as\n     Material Design's z-index groups and Ant Design's preset stack — see design/tokens.json\n     zIndex for the full audit and per-tier rationale. */\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-raised",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-sticky",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-float",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-dropdown",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-fixed",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-overlay",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-menu",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-system",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-modal",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--z-splash",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--op-1",
+      "pre": "\n  /* State-layer / translucency ramp (T-op): audited from 13 raw opacity literals — see\n     design/tokens.json opacity for the full audit, per-step role and the disabled-state\n     consolidation note. */\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--op-2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--op-3",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--op-4",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--op-5",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--op-6",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--op-7",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--op-8",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ls-1",
+      "pre": "\n  /* Tracking ramp (T-ls): audited from 7 raw letter-spacing literals on uppercase eyebrow\n     labels — see design/tokens.json letterSpacing for the full audit. */\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--ls-2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ls-3",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ls-4",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ls-5",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ls-6",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--bw-1",
+      "pre": "\n  /* Border-width ramp (T-bw): the 4 non-1px widths found in the app — see design/tokens.json\n     borderWidth for the full audit (1px itself stays a plain literal, not a token). */\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--bw-2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--bw-3",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--bw-4",
+      "pre": "",
+      "hadSemi": true
+    },
+    {"var":"--k-color-accent-a","pre":"\n  /* Swiss Kinetic (design/tokens.json kinetic, from approved.json) */\n  ","hadSemi":true},
+    {"var":"--k-color-accent-b","pre":"\n  ","hadSemi":true},
+    {"var":"--k-color-toggle-b","pre":"\n  ","hadSemi":true},
+    {"var":"--k-color-bg","pre":"\n  ","hadSemi":true},
+    {"var":"--k-color-ink","pre":"\n  ","hadSemi":true},
+    {"var":"--k-color-muted","pre":"\n  ","hadSemi":true},
+    {"var":"--k-offset-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-offset-y","pre":"\n  ","hadSemi":true},
+    {"var":"--k-offset-slab-top","pre":"\n  ","hadSemi":true},
+    {"var":"--k-offset-slab-style","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-in-front","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-a-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-a-top","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-a-bottom","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-a-extra-width","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-b-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-b-top","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-b-bottom","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-b-extra-width","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-style","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-text-size","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-case","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-padding","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-dividers","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-baseline","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-selected-text","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-slab-top","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-slab-below","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-slab-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-slab2-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-slab2-y","pre":"\n  ","hadSemi":true},
+    {"var":"--k-menu-colour","pre":"\n  ","hadSemi":true},
+    {"var":"--k-slider-thumb-border","pre":"\n  ","hadSemi":true},
+    {"var":"--k-splash-orange","pre":"\n  ","hadSemi":true},
+    {"var":"--k-splash-blue","pre":"\n  ","hadSemi":true},
+    {"var":"--k-border-button","pre":"\n  ","hadSemi":true},
+    {"var":"--k-border-icon","pre":"\n  ","hadSemi":true},
+    {"var":"--k-menu-wipe","pre":"\n  ","hadSemi":true},
+    {"var":"--k-menu-slab-shift-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-menu-slab-shift-y","pre":"\n  ","hadSemi":true},
+    {"var":"--k-dim-mode","pre":"\n  ","hadSemi":true},
+    {"var":"--k-dim-level","pre":"\n  ","hadSemi":true},
+    {"var":"--k-dim-fade","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-duration","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-hover","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-easing","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-drag-bounce","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-throw","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-edge-stretch","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-reduce-motion","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-snap-sound","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-button-hover","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-icon-hover","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-menu-hover","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-photo-selection","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-side-menu","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-toggle","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-italics","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-thumbnails","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-window-squares","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-value-readout","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-top-bar-state-only-controls","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-icon-selected","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-segmented","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-photo-hover","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-slider-reset-dot","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-bar-swap","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-shade","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-shade-2","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-shade-3","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-edge","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-muted","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-hair","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-danger","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-on-acc","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-gap","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-gap-tight","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-rule","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-hit","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-hit-touch","pre":"\n  ","hadSemi":true},
+    {"var":"--bs-icon","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-top-bar-slider-width","pre":"\n  ","hadSemi":false}
+  ],
+  "bodyLight": [
+    {
+      "var": "--bg",
+      "pre": "  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--sur",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--sur2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--bdr",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--txt",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--mut",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--bdr-panel",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--bdr-pill",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--acc",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--acc2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ok",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--err",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--warn",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--hov",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--lift-1",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--lift-2",
+      "pre": "\n  ",
+      "hadSemi": true
+    },
+    {
+      "var": "--sl-thumb",
+      "pre": null,
+      "hadSemi": true
+    },
+    {
+      "var": "--sl-thumb-sh",
+      "pre": "\n  ",
+      "hadSemi": true
+    },
+    {"var":"--k-color-accent-a","pre":"\n  /* Swiss Kinetic light set */\n  ","hadSemi":true},
+    {"var":"--k-color-accent-b","pre":"\n  ","hadSemi":true},
+    {"var":"--k-color-toggle-b","pre":"\n  ","hadSemi":true},
+    {"var":"--k-color-bg","pre":"\n  ","hadSemi":true},
+    {"var":"--k-color-ink","pre":"\n  ","hadSemi":true},
+    {"var":"--k-color-muted","pre":"\n  ","hadSemi":true},
+    {"var":"--k-offset-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-offset-y","pre":"\n  ","hadSemi":true},
+    {"var":"--k-offset-slab-top","pre":"\n  ","hadSemi":true},
+    {"var":"--k-offset-slab-style","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-in-front","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-a-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-a-top","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-a-bottom","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-a-extra-width","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-b-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-b-top","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-b-bottom","pre":"\n  ","hadSemi":true},
+    {"var":"--k-two-tone-slab-b-extra-width","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-style","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-text-size","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-case","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-padding","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-dividers","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-baseline","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-selected-text","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-slab-top","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-slab-below","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-slab-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-slab2-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-segmented-slab2-y","pre":"\n  ","hadSemi":true},
+    {"var":"--k-menu-colour","pre":"\n  ","hadSemi":true},
+    {"var":"--k-slider-thumb-border","pre":"\n  ","hadSemi":true},
+    {"var":"--k-splash-orange","pre":"\n  ","hadSemi":true},
+    {"var":"--k-splash-blue","pre":"\n  ","hadSemi":true},
+    {"var":"--k-border-button","pre":"\n  ","hadSemi":true},
+    {"var":"--k-border-icon","pre":"\n  ","hadSemi":true},
+    {"var":"--k-menu-wipe","pre":"\n  ","hadSemi":true},
+    {"var":"--k-menu-slab-shift-x","pre":"\n  ","hadSemi":true},
+    {"var":"--k-menu-slab-shift-y","pre":"\n  ","hadSemi":true},
+    {"var":"--k-dim-mode","pre":"\n  ","hadSemi":true},
+    {"var":"--k-dim-level","pre":"\n  ","hadSemi":true},
+    {"var":"--k-dim-fade","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-duration","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-hover","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-easing","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-drag-bounce","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-throw","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-edge-stretch","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-reduce-motion","pre":"\n  ","hadSemi":true},
+    {"var":"--k-motion-snap-sound","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-button-hover","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-icon-hover","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-menu-hover","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-photo-selection","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-side-menu","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-toggle","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-italics","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-thumbnails","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-window-squares","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-value-readout","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-top-bar-state-only-controls","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-icon-selected","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-segmented","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-photo-hover","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-slider-reset-dot","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-bar-swap","pre":"\n  ","hadSemi":true},
+    {"var":"--k-variants-top-bar-slider-width","pre":"\n  ","hadSemi":true},
+    {"var":"--glass-bg","pre":"\n  /* Re-resolve var(--k-*)-based tokens against the light set */\n  ","hadSemi":true},
+    {"var":"--tint-1","pre":"","hadSemi":true},
+    {"var":"--tint-2","pre":"","hadSemi":true},
+    {"var":"--tint-3","pre":"","hadSemi":true},
+    {"var":"--tint-4","pre":"","hadSemi":true},
+    {"var":"--tint-5","pre":"","hadSemi":true},
+    {"var":"--tint-6","pre":"","hadSemi":true},
+    {"var":"--bs-shade","pre":"","hadSemi":true},
+    {"var":"--bs-shade-2","pre":"","hadSemi":true},
+    {"var":"--bs-shade-3","pre":"","hadSemi":true},
+    {"var":"--bs-edge","pre":"","hadSemi":true},
+    {"var":"--bs-muted","pre":"","hadSemi":true},
+    {"var":"--bs-hair","pre":"","hadSemi":true},
+    {"var":"--bs-danger","pre":"","hadSemi":true},
+    {"var":"--bs-on-acc","pre":"","hadSemi":true},
+    {"var":"--bs-gap","pre":"","hadSemi":true},
+    {"var":"--bs-gap-tight","pre":"","hadSemi":true},
+    {"var":"--bs-rule","pre":"","hadSemi":true},
+    {"var":"--bs-hit","pre":"","hadSemi":true},
+    {"var":"--bs-hit-touch","pre":"","hadSemi":true},
+    {"var":"--bs-icon","pre":"","hadSemi":true},
+    {
+      "trailing": "\n"
+    }
+  ],
+  "ds": [
+    {
+      "var": "--blue-slate",
+      "pre": "      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--blue-slate-focus",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--blue-slate-press",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--blue-mist",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--blue-mist-soft",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--red-oxide",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--green-pine",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--orange-ember",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ink",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--ink-muted-80",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ink-muted-48",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ink-on-dark",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--ink-on-dark-muted",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--canvas",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--canvas-parchment",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--canvas-linen",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--surface-pearl",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--surface-tile-1",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--surface-tile-2",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--surface-tile-3",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--surface-black",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--surface-chip-translucent",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--surface-chip-alpha",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--divider-soft",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--hairline",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--hairline-alpha",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--primary",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--primary-focus",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--primary-active",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--primary-on-dark",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--accent",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--on-primary",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--on-dark",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--surface-alt",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--surface-ghost",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--surface-inverse",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--state-danger",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--state-success",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--state-warning",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--font-display",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--font-text",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--weight-light",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--weight-regular",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--weight-semibold",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--weight-bold",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--radius-xs",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--radius-sm",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--radius-pill",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--shadow-product",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--ring-hairline",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--focus-ring",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--ease-standard",
+      "pre": "\n      ",
+      "hadSemi": true
+    },
+    {
+      "var": "--duration-press",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "var": "--duration-fade",
+      "pre": "",
+      "hadSemi": true
+    },
+    {
+      "trailing": "\n"
+    }
+  ]
+}

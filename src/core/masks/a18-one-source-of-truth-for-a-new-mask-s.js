@@ -1,0 +1,424 @@
+// ── A18: one source of truth for a new mask's adjustment fields ──────────────────────────────
+// This shared block was written out verbatim in all six branches of mskAdd. Adding a field meant
+// remembering six places, and forgetting one produced a mask that rendered subtly differently
+// from its siblings — the same class of miss that let `origin!=='ai'` survive in four call sites
+// (CLAUDE.md 5b). Shape/raster fields still belong to their own branch; only the shared
+// adjustment defaults live here.
+function _mskAdjustDefaults(){return{invert:false,lumLo:0,lumHi:1,exp:0,con:0,temp:0,tint:0,
+  sat:0,vibrance:0,hue:0,hi:0,sh:0,wh:0,bl:0,dehaze:0,subtract:false,colHue:0,colAmt:0,colSat:0.65};}
+function mskAdd(type,configure){
+  if(fxState.masks.length>=MSK_MAX){toast('Maximum '+MSK_MAX+' masks','warn');return;}
+  let m;
+  if(type==='skin'||type==='coat'){
+    // SEGMENTATION FIRST — desktop only, by design. Scribble over the subject, the on-device model
+    // (EdgeSAM/SAM2, desktop/src-tauri/src/sam.rs) returns them, and the colour samples then refine
+    // WITHIN that region.
+    //
+    // This ordering is the whole point, and getting it wrong cost real time. A colour gate cannot
+    // answer "which pixels are this person" — a pet, wet hair, sunlit limestone and a bystander all
+    // sit inside skin's own hue/saturation range. Trying to make it answer that produced a clean
+    // oscillation on __TM3390.jpg: tightening the gate enough to reject bright near-neutral rock
+    // also rejected dark near-neutral chest hair and beard, punching speckled holes through the
+    // chest, because saturation cannot separate those two. Geometry separates them trivially.
+    // With the subject segmented, the dog and the rocks are simply not in the mask, and the gate is
+    // left doing the one thing it is genuinely good at: skin vs lips/hair inside the subject.
+    //
+    // "Coat" is the SAME machinery under a different origin tag — colRangeWeight/skinUniformity
+    // don't know or care whether the gated pixels are skin or fur, "evening out an uneven tone" is
+    // the identical operation either way (see CLAUDE.md 5b's Named Subjects section: subject.rs
+    // was purpose-built and measured against a real dog, but nothing downstream of segmentation
+    // ever got a fur-appropriate tool of its own — this is that tool, at zero shader cost).
+    const{w,h}=samInputDims();
+    m={type:'brush',origin:type,ai:true,px:new Uint8ClampedArray(w*h),mtW:w,mtH:h,aiPoints:[],
+      invert:false,lumLo:0,lumHi:1,exp:0,con:0,temp:0,tint:0,sat:0,hue:0,hi:0,sh:0,
+      subtract:false,colHue:0,colAmt:0,colSat:0.65};
+  }
+  else if(type==='color'||type==='lum'||type==='depth'){
+    // Shapeless masks: no ellipse or gradient at all, the range gates do all the selecting. These
+    // existed only as modifiers on a shape mask before, which is not where anyone coming from
+    // Lightroom looks for them. Depth Range (ROADMAP R7) is the third — same idea, gated on a
+    // per-photo relative-depth map instead of colour or luminance.
+    m={type:'none',origin:type,..._mskAdjustDefaults()};
+  }
+  else if(type==='linear')m={type:'linear',x0:0.5,y0:0.9,x1:0.5,y1:0.45,feather:0.5,ar:mskPhotoAR(),..._mskAdjustDefaults()};
+  else if(type==='radial'){
+    // A circle on screen (ry scaled by the photo's aspect), with Lightroom's default Feather of 50:
+    // a flat middle and a soft edge, so the shape reads as a shape. (0.5 = Feather 100 started
+    // the falloff at the very centre, so the default looked like a faint vignette.)
+    const ar=mskPhotoAR(),r=0.25*Math.min(1,1/ar);
+    m={type:'radial',cx:0.5,cy:0.5,rx:r,ry:Math.min(0.45,r*ar),rot:0,feather:0.25,ar,..._mskAdjustDefaults()};
+  }
+  else if(type==='brush'){const{w,h}=mskTexDims();m={type:'brush',origin:'paint',px:new Uint8ClampedArray(w*h),mtW:w,mtH:h,..._mskAdjustDefaults()};}
+  else if(type==='sky'){ // sky: brush-type raster mask. The colour/position heuristic shows at once;
+    // mskSkyUpgrade then swaps in the finished raster (desktop Landscape model, else the heuristic)
+    // with its edge matted to the photo, so edits don't leave a visible line along the skyline.
+    m={type:'brush',origin:'sky',aiPoints:[],..._mskAdjustDefaults()};
+    mskGenerateSky(m);
+    setTimeout(()=>mskSkyUpgrade(m),0); // after mskAdd has put m in fxState.masks
+  }else{ // AI brush-select (desktop only) — starts empty; the first scribble stroke runs the segmentation.
+    const{w,h}=samInputDims();
+    m={type:'brush',origin:'ai',px:new Uint8ClampedArray(w*h),mtW:w,mtH:h,aiPoints:[],..._mskAdjustDefaults()};
+  }
+  Object.assign(m,_mskSkinDefaults());
+  m.id=_mskNewId();
+  // Uniformity is a CONTRACTION, but each pixel moves by w*u*(target-x) — so if w varies across
+  // the skin, the weight difference can outweigh the distance difference and the spread stops
+  // closing, or even diverges. BOTH halves of w must therefore stay flat over the subject: the
+  // SHAPE via a low feather (see the + Skin branch above) and the GATE via enough colour samples.
+  // Measured on __TM3390.jpg (test/probe_tm3390.mjs) across 6 skin points from cheek to lower
+  // chest: ONE sample gave gate weights 0.04-1.00 and hue DIVERGED 10%; two samples gave
+  // 0.86-1.00 and closed hue 40% / sat 45%; three closed sat 49%. Hence a mid Range plus the
+  // shift-click-to-add-samples flow the panel pushes, rather than one pick and a huge Range.
+  // Blend defaults (uH/uS/uL/preserve/tanDepth/tanWarm/tanOneWay/tanOneWayAmt) come from
+  // _mskToneBlendDefaults so "Reset" (mskToneReset) can return to exactly this later without a
+  // second copy of the constants. Selection defaults (crOn/crRange/crRangeC) stay here — Reset
+  // deliberately leaves those alone, they aren't part of "the blend".
+  if(type==='skin'){Object.assign(m,_mskToneBlendDefaults('skin'));m.crOn=true;m.crRange=55;}  // a Skin mask is for tanning
+  // A Coat mask starts EVENING OUT, not darkening — sun-bleaching lightens a coat as often as
+  // shade darkens it, so defaulting to one-way (like Skin's tanning) would fight half the real
+  // cases. Range is wider than Skin's default: fur genuinely spans more hue/chroma per-strand
+  // (undercoat vs guard hairs, wet vs dry) than skin does, so the tighter skin default would
+  // under-select a coat's own natural variation and leave the gate looking "broken".
+  if(type==='coat'){
+    Object.assign(m,_mskToneBlendDefaults('coat'));m.crOn=true;m.crRange=65;m.crRangeC=65;
+    // "Red depth" defaults ON (not 0) — the whole point raised was that the effect should be
+    // visibly there right away, not just wired infrastructure waiting to be discovered. 35/100
+    // is the same non-zero starting strength the auto-added eye mask uses.
+    m.coatDepth=35;m.exp=-0.6*0.35;m.sat=0.55*0.35;m.lumHi=0.80;   // see mskCoatDepth's own comment on the highlight-protect ceiling
+  }
+  if(type==='color'){m.crOn=true;m.crRange=40;}
+  if(type==='lum'){m.lumLo=0.45;m.lumHi=1;}   // a visible starting selection: the brighter half
+  if(type==='depth'){m.depOn=true;m.depLo=0;m.depHi=0.5;}  // starting selection: the farther half
+  // A purpose-built workflow may configure its normal brush mask before the single history
+  // commit below. This keeps creation + starter settings together as one undoable action.
+  if(typeof configure==='function')configure(m);
+  const pc=_mskPendingCompose;_mskPendingCompose=null;
+  fxState.masks.push(m);mskSel=fxState.masks.length-1;
+  if(pc&&fxState.masks.some(x=>x.id===pc.operandId)){m.composeOp=pc.op;m.operandId=pc.operandId;m.compositionMigrated=true;m.subtract=pc.op==='subtract';m.intersect=pc.op==='intersect';}
+  const tg=document.getElementById('tg-local');if(tg&&!tg.classList.contains('on'))toggleFX('local');
+  if(typeof hapt==='function')hapt();
+  if(mskOverlayForNew&&mskPreviewMode!=='select')mskPreviewMode='select',mskSaveSelViewPrefs();
+  mskRebuild();fxUpdate();
+  if(type==='ai'){_samLastError=null;samEnsureEncoded();mskAiTapToggle(true);}
+  if(type==='skin'){
+    _samLastError=null;samEnsureEncoded();mskAiTapToggle(true);
+    log('Scribble over yourself on the photo to select you. The dog, the rocks and the background are then outside the mask entirely \u2014 the color samples below only have to tell skin from lips and hair INSIDE you.','info');
+  }
+  // \u26a0\ufe0f Coat used to fall through here with NO scribble prompt at all \u2014 Skin arms scribble mode
+  // and tells you to draw; Coat silently did neither, so clicking "+ Coat" appeared to do nothing
+  // until you separately found "Scribble to select" yourself. Now matches Skin's own behaviour.
+  if(type==='coat'){
+    _samLastError=null;samEnsureEncoded();mskAiTapToggle(true);
+    log('Scribble over the coat to select it. Once selected, an eye-brightness mask is added automatically \u2014 drag it onto the eye(s) and use the two Strength sliders below.','info');
+  }
+  // Radial/Linear: like Lightroom, the next drag on the photo draws the shape (a click keeps the default).
+  if((type==='radial'||type==='linear')&&typeof mskDrawArm==='function'){mskDrawArm(m);log('Drag on the photo to draw the '+(type==='radial'?'radial (Shift: circle)':'linear gradient')+', or click to place it. Esc keeps it as is.','info');}
+  // Brush: like Lightroom's K, a new brush mask is ready to paint straight away.
+  if(type==='brush'&&m.origin==='paint'&&typeof configure!=='function'&&typeof mskBrushSlotSelect==='function'){mskBrushSlotSelect(mskBrushSlot);log('Paint on the photo. Hold Alt to erase; [ and ] change the size.','info');}
+  if(type==='color'){mskCrEyedropper(true);log('Click the color you want to select — this mask has no shape, the color range IS the selection','info');}
+  if(type==='lum'){mskSetPreviewMode('select');log('Set the Lum floor/ceiling below to pick a brightness band — Selection view is on so you can see it','info');}
+  if(type==='depth'){
+    mskSetPreviewMode('select');
+    log('Set the Depth floor/ceiling below to pick a near/far band — Selection view is on so you can see it','info');
+    // Compute (or reuse the cached) depth map for this photo, then re-render once it lands so the
+    // Selection preview reflects the real gate instead of a flat "no map yet" (useDepthTx=0) frame.
+    fxEnsureDepthMap().then(()=>{if(typeof renderPreview==='function')renderPreview();});
+  }
+  return m;
+}
+
+// "Auto Subject": one-shot alpha matte of the salient subject(s) from a dedicated matting model
+// (matte.rs; MODNet default, ISNet when installed). Unlike Select Subject it needs no scribble and
+// keeps hair-level soft edges: on the 22 reviewed photos hair boundary error dropped ~10x vs the SAM
+// click mask (docs/masking-model-bench.md). The result is an ordinary AI raster mask, so Feather/Edge,
+// Add/Subtract and the brush all work on it. Model choice: localStorage 'chromasmithMatteModel'
+// ('modnet'|'isnet'), falling back to whatever is installed.
+async function mskAddSubjectMatte(opt={}){
+  if(!window.__TAURI__){toast('Auto Subject needs the desktop app','warn');return null;}
+  const it=(typeof curItem==='function')?curItem():null,img=it&&it.img;
+  if(!img){toast('Open a photo first','warn');return null;}
+  if(fxState.masks.length>=MSK_MAX){toast('Maximum '+MSK_MAX+' masks — delete one first','warn');return null;}
+  if(!(await mskMatteModels()).length){toast('Auto Subject model is not installed','warn');return null;}
+  const bg=!!opt.background,label=bg?'Background':'Auto Subject';
+  const m=mskAdd('brush',mask=>{mask.origin='ai';mask.ai=true;mask.name=label;mask.aiSelectionMode=bg?'matte-bg':'matte';});
+  if(!m)return null;
+  const endActivity=(typeof fxPhotoActivity==='function')?fxPhotoActivity(it,bg?'Selecting background…':'Selecting subject…'):()=>{};
+  try{
+    // What is the subject? The detector (cached per photo) decides the matting model (item 15) and the name (16):
+    // MODNet is a portrait model and mattes a dog poorly; ISNet is general-object.
+    try{await mskSceneEnsure();}catch(_){}
+    const sc=_mskSceneOf(it),dets=(sc&&sc.state==='done'?sc.list:[]).filter(c=>c.box);
+    const area=c=>(c.box.x1-c.box.x0)*(c.box.y1-c.box.y0);
+    const main=dets.filter(c=>c.group!=='objects').sort((x,y)=>area(y)-area(x))[0]||dets.sort((x,y)=>area(y)-area(x))[0];
+    const kind=main&&main.group==='people'?'people':'other';
+    // Detected people/animals first: SAM from their boxes + matte edges scored mean IoU 0.79 on the labelled dog set
+    // vs 0.61 for either whole-image matte alone (ISNet missed a small dog entirely: 0.00 vs 0.95). The matte is the
+    // fallback for photos with no person or animal (a product, a building).
+    let src=null,sw=0,sh=0,backend=null;
+    const det=await _mskSubjectFromDetections(it,dets);
+    if(det){src=det.px;sw=det.w;sh=det.h;backend='detect:'+det.backend;if(!bg)m.name=det.label;}
+    else{
+      const model=await mskMatteModelFor(kind);
+      const mt=await _mskMatteFor(it,model);
+      if(!mt)throw new Error('matte unavailable');
+      src=mt.px;sw=mt.w;sh=mt.h;backend='matte:'+model;
+    }
+    if(!fxState.masks.includes(m))return null;   // deleted while the model ran
+    let n=0;for(let i=0;i<src.length;i++)if(src[i]>127)n++;
+    const cover=n/src.length;
+    if(cover<0.0005||cover>0.98){toast(cover<0.0005?'No clear subject stands out in this photo':'The whole photo reads as the subject — try Subject or Objects','warn');throw new Error('no distinct subject');}
+    if(bg)src=Uint8ClampedArray.from(src,v=>255-v);
+    const f=_mskFinishAiRaster(src,sw,sh,{specks:true});
+    m.px=f.px;m.mtW=f.w;m.mtH=f.h;
+    _mskTexDirty=true;_mskRecordAIProvenance(m,it,backend,false);
+    if(typeof hapt==='function')hapt();
+    mskRebuild();fxUpdate();renderPreview();fxHistoryPush();
+    return m;
+  }catch(e){
+    if(!/no distinct subject/.test(String(e&&e.message))){log(label+' failed: '+(e&&e.message||e),'error');toast(label+' failed: '+_mskFailReason(e),'warn');}
+    const i=fxState.masks.indexOf(m);if(i>=0){fxState.masks.splice(i,1);mskSel=Math.max(0,Math.min(mskSel,fxState.masks.length-1));mskRebuild();fxUpdate();}
+    return null;
+  }finally{endActivity();}
+}
+
+// Foreground (item 18): the nearest depth layer. Otsu splits the photo's depth histogram into near and far; the
+// mask ramps over a few depth levels around the split, then is snapped to the photo's edges (fast guided upsample).
+// A short, readable reason for a failed AI mask toast (the log is hidden by default, so "see log" was a dead end).
+function _mskFailReason(e){
+  const m=String(e&&e.message||e||'unknown error');
+  if(/depth estimate unavailable/.test(m))return 'the depth model could not run on this photo';
+  if(/not installed|missing model|no such file/i.test(m))return 'the model is not installed';
+  return m.length>90?m.slice(0,87)+'…':m;
+}
+async function mskAddForeground(){
+  if(!window.__TAURI__){toast('Foreground needs the desktop app','warn');return null;}
+  const it=curItem(),img=it&&it.img;if(!img){toast('Open a photo first','warn');return null;}
+  if(fxState.masks.length>=MSK_MAX){toast('Maximum '+MSK_MAX+' masks — delete one first','warn');return null;}
+  const m=mskAdd('brush',mask=>{mask.origin='ai';mask.ai=true;mask.name='Foreground';mask.aiSelectionMode='foreground';});
+  if(!m)return null;
+  const job=mskAiBusy('Finding the foreground');
+  try{
+    const dm=await fxEnsureDepthMap();
+    if(job.cancelled)throw new Error('Cancelled');
+    if(!dm)throw new Error('depth estimate unavailable');
+    if(!fxState.masks.includes(m))return null;
+    const px=mskForegroundFromDepth(dm.data,dm.w,dm.h);
+    if(!px){toast('Nothing in front stands out from the background','warn');throw new Error('flat depth');}
+    const f=_mskFinishAiRaster(px,dm.w,dm.h,{specks:true});
+    m.px=f.px;m.mtW=f.w;m.mtH=f.h;
+    _mskTexDirty=true;_mskRecordAIProvenance(m,it,'depth:foreground',true);
+    mskRebuild();fxUpdate();renderPreview();fxHistoryPush();
+    return m;
+  }catch(e){
+    if(!/flat depth|Cancelled/.test(String(e&&e.message))){log('Foreground failed: '+(e&&e.message||e),'error');toast('Foreground failed: '+_mskFailReason(e),'warn');}
+    const i=fxState.masks.indexOf(m);if(i>=0){fxState.masks.splice(i,1);mskSel=Math.max(0,Math.min(mskSel,fxState.masks.length-1));mskRebuild();fxUpdate();}
+    return null;
+  }finally{job.done();}
+}
+// Pure: depth (0=far, 255=near) -> soft foreground alpha, or null when the photo has no clear near layer.
+function mskForegroundFromDepth(d,w,h){
+  const hist=new Array(256).fill(0);for(let i=0;i<d.length;i++)hist[d[i]]++;
+  const t=mskOtsu(hist);
+  let nN=0,sN=0,sF=0;for(let i=0;i<256;i++){if(i>t){nN+=hist[i];sN+=i*hist[i];}else sF+=i*hist[i];}
+  const N=d.length,nF=N-nN;
+  if(!nN||!nF)return null;
+  const gap=sN/nN-sF/nF,cover=nN/N;
+  if(gap<25||cover<0.02||cover>0.85)return null;   // near and far are not distinct, or "near" is everything
+  const ramp=Math.max(4,gap*0.15),out=new Uint8ClampedArray(N);
+  for(let i=0;i<N;i++){const v=(d[i]-(t-ramp/2))/ramp;out[i]=Math.max(0,Math.min(1,v))*255;}
+  return out;
+}
+
+// Lightroom-style background selection reuses the saved subject prompt and complements its
+// successful soft mask. Until the first non-empty result arrives this remains an empty AI mask.
+// Lightroom's Select Background is one click (item 17): the complement of Auto Subject's matte when a matting
+// model is installed. Without one it falls back to the AI mask whose subject the user scribbles, as before.
+async function mskAddBackground(){
+  if(window.__TAURI__&&(await mskMatteModels()).length){const m=await mskAddSubjectMatte({background:true});if(m)return m;}
+  const m=mskAdd('ai',mask=>{mask.aiSelectionMode='background';mask.name='Background';});
+  if(m)log('Scribble or draw a rectangle over the subject. The background is selected after AI Select succeeds.','info');
+  return m;
+}
+
+// Teeth are not a face-parser class here: this is a manual Brush workflow with a restrained
+// enamel color starting point. Its selection is exactly what the user paints, so no mouth/lip
+// segmentation is presented as tooth detection. The temperature and saturation adjustments are
+// per-mask, editable, and small enough to preserve the tooth's natural shading and texture.
+function mskAddTeethWhitening(){
+  if(fxState.masks.length>=MSK_MAX){
+    if(typeof toast==='function')toast('Maximum '+MSK_MAX+' masks — delete one first',false);
+    return false;
+  }
+  const m=mskAdd('brush',mask=>{
+    mask.origin='manual-teeth';
+    mask.name='Teeth Whitening (manual)';
+    mask.temp=-0.12;
+    mask.sat=-0.12;
+  });
+  if(!m||fxState.masks[mskSel]!==m)return false;
+  mskPaintTransientReset();
+  mskPaintErase=false;mskPaintErase_sync();
+  if(!mskPaintMode)mskPaintToggle();
+  mskRebuild();
+  if(typeof renderPreview==='function')renderPreview();
+  if(typeof toast==='function')toast('Paint tooth enamel only. Use Erase around lips and gums.',true);
+  return true;
+}
+function _mskAddQuickBrush(name,adjustPatch,brushOpts,hintText){
+  if(fxState.masks.length>=MSK_MAX){
+    if(typeof toast==='function')toast('Maximum '+MSK_MAX+' masks — delete one first','warn');
+    return false;
+  }
+  const m=mskAdd('brush',mask=>{
+    mask.origin='paint';
+    mask.name=name;
+    Object.assign(mask,adjustPatch);
+  });
+  if(!m||fxState.masks[mskSel]!==m)return false;
+  mskPaintTransientReset();
+  if(brushOpts){
+    if(brushOpts.feather!=null)mskBrushFeather=brushOpts.feather;
+    if(brushOpts.flow!=null)mskBrushFlow=brushOpts.flow;
+    if(brushOpts.density!=null)mskBrushDensity=brushOpts.density;
+  }
+  mskPaintErase=false;mskPaintErase_sync();
+  if(typeof mskSetPreviewMode==='function')mskSetPreviewMode('off');
+  if(!mskPaintMode)mskPaintToggle();
+  mskRebuild();
+  if(typeof fxUpdate==='function')fxUpdate();
+  if(hintText&&typeof toast==='function')toast(hintText,true);
+  return m;
+}
+function mskAddDodge(){return _mskAddQuickBrush('Dodge',{exp:0.65},{feather:85,flow:35,density:100},'Dodge — paint to brighten');}
+function mskAddBurn(){return _mskAddQuickBrush('Burn',{exp:-0.65},{feather:85,flow:35,density:100},'Burn — paint to darken');}
+function mskAddSoften(){return _mskAddQuickBrush('Smooth',{tex:-55,clarity:-40,nr:45},{feather:80,flow:55,density:100},'Smooth — paint to soften');}
+
+
+// Use only an auxiliary matte embedded in the selected source photo. There is deliberately no
+// model fallback here: unsupported platforms and photos without the requested matte keep the
+// manual brush workflow, rather than implying that the editor inferred anatomy from the preview.
+function mskItemSourcePath(it){if(!it)return null;if(typeof it.path==='string'&&it.path)return it.path;if(typeof it._srcPath==='string'&&it._srcPath)return it._srcPath;const lp=typeof window.chromasmithGetOpenedPaths==='function'?window.chromasmithGetOpenedPaths():[];const p=lp[fxImages.indexOf(it)];return typeof p==='string'&&p?p:null;}
+async function mskAddEmbeddedPortraitMatte(kind){
+  const labels={hair:'hair',skin:'skin',teeth:'teeth',glasses:'glasses',sky:'sky'};
+  const label=labels[kind];
+  if(!label)return false;
+  if(!window.__TAURI__||!window.__TAURI__.core||typeof window.__TAURI__.core.invoke!=='function'){
+    if(typeof toast==='function')toast('Embedded '+label+' mattes are available in the macOS desktop app. Use Brush to paint this area manually.',false);
+    return false;
+  }
+  if(fxState.masks.length>=MSK_MAX){
+    if(typeof toast==='function')toast('Maximum '+MSK_MAX+' masks — delete one first',false);
+    return false;
+  }
+  const it=curItem(),path=mskItemSourcePath(it);
+  if(!it||!path){if(typeof toast==='function')toast('Could not find this photo’s source file. Use Brush to paint manually.',false);return false;}
+  if(it._embeddedMatteImporting)return false;
+  it._embeddedMatteImporting=true;
+  try{
+    let maps;
+    try{
+      if(!it._embeddedAuxiliaryPromise)it._embeddedAuxiliaryPromise=window.__TAURI__.core.invoke('extract_embedded_auxiliary',{path});
+      maps=await it._embeddedAuxiliaryPromise;
+    }catch(e){
+      delete it._embeddedAuxiliaryPromise;
+      if(curItem()===it&&typeof toast==='function')toast('Could not read embedded '+label+' data on this platform. Use Brush to paint manually.',false);
+      return false;
+    }
+    if(curItem()!==it||mskItemSourcePath(curItem())!==path)return false;
+    const matte=Array.isArray(maps)?maps.find(map=>map&&map.kind===kind&&map.png_b64):null;
+    if(!matte)return await mskEmbeddedMatteFallback(kind,label,it);
+    const image=new Image();
+    image.src='data:image/png;base64,'+matte.png_b64;
+    await image.decode();
+    if(curItem()!==it||mskItemSourcePath(curItem())!==path)return false;
+    if(!matte.width||!matte.height||image.naturalWidth!==matte.width||image.naturalHeight!==matte.height)
+      throw new Error('embedded matte dimensions do not match its PNG');
+    const{w,h}=mskTexDims();
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+    const cx=cv.getContext('2d',{willReadFrequently:true});
+    if(!cx)throw new Error('canvas unavailable');
+    const sourceAspect=(it.img.naturalWidth||it.img.width)/(it.img.naturalHeight||it.img.height);
+    const matteAspect=image.naturalWidth/image.naturalHeight;
+    if(!Number.isFinite(sourceAspect)||!Number.isFinite(matteAspect)||Math.abs(sourceAspect/matteAspect-1)>0.02)
+      throw new Error('matte dimensions do not match the displayed photo orientation');
+    cx.drawImage(image,0,0,w,h);
+    const rgba=cx.getImageData(0,0,w,h).data,px=new Uint8ClampedArray(w*h);
+    for(let i=0;i<px.length;i++)px[i]=rgba[i*4];
+    if(!px.some(value=>value>0)){
+      if(typeof toast==='function')toast('This photo’s embedded '+label+' matte contains no selected pixels. Use Brush to paint manually if needed.',false);
+      return false;
+    }
+    const m=mskAdd('brush',mask=>{
+      mask.origin='embedded-'+kind;
+      mask.name=kind==='teeth'?'Teeth Whitening (embedded matte)':label[0].toUpperCase()+label.slice(1)+' (embedded matte)';
+      if(kind==='teeth'){mask.temp=-0.12;mask.sat=-0.12;}
+      mask.px=px;mask.mtW=w;mask.mtH=h;
+      mask.sourcePath=path;mask.sourceKind=kind;mask.sourceWidth=matte.width;mask.sourceHeight=matte.height;
+    });
+    if(!m||fxState.masks[mskSel]!==m)return false;
+    mskRebuild();
+    if(typeof renderPreview==='function')renderPreview();
+    if(typeof toast==='function')toast(kind==='teeth'?'Embedded teeth matte added. Review its edges before whitening.':'Embedded '+label+' matte added. Review its edges before editing.',true);
+    return true;
+  }catch(e){
+    if(typeof toast==='function')toast('Could not align this photo’s embedded '+label+' matte. Use Brush to paint manually.',false);
+    return false;
+  }finally{it._embeddedMatteImporting=false;}
+}
+async function mskAddEmbeddedTeethWhitening(){return mskAddEmbeddedPortraitMatte('teeth');}
+async function mskAddEmbeddedHairMatte(){return mskAddEmbeddedPortraitMatte('hair');}
+
+// A missing embedded matte is an explicit fork, not a silent downgrade. Use only alternatives
+// the app can actually produce: its sky selection, or the face parser's documented face-crop
+// groups. Teeth have no model class, so that choice offers the guided manual enamel brush only.
+function mskEmbeddedMatteFallbackChoice(kind,label){
+  const faceGroup={hair:3,glasses:1,skin:4}[kind];
+  const modelLabel=kind==='sky'?'Use AI Sky selection':faceGroup!==undefined?'Use Face Parse':'';
+  const detail=faceGroup!==undefined?'Face Parse needs a rough scribble around one face; its skin result is face-crop-only.':'The app’s Sky selection starts with its built-in heuristic and refines with SAM on desktop.';
+  return new Promise(resolve=>{
+    const dlg=document.createElement('dialog');dlg.id='msk-embedded-fallback-dialog';
+    dlg.setAttribute('aria-labelledby','msk-embedded-fallback-title');
+    dlg.style.cssText='position:fixed;inset:0;margin:auto;border:1px solid var(--bdr);border-radius:10px;background:var(--bg);color:var(--txt);padding:16px;max-width:440px;width:90vw;font-family:var(--sans);box-shadow:var(--lift-2);z-index:var(--z-system)';
+    const title=document.createElement('h2');title.id='msk-embedded-fallback-title';title.textContent='No embedded '+label+' matte';title.style.cssText='font-size:15px;margin:0 0 8px';
+    const body=document.createElement('p');body.textContent=kind==='teeth'?'This photo has no teeth matte. The app cannot detect tooth enamel automatically. Paint enamel manually and erase over lips and gums.':detail;body.style.cssText='font-size:12px;line-height:1.5;color:var(--mut);margin:0 0 14px';
+    const actions=document.createElement('div');actions.style.cssText='display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap';
+    let settled=false;
+    const finish=value=>{if(settled)return;settled=true;if(dlg.open)dlg.close();dlg.remove();resolve(value);};
+    const button=(id,text,value,primary=false)=>{const b=document.createElement('button');b.type='button';b.id=id;b.dataset.choice=value;b.className='btn '+(primary?'bpri':'bgh');b.textContent=text;b.onclick=()=>finish(value);return b;};
+    actions.append(button('msk-embedded-fallback-cancel','Cancel','cancel'));
+    actions.append(button('msk-embedded-fallback-manual',kind==='teeth'?'Paint enamel manually':'Paint with Brush','manual'));
+    if(modelLabel)actions.append(button('msk-embedded-fallback-model',modelLabel,'model',true));
+    dlg.append(title,body,actions);dlg.addEventListener('cancel',e=>{e.preventDefault();finish('cancel');});
+    document.body.appendChild(dlg);dlg.showModal();
+    (dlg.querySelector('#msk-embedded-fallback-model')||dlg.querySelector('#msk-embedded-fallback-manual')).focus();
+  });
+}
+function mskEmbeddedMatteManual(kind,label){
+  if(kind==='teeth')return mskAddTeethWhitening();
+  const m=mskAdd('brush',mask=>{mask.origin='manual-'+kind;mask.name=label[0].toUpperCase()+label.slice(1)+' (manual)';});
+  if(!m||fxState.masks[mskSel]!==m)return false;
+  mskPaintTransientReset();mskPaintErase=false;mskPaintErase_sync();if(!mskPaintMode)mskPaintToggle();
+  mskRebuild();if(typeof renderPreview==='function')renderPreview();
+  if(typeof toast==='function')toast('Paint the '+label+' selection manually. Review the mask before editing.',true);
+  return true;
+}
+async function mskEmbeddedMatteFallback(kind,label,item){
+  const choice=await mskEmbeddedMatteFallbackChoice(kind,label);
+  if(curItem()!==item)return false;
+  if(choice==='cancel')return false;
+  if(choice==='manual')return mskEmbeddedMatteManual(kind,label);
+  if(choice!=='model')return false;
+  if(kind==='sky'){
+    const m=mskAdd('sky');
+    if(!m)return false;
+    m.name='Sky (app selection)';mskRebuild();
+    if(typeof toast==='function')toast('App Sky selection added. Check its boundary before editing.',true);
+    return true;
+  }
+  const group={hair:3,glasses:1,skin:4}[kind];
+  if(group===undefined)return false;
+  const m=mskAdd('ai',mask=>{mask.name=label[0].toUpperCase()+label.slice(1)+' (Face Parse fallback)';mask.faceFallbackGroup=group;});
+  if(!m||fxState.masks[mskSel]!==m)return false;
+  if(typeof toast==='function')toast('Scribble around one person’s head. AI Select will run Face Parse for '+label+' when the selection is ready.',true);
+  return true;
+}

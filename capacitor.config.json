@@ -1,0 +1,15 @@
+{
+  "appId": "com.ohmysnaps.app",
+  "appName": "Oh My Snaps",
+  "webDir": "www",
+  "backgroundColor": "#0e0f12",
+  "android": {
+    "backgroundColor": "#0e0f12"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK"
+    }
+  }
+}

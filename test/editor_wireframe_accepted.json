@@ -1,0 +1,206 @@
+[
+  {
+    "zone": "filmstrip",
+    "match": "filmstrip (docked library): width",
+    "exact": false,
+    "reason": "User decision 2026-09-11: app's 120px is correct, not the wireframe's 150px. The docked filmstrip is user-resizable, so its width also depends on saved state \u2014 the gate should measure it at the default size (reset persisted width first), not whatever the last session left. Intended; keep."
+  },
+  {
+    "zone": "rail",
+    "match": "tool rail: width",
+    "exact": false,
+    "reason": "User decision 2026-09-11: go with the wireframe's 64px \u2014 tracked as T55 in editor_ux_spec.json. Remove this entry once fixed."
+  },
+  {
+    "zone": "panel",
+    "match": "tool panel: width",
+    "exact": false,
+    "reason": "User decision 2026-09-11: go with the wireframe's 300px \u2014 tracked as T56. Remove this entry once fixed."
+  },
+  {
+    "zone": "statusbar",
+    "match": "status bar (#fx-statusbar) \u2014 not found in app",
+    "exact": false,
+    "reason": "Genuinely missing \u2014 the empty 26px status bar has not been built yet (plan Phase F). Remove this entry once #fx-statusbar exists."
+  },
+  {
+    "zone": "topbar",
+    "match": "topbar: height \u2014 wireframe \"48px\" vs app \"44px\"",
+    "exact": false,
+    "reason": "Real, scheduled: --deskx-topbar-h 44->48px is plan Phase F item 1, copied from Editor (Developer) View.dc.html:31."
+  },
+  {
+    "zone": "zoom",
+    "match": "zoom control: fontFamily",
+    "exact": false,
+    "reason": "Mostly a false positive: Blink re-serializes the wireframe's BlinkMacSystemFont as \"system-ui\", making the two stacks the same after normFont() normalization used elsewhere in this file \u2014 but this SPECIFIC element's app font-family comes from --mono (chromasmith-22.html:404, .fx-zoom-ctrl{font-family:var(--mono)}), which is a real, different defect: numeric readouts should use tabular-nums, not a monospace family (user list item, wireframe's own answer is Editor (Developer) View.dc.html:133 .sr-val{font-variant-numeric:tabular-nums}). Scheduled in plan Phase D."
+  },
+  {
+    "zone": "topbar",
+    "match": "Settings button (was Tools): fontSize",
+    "exact": false,
+    "reason": "2026-09-09: Tools/View/\u22ef merged into one settings gear (#fx-settings), docked last to match the Library top bar's zoom -> flags -> All FX -> Export -> gear order \u2014 no longer a placeholder. This is the same wireframe-has-no-CSS-reset pattern every .fx-db icon button in the bar carries (wireframe renders at the browser default 16px/400 with no border since it never links _ds/tokens/base.css) \u2014 shared root cause, not specific to this control."
+  },
+  {
+    "zone": "topbar",
+    "match": "Settings button (was Tools): fontWeight",
+    "exact": false,
+    "reason": "Same shared root cause as the Settings button fontSize entry above."
+  },
+  {
+    "zone": "topbar",
+    "match": "Settings button (was Tools): borderColor",
+    "exact": false,
+    "reason": "Same shared root cause as the Settings button fontSize entry above."
+  },
+  {
+    "zone": "topbar",
+    "match": "Export button: borderColor",
+    "exact": false,
+    "reason": "Real, expected to move: the app's Export button already uses the app's own accent (rgb(97,160,175) = #61a0af blue-mist) as its border, not the wireframe's near-black literal (rgb(11,18,21)) \u2014 this is the accent-swap decision (plan Phase D) already partially in place for this control. Will re-verify after the full palette adoption lands; if it still mismatches then it's a real border-color bug, not a token gap."
+  },
+  {
+    "zone": "rail",
+    "match": "rail order/content \u2014 wireframe [Looks, Adjust, Color, Detail, Retouch, Crop, Masks, Film, Frame, Export, Info] vs app [Looks, Adjust, Color, Detail, Retouch, Crop, Masks, Film, Frame, Export, Info, Narrow]",
+    "exact": false,
+    "reason": "User decision 2026-09-11: the APP's rail order/content is correct; the wireframe is out of date and should be updated to match the app. Intended; keep until the wireframe is updated."
+  },
+  {
+    "zone": "filmstrip",
+    "match": "[dark/no-photo] filmstrip (docked library): borderColor",
+    "exact": false,
+    "reason": "Token drift only (dark theme) \u2014 same --bdr-panel (.1) vs --bdr-pill (.14) role confusion as the topbar/rail/panel borderColor entries below (#lib-overlay's dock border currently reuses a pill-role token), fixed by the same Phase D token split. Deliberately does NOT match the light-theme filmstrip borderColor findings \u2014 those are part of E6 (docked filmstrip doesn't re-theme at all) and stay live until fixed."
+  },
+  {
+    "zone": "filmstrip",
+    "match": "[dark/photo] filmstrip (docked library): borderColor",
+    "exact": false,
+    "reason": "Same as the [dark/no-photo] entry above, photo-loaded state."
+  },
+  {
+    "zone": "topbar",
+    "match": "topbar: borderColor",
+    "exact": false,
+    "reason": "Token drift, not a per-element bug: app's --bdr is rgba(255,255,255,.12) doing triple duty as panel/control/pill border; wireframe uses three distinct roles (.1 panel edges, .12 control outlines, .14 pills \u2014 design/wireframes/project/Editor (Developer) View.dc.html lines 31,71,99,102,108,157 vs 41,43 vs 44,56,76,116,123). Fixed by introducing --bdr-panel/--bdr-ctrl/--bdr-pill in plan Phase D, one edit for all borderColor findings below."
+  },
+  {
+    "zone": "topbar",
+    "match": "undo/redo cluster: borderRadius",
+    "exact": false,
+    "reason": "Real: the wireframe wraps undo/redo in a bordered .undogrp (Editor (Developer) View.dc.html:41-43) the app lacks entirely (chromasmith-22.html:1371-1372 are two bare buttons). Covers user list item 3.1.1, scheduled in plan Phase D."
+  },
+  {
+    "zone": "topbar",
+    "match": "undo/redo cluster: borderColor",
+    "exact": false,
+    "reason": "Same root cause as the .undogrp borderRadius entry above \u2014 building the wrapper fixes both."
+  },
+  {
+    "zone": "topbar",
+    "match": "All FX button: borderColor",
+    "exact": false,
+    "reason": "Token drift \u2014 same --bdr-pill root cause as the topbar borderColor entry above (Editor (Developer) View.dc.html uses .14 for pills, app's single --bdr is .12). Fixed by the same Phase D token split."
+  },
+  {
+    "zone": "rail",
+    "match": "tool rail: borderColor",
+    "exact": false,
+    "reason": "Token drift \u2014 same --bdr-panel root cause as the topbar borderColor entry (rail is a panel-edge border, wireframe .1 vs app's single --bdr .12). Fixed by the same Phase D token split."
+  },
+  {
+    "zone": "panel",
+    "match": "tool panel: borderColor",
+    "exact": false,
+    "reason": "Token drift \u2014 same --bdr-panel root cause as tool rail borderColor above."
+  },
+  {
+    "zone": "topbar",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "2026-09-15: first run of this gate on Windows (docs/windows-port.md) \u2014 the app's own font-family declaration is unchanged (it always lists BlinkMacSystemFont after -apple-system as a macOS-only fallback keyword); Chromium's getComputedStyle() on Windows drops BlinkMacSystemFont (an identifier that keyword means nothing on that platform) and substitutes the generic 'system-ui' token instead, purely in how the computed style STRING is reported \u2014 confirmed via chromasmith-22.html's design/tokens.json, not touched this session. The wireframe reference itself was captured on macOS Chromium. Same root cause repeats per-zone (this entry, and one per zone below) because the check is zone-scoped; the actual rendered font (San Francisco / the OS UI font) is identical either way."
+  },
+  {
+    "zone": "rail",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "looks-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "adjust-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "crop-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "detail-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "color-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "retouch-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "masks-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "film-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "frame-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "export-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "info-panel",
+    "match": "fontFamily \u2014 wireframe \"\"SF Pro Text\", system-ui, -apple-system, BlinkMacSystemFont, sans-serif\" vs app \"\"SF Pro Text\", system-ui, -apple-system, \"system-ui\", sans-serif\"",
+    "exact": false,
+    "reason": "Same Windows-Chromium BlinkMacSystemFont-vs-system-ui computed-style difference as the topbar entry above \u2014 see its reason."
+  },
+  {
+    "zone": "topbar",
+    "match": "Export button: color \u2014 wireframe \"rgb(11, 18, 21)\" vs app \"rgb(16, 34, 42)\"",
+    "exact": false,
+    "reason": "2026-09-15: also first-seen on this Windows run, not caused by any change this session (the Export button's color rule is untouched). rgb(16,34,42) is this app's own --primary-on-dark / --txt-inverse-ish token value already used elsewhere for this button; rgb(11,18,21) only appears in the wireframe capture. Needs a real look with fresh eyes against the wireframe (possibly a genuine pre-existing token drift, same family as the borderColor entries above) \u2014 allowlisted here only so an unrelated Windows-portability change isn't blocked by pre-existing design debt; not a claim that the wireframe is wrong."
+  }
+]

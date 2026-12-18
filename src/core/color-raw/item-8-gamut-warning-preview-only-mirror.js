@@ -1,0 +1,256 @@
+// ── Item 8: gamut warning — preview-only, mirrors mskShowSel's contract (opt-in per render()
+// call via opts.gamutWarn, never passed by any export/renderTiled call site, so it can never
+// appear in an exported file by construction). Scoped small on purpose: a per-pixel "this would
+// clip on any channel" zebra overlay, not a full ICC soft-proof simulation.
+let fxGamutWarn=false;
+// Histogram clipping overlay: blue = crushed shadows, red = blown highlights, toggled separately
+// from the histogram's corner triangles. Shares the gamutWarn uniform: 1 lo, 2 hi, 3 both, 4 zebra.
+let fxClipLo=false,fxClipHi=false;
+// CHR-172: focus peaking — paints the sharpest edges of the CURRENT preview red so in-focus vs
+// soft frames show at fit-to-screen. Pure 2D overlay read back from #fx-canvas (no shader
+// change): luma Sobel magnitude on a ≤900px copy, keep roughly the strongest 4% of edges
+// (adaptive per photo, so a soft frame shows almost nothing). Rebuilt after every preview render.
+let fxPeakOn=false;
+function fxTogglePeak(){fxPeakOn=!fxPeakOn;if(fxPeakOn)fxPeakUpdate();else{const o=document.getElementById('fx-peak');if(o)o.remove();}
+  toast(fxPeakOn?'Focus peaking on — red marks the sharpest edges':'Focus peaking off');}
+// Shared by the Editor and the Library Quick Look loupe: draws the peaking mask for `src` (a
+// canvas or loaded <img>, natural size sw x sh) into overlay canvas `o`, sized to the ≤900px working copy.
+function fxPeakRender(src,sw,sh,o){
+  const k=Math.min(1,900/Math.max(sw,sh)),w=Math.max(2,sw*k|0),h=Math.max(2,sh*k|0);
+  const t=fxPeakUpdate._t||(fxPeakUpdate._t=document.createElement('canvas'));t.width=w;t.height=h;
+  const tc=t.getContext('2d',{willReadFrequently:true});tc.drawImage(src,0,0,w,h);
+  const d=tc.getImageData(0,0,w,h).data,L=new Float32Array(w*h);
+  for(let i=0,j=0;j<L.length;i+=4,j++)L[j]=0.2126*d[i]+0.7152*d[i+1]+0.0722*d[i+2];
+  const M=new Float32Array(w*h),hist=new Uint32Array(256);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;
+    const gx=L[i-w+1]+2*L[i+1]+L[i+w+1]-L[i-w-1]-2*L[i-1]-L[i+w-1],gy=L[i+w-1]+2*L[i+w]+L[i+w+1]-L[i-w-1]-2*L[i-w]-L[i-w+1];
+    const m=Math.min(255,Math.sqrt(gx*gx+gy*gy)/4);M[i]=m;hist[m|0]++;}
+  let need=w*h*0.04,thr=255;for(;thr>0&&need>0;thr--)need-=hist[thr];
+  thr=Math.max(thr,24); // floor: a featureless/blurred frame must not light up its few weak edges
+  o.width=w;o.height=h;const oc=o.getContext('2d'),od=oc.createImageData(w,h),p=od.data;
+  for(let j=0;j<M.length;j++)if(M[j]>=thr){const q=j*4;p[q]=255;p[q+1]=40;p[q+2]=40;p[q+3]=230;}
+  oc.putImageData(od,0,0);
+}
+window.fxPeakRender=fxPeakRender;
+function fxPeakUpdate(){
+  const src=document.getElementById('fx-canvas');if(!src||!src.width||!src.offsetWidth)return;
+  let o=document.getElementById('fx-peak');
+  if(!o){o=document.createElement('canvas');o.id='fx-peak';o.style.cssText='position:absolute;pointer-events:none;image-rendering:auto';src.parentElement.appendChild(o);}
+  fxPeakRender(src,src.width,src.height,o);
+  o.style.left=src.offsetLeft+'px';o.style.top=src.offsetTop+'px';o.style.width=src.offsetWidth+'px';o.style.height=src.offsetHeight+'px';
+  o.style.transform=src.style.transform||'';o.style.transformOrigin=src.style.transformOrigin||'';
+}
+// E1: drawHistogram/fxPeakUpdate each force a GPU readback. While a control is being dragged
+// (_fxPreviewInteracting) run them at most every 150ms (trailing); the settle render (flag false)
+// runs them immediately and cancels any pending trailing call, so the scopes never stay stale.
+let _fxScopeT=0;
+function fxScopesUpdateNow(){
+  if(fxHistOn)drawHistogram();
+  if(fxPeakOn)fxPeakUpdate();
+}
+// The scope readbacks (drawImage of the WebGL canvas + getImageData) block until the WHOLE queued render finishes on
+// the GPU: measured live at ~350 ms inside renderPreview, i.e. BEFORE the settled frame could be shown. They now run
+// once the GPU is idle (fxGpuIdle) and a beat later, so the frame appears first; a newer render supersedes a pending one.
+let _fxScopeGen=0;
+function _fxScopesDeferred(){
+  const g=++_fxScopeGen;
+  const go=()=>{if(g===_fxScopeGen&&(fxHistOn||fxPeakOn))fxScopesUpdateNow();};
+  if(typeof fxGpuIdle!=='function'){setTimeout(go,0);return;}
+  fxGpuIdle(()=>setTimeout(go,60)); // 60 ms: lets the crisp copy (also a GPU-idle read) and the frame go first
+}
+function fxScopesAfterRender(){
+  if(!fxHistOn&&!fxPeakOn)return;
+  if(!_fxPreviewInteracting){clearTimeout(_fxScopeT);_fxScopeT=0;_fxScopesDeferred();return;}
+  if(_fxScopeT)return;
+  _fxScopeT=setTimeout(()=>{_fxScopeT=0;_fxScopesDeferred();},150);
+}
+function fxClipCode(){return fxGamutWarn?4:(fxClipLo?1:0)+(fxClipHi?2:0)}
+function toggleGamutWarn(){
+  fxGamutWarn=!fxGamutWarn;
+  const btn=document.getElementById('btn-gamut-warn');
+  if(btn)btn.classList.toggle('on',fxGamutWarn);
+  renderPreview();
+}
+// One entry point dispatching to the 4 scope renderers below — all share the SAME downsampled
+// sample buffer (drawHistogram._tmp), so switching modes costs nothing extra per renderPreview
+// call. ffmpeg's vf_waveform/vf_vectorscope conventions (additive intensity, Rec.709 Cb/Cr
+// wheel with the 6 colour-bar targets + the 123° skin-tone line) — ported here as JS/canvas2D,
+// not vendored, per the "port conventions, write the JS" call on this feature.
+let _fxHistGpuGen=0;
+function drawHistogram(){
+  const src=document.getElementById('fx-canvas');
+  const hc=document.getElementById('fx-hist');
+  if(!src||!hc||!fxHistOn)return;
+  // Sample a downscaled copy — into ONE persistent scratch canvas (runs on every renderPreview
+  // while the scope overlay is open; allocating a fresh canvas + context each time churned the
+  // allocator for no benefit).
+  const tmp=drawHistogram._tmp||(drawHistogram._tmp=document.createElement('canvas'));
+  const scale=Math.min(1,200/src.width);
+  tmp.width=Math.max(1,(src.width*scale)|0);
+  tmp.height=Math.max(1,(src.height*scale)|0);
+  const tctx=tmp.getContext('2d',{willReadFrequently:true});
+  tctx.drawImage(src,0,0,tmp.width,tmp.height);
+  const px=tctx.getImageData(0,0,tmp.width,tmp.height).data;
+  if(fxScopeMode==='wave')drawScopeWaveform(hc,px,tmp.width,tmp.height,null);
+  else if(fxScopeMode==='parade')drawScopeParade(hc,px,tmp.width,tmp.height);
+  else if(fxScopeMode==='vector')drawScopeVectorscope(hc,px,tmp.width,tmp.height);
+  else if(window.ChromasmithWebGpu&&window.ChromasmithWebGpu.isReady&&window.ChromasmithWebGpu.isReady()){
+    const gen=++_fxHistGpuGen;
+    window.ChromasmithWebGpu.computeHistogram(px).then(hist=>{
+      if(gen===_fxHistGpuGen&&fxHistOn&&fxScopeMode!=='wave'&&fxScopeMode!=='parade'&&fxScopeMode!=='vector'){
+        drawScopeHistogram(hc,px,hist);
+      }
+    }).catch(()=>drawScopeHistogram(hc,px));
+  }else{
+    ++_fxHistGpuGen;
+    drawScopeHistogram(hc,px);
+  }
+}
+function drawScopeHistogram(hc,px,precomputed){
+  const W=180,H=80,N=256;
+  // Backing store at device pixels (CSS size stays 180x80) so the traces stay crisp on Retina.
+  const dpr=Math.max(1,Math.min(3,window.devicePixelRatio||1));
+  hc.width=Math.round(W*dpr);hc.height=Math.round(H*dpr);hc.style.width=W+'px';hc.style.height=H+'px';
+  const ctx=hc.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);
+  let rH,gH,bH,peak;
+  if(precomputed&&precomputed.r&&precomputed.g&&precomputed.b){
+    rH=precomputed.r;gH=precomputed.g;bH=precomputed.b;peak=Math.max(1,precomputed.peak||1);
+  }else{
+    rH=new Float32Array(N);gH=new Float32Array(N);bH=new Float32Array(N);
+    for(let i=0;i<px.length;i+=4){rH[px[i]]++;gH[px[i+1]]++;bH[px[i+2]]++;}
+    peak=Math.max(1,...rH,...gH,...bH);
+  }
+  ctx.clearRect(0,0,W,H);
+  const drawCh=(arr,col)=>{
+    ctx.beginPath();ctx.strokeStyle=col;ctx.lineWidth=1;ctx.globalAlpha=0.75;
+    for(let i=0;i<N;i++){const x=i*W/N,y=H-(arr[i]/peak*(H-4));if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+    ctx.stroke();ctx.globalAlpha=1;
+  };
+  drawCh(rH,'#f55');drawCh(gH,'#5f5');drawCh(bH,'#58f');
+}
+// Luma (or one channel, when chOff is 0/1/2) column-vs-level accumulation, ffmpeg vf_waveform
+// style: x = source column, y = 255-level, brightness = how many source pixels of that column
+// landed at that level. Additive so a solid block reads as one bright horizontal band.
+function _scopeWaveAccum(px,srcW,srcH,outW,outH,chOff){
+  const acc=new Float32Array(outW*outH);
+  for(let y=0;y<srcH;y++)for(let x=0;x<srcW;x++){
+    const i=(y*srcW+x)*4;
+    const v=chOff==null?(px[i]*0.2126+px[i+1]*0.7152+px[i+2]*0.0722):px[i+chOff];
+    const ox=Math.min(outW-1,(x/srcW*outW)|0);
+    const oy=Math.min(outH-1,outH-1-((v/255*outH)|0));
+    acc[oy*outW+ox]++;
+  }
+  return acc;
+}
+function drawScopeWaveform(hc,px,srcW,srcH,chOff){
+  const W=180,H=80;
+  hc.width=W;hc.height=H;
+  const ctx=hc.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  const acc=_scopeWaveAccum(px,srcW,srcH,W,H,chOff);
+  const peak=Math.max(1,...acc);
+  const img=ctx.createImageData(W,H);
+  const col=chOff===0?[255,80,80]:chOff===1?[80,255,80]:chOff===2?[100,150,255]:[220,220,220];
+  for(let i=0;i<acc.length;i++){
+    const a=Math.min(1,Math.sqrt(acc[i]/peak)*1.4); // sqrt: a single bright pixel should still be visible, not lost under sparse-column normalization
+    img.data[i*4]=col[0];img.data[i*4+1]=col[1];img.data[i*4+2]=col[2];img.data[i*4+3]=a*255;
+  }
+  ctx.putImageData(img,0,0);
+}
+function drawScopeParade(hc,px,srcW,srcH){
+  const PW=60,H=80,W=PW*3;
+  hc.width=W;hc.height=H;
+  const ctx=hc.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  [0,1,2].forEach((chOff,slot)=>{
+    const acc=_scopeWaveAccum(px,srcW,srcH,PW,H,chOff);
+    const peak=Math.max(1,...acc);
+    const img=ctx.createImageData(PW,H);
+    const col=chOff===0?[255,80,80]:chOff===1?[80,255,80]:[100,150,255];
+    for(let i=0;i<acc.length;i++){
+      const a=Math.min(1,Math.sqrt(acc[i]/peak)*1.4);
+      img.data[i*4]=col[0];img.data[i*4+1]=col[1];img.data[i*4+2]=col[2];img.data[i*4+3]=a*255;
+    }
+    ctx.putImageData(img,slot*PW,0);
+  });
+  ctx.strokeStyle='rgba(255,255,255,.15)';ctx.beginPath();
+  ctx.moveTo(PW,0);ctx.lineTo(PW,H);ctx.moveTo(PW*2,0);ctx.lineTo(PW*2,H);ctx.stroke();
+}
+// Rec.709 Cb/Cr scatter on a 100×100 wheel — same convention as ffmpeg's vf_vectorscope: the
+// 6 colour-bar target boxes at 75% saturation plus the I-axis skin-tone line at 123° (see
+// CLAUDE.md §5b — the Skin Tone tool already measures hue on this same axis for a reason).
+function drawScopeVectorscope(hc,px,srcW,srcH){
+  const S=140;hc.width=S;hc.height=S;
+  const ctx=hc.getContext('2d');
+  ctx.clearRect(0,0,S,S);
+  const cx=S/2,cy=S/2,R=S/2-6;
+  ctx.strokeStyle='rgba(255,255,255,.25)';ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.stroke();
+  // Skin-tone (I) line at 123° from the Cr(+U) axis — the same angle broadcast vectorscopes mark.
+  ctx.strokeStyle='rgba(255,210,80,.4)';ctx.beginPath();
+  const skA=123*Math.PI/180;ctx.moveTo(cx,cy);ctx.lineTo(cx+R*Math.cos(skA),cy-R*Math.sin(skA));ctx.stroke();
+  const acc=new Float32Array(S*S);
+  for(let y=0;y<srcH;y++)for(let x=0;x<srcW;x++){
+    const i=(y*srcW+x)*4,r=px[i],g=px[i+1],b=px[i+2];
+    const cb=-0.1146*r-0.3854*g+0.5*b,cr=0.5*r-0.4542*g-0.0458*b; // Rec.709, 8-bit centered (0 = neutral)
+    const ox=Math.min(S-1,Math.max(0,(cx+cr/128*R)|0));
+    const oy=Math.min(S-1,Math.max(0,(cy-cb/128*R)|0));
+    acc[oy*S+ox]++;
+  }
+  const peak=Math.max(1,...acc);
+  const img=ctx.getImageData(0,0,S,S);
+  for(let i=0;i<acc.length;i++){
+    if(acc[i]<=0)continue;
+    const a=Math.min(1,Math.sqrt(acc[i]/peak)*1.6);
+    img.data[i*4]=220;img.data[i*4+1]=220;img.data[i*4+2]=220;img.data[i*4+3]=Math.max(img.data[i*4+3],a*255);
+  }
+  ctx.putImageData(img,0,0);
+  // 6 target boxes (R/G/B/C/M/Y at 75% saturation), Rec.709 — small unfilled squares so a graded
+  // colour bar chart's dots should land inside them.
+  const targets=[['R',255,0,0],['G',0,255,0],['B',0,0,255],['C',0,255,255],['M',255,0,255],['Y',255,255,0]];
+  ctx.font='7px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+  targets.forEach(([label,r,g,b])=>{
+    const cb=(-0.1146*r-0.3854*g+0.5*b)*0.75,cr=(0.5*r-0.4542*g-0.0458*b)*0.75;
+    const tx=cx+cr/128*R,ty=cy-cb/128*R;
+    ctx.strokeStyle='rgba(255,255,255,.35)';ctx.strokeRect(tx-4,ty-4,8,8);
+    ctx.fillStyle='rgba(255,255,255,.5)';ctx.fillText(label,tx,ty-7);
+  });
+}
+
+// ══ ZOOM / PAN ════════════════════════════════════════════════════════════════
+function _fxZoomFootprint(){
+  const zw=document.getElementById('fx-zoom-wrap');let cv=document.getElementById('fx-canvas');
+  // Borders/matte on: the composited #fx-canvas-bd is what's on screen (FX.cv is hidden), so IT is the
+  // footprint the zoom centring and the pan re-anchor must use — not the hidden photo-only canvas.
+  const bd=document.getElementById('fx-canvas-bd');if(bd&&bd.style.display!=='none'&&bd.width&&parseFloat(bd.style.width))cv=bd;
+  return {w:parseFloat(zw&&zw.style.width)||parseFloat(cv&&cv.style.width)||(cv&&cv.clientWidth)||0,
+    h:parseFloat(zw&&zw.style.height)||parseFloat(cv&&cv.style.height)||(cv&&cv.clientHeight)||0};
+}
+let _fxZoomFQAt=-1e9;
+function _applyZoom(smooth,noRender){
+  const zw=document.getElementById('fx-zoom-wrap');
+  if(!zw)return;
+  // smooth=true (dbl-tap / zoom buttons / reset) animates the transform like a native
+  // editor; live pinch/pan calls omit it so the image stays glued to the fingers.
+  zw.style.transition=smooth?'transform .22s ease':'';
+  if(smooth){clearTimeout(zw._smoothT);zw._smoothT=setTimeout(()=>{zw.style.transition='';},260);}
+  // transform-origin is 0 0 and translate happens before scale, so a local point x lands at
+  // scale*(x+pan). fxPanX/Y are the raw USER drag offset in both branches below — pointermove
+  // always just adds the screen-delta/zoom to whatever fxPanX/Y already were, regardless of
+  // which regime that offset gets used in here.
+  const {w,h}=_fxZoomFootprint();
+  // Centre-anchored at EVERY zoom (one continuous formula — the old "only below 100%" branch
+  // jumped at z=1, so zoom-in-off-centre then zoom-out landed the photo in a corner). With
+  // pan=0 the frame centre stays fixed for any zoom; pan is a free user offset on top.
+  const baseX=w*(1-fxZoom)/(2*fxZoom),baseY=h*(1-fxZoom)/(2*fxZoom);
+  zw.style.transform=`scale(${fxZoom}) translate3d(${(baseX+fxPanX).toFixed(2)}px,${(baseY+fxPanY).toFixed(2)}px,0)`; // translate3d keeps the photo on its own GPU layer: WebKit smeared edge pixels into streaks when a panned layer was repainted
+  // Ask for the full-resolution frame ONCE per zoom gesture, not on every wheel/pinch tick: a
+  // gesture is a run of ticks with no gap over 400ms. Until it lands, the crop renders from the
+  // current (proxy) frame and the full one swaps in when it arrives (updateWork + renderPreview).
+  if(fxZoom>1){const now=performance.now();if(now-_fxZoomFQAt>400)fxEnsureFullQuality('zoom');_fxZoomFQAt=now;}
+  _updateZoomReadout();
+  if(smooth){fxCrispSuspend();setTimeout(fxCrispSchedule,300);}else fxCrispSchedule();
+  if(typeof mskOverlaySync==='function')mskOverlaySync(); // keep the mask shape glued to the zoomed/panned canvas rect
+  if(fxSplit&&typeof _applySplitPos==='function')_applySplitPos(); // divider follows the zoomed/panned photo rect
+  if(!noRender&&typeof _fxZoomRenderDebounced==='function')_fxZoomRenderDebounced(); // full-res preview: swap backing-store res once zooming settles
+}

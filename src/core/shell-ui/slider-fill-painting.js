@@ -1,0 +1,253 @@
+// ── Slider fill painting ─────────────────────────────────────────────────────────────────────
+// Writes --fillA/--fillB (the coloured span of the track) so CSS can draw the fill from the
+// CENTRE on bipolar controls instead of always from the left. A -100..100 control sitting at its
+// neutral 0 used to render as a half-full amber bar, which reads as "something is set here".
+// Bipolarity is derived from the element's own min/max, so mask rows, HSL bands and point
+// colours — all built dynamically — are covered without registering anything per row.
+function fxPaintSlider(sl){
+  if(!sl||sl.type!=='range')return;
+  const min=parseFloat(sl.min),max=parseFloat(sl.max),v=parseFloat(sl.value);
+  if(!isFinite(min)||!isFinite(max)||max<=min)return;
+  const pct=x=>((x-min)/(max-min))*100;
+  // Treat as bipolar only when the range is genuinely symmetric about zero (-100..100, -50..50).
+  // A 0..100 or 25..800 control is unipolar and must still fill from its own start.
+  const bi=min<0&&max>0&&Math.abs(Math.abs(min)-Math.abs(max))<1e-6;
+  // Anchor point: the slider's OWN resting/default value, not always 0 or min — Deconv Radius
+  // defaults to 20, RAW Sharpen to 40 (see fxRawNrChanged, which also updates .defaultValue so
+  // this stays correct after that runtime default is applied). sl.defaultValue mirrors the
+  // element's `value=` attribute (or a later explicit .defaultValue write); every .fx-slider
+  // ships one, so the bipolar/min fallback below only covers a row built without one.
+  const defRaw=parseFloat(sl.defaultValue);
+  const def=isFinite(defRaw)?Math.min(max,Math.max(min,defRaw)):(bi?0:min);
+  const from=pct(Math.min(def,v)),to=pct(Math.max(def,v));
+  sl.classList.toggle('fx-slider-bi',bi);
+  sl.style.setProperty('--fillA',from+'%');
+  sl.style.setProperty('--fillB',to+'%');
+  sl.style.setProperty('--sl-def-pct',pct(def)+'%');
+  const roll=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-slider-roll'));const _r=isNaN(roll)?6:roll;
+  sl.style.setProperty('--sl-roll',((v-def)*_r*200/(max-min))+'deg');
+  // The thumb's filled-square look (.fx-knob-on, shared with HSL/Point Color's own per-band
+  // knob toggle below) used to depend on .fx-row.fx-mod, which fxMarkModifiedSliders only sets
+  // 120ms after input stops — so a slider being actively dragged away from its default looked
+  // like it "wasn't filling" for the whole drag, only catching up once you let go. Comparing
+  // straight against this slider's OWN default here instead makes it exact AND immediate, since
+  // fxPaintSlider already runs synchronously on every 'input' tick.
+  sl.classList.toggle('fx-knob-on',Math.abs(v-def)>1e-9);
+}
+function fxPaintAllSliders(root){(root||document).querySelectorAll('input.fx-slider[type=range]').forEach(fxPaintSlider);}
+// Delegated so dynamically-built rows need no wiring. `input` does not bubble from all engines'
+// range elements historically, hence capture.
+document.addEventListener('input',e=>{if(e.target&&e.target.classList&&e.target.classList.contains('fx-slider'))fxPaintSlider(e.target);},true);
+function initSliderErgonomics(){
+  // Arrow-key focus follows the last click: a slider keeps it (nudged above); a filmstrip thumb
+  // takes it back, so a still-focused slider never swallows the filmstrip arrows. Fine steps
+  // (0.1 / 0.01) are temporary — the native step returns on the next pointer-down on the slider.
+  document.addEventListener('pointerdown',e=>{
+    const t=e.target;if(!t||!t.closest)return;
+    const sl=t.closest('input.fx-slider[type=range]');
+    if(sl){if(sl.dataset.fxStep0!==undefined){if(sl.dataset.fxStep0)sl.step=sl.dataset.fxStep0;else sl.removeAttribute('step');delete sl.dataset.fxStep0;}return;}
+    if(t.closest('#fx-filmstrip,.fs-thumb')){const a=document.activeElement;if(a&&a.type==='range')a.blur();}
+  },true);
+  // ── Click the value to type one ──
+  document.addEventListener('click',e=>{
+    const v=e.target.closest&&e.target.closest('.fx-val');
+    if(!v||v.isContentEditable)return;
+    // Touch devices already have value bubbles and double-tap-to-reset on the slider itself; making
+    // the readout editable there would fight those and pop the keyboard over the photo.
+    if(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches)return;
+    const sl=_fxSliderOf(v);if(!sl)return;
+    v.dataset.fxPrev=v.textContent;
+    v.contentEditable='true';v.focus();
+    const r=document.createRange();r.selectNodeContents(v);
+    const s=getSelection();s.removeAllRanges();s.addRange(r);
+  });
+  document.addEventListener('keydown',e=>{
+    const v=e.target.closest&&e.target.closest('.fx-val');
+    if(v&&v.isContentEditable){
+      if(e.key==='Enter'){e.preventDefault();v.blur();}
+      else if(e.key==='Escape'){e.preventDefault();v.textContent=v.dataset.fxPrev||'';v.blur();}
+      return;
+    }
+    // ── Arrow-key nudge on a focused slider ──
+    const sl=e.target;
+    if(!sl||sl.type!=='range')return;
+    let d=0;
+    if(e.key==='ArrowUp'||e.key==='ArrowRight')d=1;
+    else if(e.key==='ArrowDown'||e.key==='ArrowLeft')d=-1;
+    if(d){
+      e.preventDefault();
+      // Plain arrows stay fine enough for grading; Shift remains coarse and Alt adds a finer
+      // hundredth-point step for small corrections without changing the existing shortcuts.
+      const mul=e.altKey?0.1:(e.shiftKey?10:1);
+      if(sl.dataset.fxStep0===undefined)sl.dataset.fxStep0=sl.step||'';
+      if(sl.id==='sl-straighten'&&typeof geomStraighten==='function'){ // angle space, 0.01 deg per press
+        const g=curGeom();if(!g)return;
+        const a=Math.max(-45,Math.min(45,Math.round((g.angle+d*0.01*mul)*100)/100));
+        sl.step='any';sl.value=_stA2S(a);geomStraighten(a);
+        return;
+      }
+      sl.step='any';
+      const nv=Math.round((parseFloat(sl.value)+d*0.1*mul)*100)/100;
+      sl.value=Math.min(parseFloat(sl.max),Math.max(parseFloat(sl.min),nv));
+      _fxFireInput(sl);
+      return;
+    }
+    if(e.key==='Home'||e.key==='End'){
+      e.preventDefault();
+      if(_fxSliderSet(sl,parseFloat(e.key==='Home'?sl.min:sl.max)))_fxFireInput(sl);
+    }
+  });
+  document.addEventListener('blur',e=>{
+    const v=e.target.closest&&e.target.closest('.fx-val');
+    if(!v||!v.isContentEditable)return;
+    v.contentEditable='false';
+    const sl=_fxSliderOf(v);
+    // Strip anything that isn't part of a number — the readouts carry suffixes like "°".
+    // An unedited focus/blur (or Escape) is a no-op: the readout shows unit-scaled text ("+2.00 EV" for raw 40).
+    if(v.dataset.fxPrev!=null&&String(v.textContent)===v.dataset.fxPrev){delete v.dataset.fxPrev;return;}
+    delete v.dataset.fxPrev;
+    // The typed number is in DISPLAY units; csTypedToRaw maps it back to the raw slider value via the unit table.
+    const n0=parseFloat(String(v.textContent).replace(/[^0-9.+-]/g,'')),n=(sl&&typeof csTypedToRaw==='function'&&sl.id!=='sl-straighten')?csTypedToRaw(sl.id,n0):n0;
+    if(sl&&_fxSliderSet(sl,n))_fxFireInput(sl);
+    else if(sl)_fxFireInput(sl);   // repaint the readout from the real value (rejects bad input)
+  },true);
+  // ── Double-click a slider to reset it to the factory default (desktop parity with mobile) ──
+  document.addEventListener('dblclick',e=>{
+    const sl=e.target;
+    if(!sl||sl.type!=='range'||!sl.id)return;
+    const base=_fxPristineDefault&&_fxPristineDefault.sliders;
+    const key=sl.id.replace(/^sl-/,'');   // snapshot keys drop the "sl-" prefix — see above
+    if(!base||base[key]===undefined)return;
+    e.preventDefault();
+    if(_fxSliderSet(sl,parseFloat(base[key])))_fxFireInput(sl);
+  });
+  // Touch/pen hold-to-reset: a still press of ~600ms on a slider resets it to its default (the
+  // touch counterpart of double-click). Any drag beyond 8px, lift or cancel disarms it, so normal
+  // scrubbing is untouched.
+  (function(){
+    let timer=0,sx=0,sy=0,armed=null;
+    const disarm=()=>{clearTimeout(timer);timer=0;armed=null;};
+    document.addEventListener('pointerdown',e=>{
+      disarm();
+      const sl=e.target&&e.target.closest&&e.target.closest('input.fx-slider[type=range]');
+      if(!sl||e.pointerType==='mouse'||!sl.id)return;
+      sx=e.clientX;sy=e.clientY;armed=sl;
+      timer=setTimeout(()=>{
+        const s=armed;disarm();if(!s)return;
+        const base=_fxPristineDefault&&_fxPristineDefault.sliders,key=s.id.replace(/^sl-/,'');
+        const d=base&&base[key]!==undefined?parseFloat(base[key]):parseFloat(s.defaultValue);
+        if(_fxSliderSet(s,d))_fxFireInput(s);
+        s._holdReset=Date.now();
+        try{if(typeof hapt==='function')hapt('MEDIUM');if(typeof toast==='function')toast('Reset');}catch(_){}
+      },600);
+    },true);
+    document.addEventListener('pointermove',e=>{if(armed&&Math.hypot(e.clientX-sx,e.clientY-sy)>8)disarm();},true);
+    ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,disarm,true));
+  })();
+  document.addEventListener('wheel',e=>{
+    const sl=e.target&&e.target.closest&&e.target.closest('input.fx-slider[type=range]');
+    if(!sl||!e.deltaX||Math.abs(e.deltaX)<=Math.abs(e.deltaY))return;
+    const step=(parseFloat(sl.step)||1)*(e.shiftKey?10:1);
+    if(_fxSliderSet(sl,parseFloat(sl.value)+(e.deltaX>0?step:-step)))_fxFireInput(sl);
+    e.preventDefault();
+  },{passive:false});
+  // T3 (editor_ux_spec.json): originally gated on type==='range' only, so a colour-swatch edit
+  // (type='color') never called fxMarkModifiedSliders at all — the function's own .fx-mod logic
+  // could be extended to know about colours/toggles (done above) and it would still never run.
+  document.addEventListener('input',e=>{if(e.target&&(e.target.type==='range'||e.target.type==='color')){fxMarkModifiedSliders();}},true);
+  // Row-level toggles (e.g. Halation's White glow/No remjet/Extreme) flip their own '.on' class
+  // from an inline onclick, which fires before this bubble-phase listener sees the click — so by
+  // the time fxMarkModifiedSliders reads tg.classList.contains('on') here, it already reflects
+  // the new state. Section-master toggles (tg-adjust, tg-curves, ...) live outside any .fx-row
+  // and are still correctly ignored by fxMarkModifiedSliders's own .closest('.fx-row') check.
+  document.addEventListener('click',e=>{if(e.target&&e.target.classList&&e.target.classList.contains('fx-toggle')){fxMarkModifiedSliders();}});
+  fxMarkModifiedSliders();
+}
+
+// ══ EXPORT RESIZE + OUTPUT SHARPENING ════════════════════════════════════════════════════════
+// Applied at the very END of the export chain (after borders and the canvas matte) because the
+// correct amount of sharpening is only knowable at the final pixel dimensions — a downscale
+// discards exactly the detail any earlier sharpening was judged on, which is why resampled
+// exports always look soft. Both default to off, leaving the export byte-identical.
+const EXP_SHARP_AMT=[0,0.35,0.60,0.95];   // Off / Low / Standard / High
+function exportResize(cv,longEdge){
+  const w=cv.width,h=cv.height,mx=Math.max(w,h);
+  if(!longEdge||mx<=longEdge)return cv;    // never ENLARGE — upscaling invents detail
+  // Halve repeatedly before the final step. A single big drawImage downscale in canvas is a
+  // bilinear point-sample: it skips most source pixels and aliases hard on fine detail (grain,
+  // foliage, fabric). Successive halving averages every pixel in, which is what a proper box
+  // filter would do, at a fraction of the cost of doing it by hand.
+  let cur=cv,cw=w,ch=h;
+  const scale=longEdge/mx;
+  while(cw*0.5>=w*scale&&ch*0.5>=h*scale&&cw>2&&ch>2){
+    const nw=Math.max(1,Math.round(cw/2)),nh=Math.max(1,Math.round(ch/2));
+    const t=document.createElement('canvas');t.width=nw;t.height=nh;
+    const tx=t.getContext('2d');tx.imageSmoothingEnabled=true;tx.imageSmoothingQuality='high';
+    tx.drawImage(cur,0,0,nw,nh);
+    if(cur!==cv){cur.width=cur.height=0;}
+    cur=t;cw=nw;ch=nh;
+  }
+  const fw=Math.max(1,Math.round(w*scale)),fh=Math.max(1,Math.round(h*scale));
+  const out=document.createElement('canvas');out.width=fw;out.height=fh;
+  const ox=out.getContext('2d');ox.imageSmoothingEnabled=true;ox.imageSmoothingQuality='high';
+  ox.drawImage(cur,0,0,fw,fh);
+  if(cur!==cv){cur.width=cur.height=0;}
+  return out;
+}
+// unsharpRGBA lives in src/ts/pixel/filters.ts.
+async function exportSharpen(cv,level){
+  const amt=EXP_SHARP_AMT[level|0]||0;
+  if(amt<=0)return cv;
+  const w=cv.width,h=cv.height;
+  const ctx=cv.getContext('2d');
+  let img;
+  try{img=ctx.getImageData(0,0,w,h);}catch(e){log('Output sharpening skipped (canvas too large to read back)','warn');return cv;}
+  let out;
+  try{
+    // Transfer the pixels into the worker: at 24MP this is ~96MB, and the loop below it is
+    // ~72M channel ops that used to run on the main thread with the export UI frozen behind it.
+    // ⚠️ img.data.buffer is DETACHED by the transfer, so img cannot be reused after this —
+    // hence the fresh ImageData below rather than putImageData(img).
+    out=await _cpuRun('unsharpRGBA',[img.data,w,h,amt],[img.data.buffer]);
+  }catch(e){
+    log('Output sharpening skipped ('+errStr(e)+')','warn');
+    return cv;
+  }
+  ctx.putImageData(new ImageData(out,w,h),0,0);
+  return cv;
+}
+// Text watermark, drawn onto the FINAL (post-resize) export canvas IN PLACE — deliberately last
+// in the export chain (after resize/sharpen/canvas-matte) so its size is a constant fraction of
+// whatever the actual output ends up being, not the source photo's own resolution. Font size and
+// margin both scale off the long edge for the same reason a 24px watermark looks right on a 1080
+// social export and comically small on a 6000px print export. White fill + a dark stroke keeps it
+// legible on both light and dark image content without needing per-photo tuning.
+// opts {text, opacity 0..1} lets a caller with its own settings (the Library web gallery,
+// CHR-239) draw the same mark without reading or touching the Export panel's controls.
+function applyWatermark(cv,opts){
+  let text,opacity;
+  if(opts){text=String(opts.text||'');opacity=Math.max(0,Math.min(1,Number(opts.opacity??0.55)));if(!text.trim())return cv;}
+  else{
+    const on=document.getElementById('tg-exp-wm');
+    text=(document.getElementById('exp-wm-text')||{}).value||'';
+    if(!on||!on.classList.contains('on')||!text.trim())return cv;
+    opacity=(parseFloat((document.getElementById('sl-exp-wm-op')||{}).value)||55)/100;
+  }
+  const ctx=cv.getContext('2d');
+  const longEdge=Math.max(cv.width,cv.height);
+  const fontPx=Math.max(10,Math.round(longEdge*0.022));
+  const margin=Math.round(longEdge*0.018);
+  ctx.save();
+  ctx.font=fontPx+'px -apple-system,sans-serif';
+  ctx.textAlign='right';ctx.textBaseline='bottom';
+  ctx.globalAlpha=opacity;
+  ctx.lineWidth=Math.max(1,fontPx*0.09);
+  ctx.strokeStyle='rgba(0,0,0,0.65)';
+  ctx.fillStyle='rgba(255,255,255,0.92)';
+  const x=cv.width-margin,y=cv.height-margin;
+  ctx.strokeText(text,x,y);
+  ctx.fillText(text,x,y);
+  ctx.restore();
+  return cv;
+}
+// One entry point for the export path. Returns the same canvas when both are off.

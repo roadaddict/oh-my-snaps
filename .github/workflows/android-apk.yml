@@ -1,0 +1,89 @@
+name: Build Android APK (sideload)
+
+# Builds the Capacitor Android shell around index.html and publishes an installable
+# OhMySnaps.apk as a workflow artifact (and on v* release tags). The APK is debug-signed: fine for sideloading, not for Play.
+on:
+  workflow_dispatch: {}
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'vite.config.mts'
+      - 'tsconfig.json'
+      - 'src/**'
+      - 'coi-serviceworker.min.js'
+      - 'vendor/**'
+      - 'mobile/**'
+      - 'android/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.json'
+      - 'scripts/stage-web.sh'
+      - 'scripts/build-android.sh'
+      - 'patches/**'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install JS deps (postinstall applies the COOP/COEP Capacitor patch)
+        run: npm ci
+
+      - name: Build web assets + stage Capacitor
+        run: |
+          npm run stage:web
+          npx cap sync android
+
+      # Keep ONE debug signing key across runs so new APKs install over old ones (Android refuses
+      # an update signed by a different key). Never-expiring cache key; regenerated only if evicted.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: oh-my-snaps-android-debug-keystore
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk OhMySnaps.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oh-my-snaps-apk
+          path: android/OhMySnaps.apk
+          retention-days: 30
+
+      # The in-app update check compares this asset's name with the running BUILD.
+      - name: Stamp build marker
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          b=$(grep -m1 -o "const BUILD='[^']*'" src/core/head.js | cut -d"'" -f2)
+          echo "$b" > "android/build-$b.txt"
+          echo "BUILD_MARKER=android/build-$b.txt" >> "$GITHUB_ENV"
+
+      - name: Attach APK to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            android/OhMySnaps.apk
+            ${{ env.BUILD_MARKER }}

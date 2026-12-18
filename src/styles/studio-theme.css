@@ -1,0 +1,1344 @@
+body.light #status-cap{background:#000}
+/* The Library (desktop/library-ui.js) never had a light rule at all — verified by grepping that
+   file for `body.light` before this line existed: zero matches, against 38 hardcoded hex
+   literals. It shares chromasmith-22.html's tokens for everything ELSE (--bg/--sur/--txt/etc
+   already apply because both files load into the same document), so this closes the specific
+   gap: library-ui.js's own literals, none of which were tokens to begin with. */
+body.light .lib-thumb-wrap{background:var(--sur2)}
+body.light .lib-flags,body.light .lib-edited-badge,body.light .lib-raw-badge,
+body.light .lib-video-badge,body.light .lib-dupe-badge,body.light .lib-synced-badge{
+  background:var(--scrim-b4)} /* unchanged from dark — these sit ON the thumbnail image, not the panel bg, so they stay dark for contrast against a photo regardless of theme */
+body.light .lib-meta-strip{background:var(--scrim-w4);color:var(--txt)}
+body.light #lib-list-head{background:var(--bg)}
+body.light .lib-tree-row.on{background:var(--bdr)}
+body.light .lib-coll-row.on{background:var(--sur2)}
+body.light .lib-cmp-head select{background:var(--sur2)}
+body.light #lib-overlay,body.light #lib-main{background:var(--bg)}
+/* ── COLLAGE TAB ── */
+.cl-layout{display:grid;grid-template-columns:330px 1fr;gap:16px;align-items:start}
+.cl-controls{display:flex;flex-direction:column;gap:var(--sp-2)}
+.cl-controls .fx-ctrl{margin-bottom:0}
+.cl-stage{position:relative;background:var(--sur);border:1px solid var(--bdr);border-radius:var(--r);height:calc(100vh - 170px);min-height:380px;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:var(--sp-4);position:sticky;top:16px}
+.cl-book-review{position:absolute;inset:10px;z-index:4;display:none;flex-direction:column;gap:10px;background:var(--sur);min-height:0}
+.cl-book-review.on{display:flex}
+.cl-book-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 2px}
+.cl-book-head strong{font-size:var(--fs-2);margin-right:auto}
+.cl-book-setup{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cl-book-setup label{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:var(--fs-1)}
+.cl-book-setup select{min-height:30px}
+.cl-book-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;align-content:start;overflow:auto;min-height:0;padding:2px}
+.cl-book-page{min-width:0;border:1px solid var(--bdr);border-radius:var(--r-sm);background:var(--sur2);padding:6px;display:flex;flex-direction:column;gap:5px}
+.cl-book-paper{box-sizing:border-box;width:100%;aspect-ratio:var(--book-paper-ar,4/5);padding:var(--book-page-pad,0);background:#fff;display:flex;align-items:center;justify-content:center}
+.cl-book-paper img{display:block;width:100%;height:100%;aspect-ratio:var(--book-ar,4/5);object-fit:contain;background:#fff}
+.cl-book-page-label{display:flex;align-items:center;justify-content:space-between;color:var(--mut);font-size:var(--fs-1)}
+.cl-book-page-label button{padding:2px 6px;min-height:24px}
+body.mobile-cl .cl-book-review{inset:6px}
+body.mobile-cl .cl-book-pages{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cl-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:var(--fs-2);pointer-events:none}
+#cl-frame{position:relative;box-shadow:none;display:none}
+.cl-cell{position:absolute;overflow:hidden;cursor:pointer;background:transparent}
+/* CHR-178: floating reference photo over the editor canvas — drag the bar, resize the corner */
+#fx-ref-win{position:fixed;z-index:var(--z-dropdown,50);width:320px;min-width:140px;min-height:100px;resize:both;overflow:hidden;background:var(--sur2);border:1px solid var(--bdr);border-radius:var(--r-sm);box-shadow:var(--lift-2);display:flex;flex-direction:column}
+#fx-ref-win .ref-bar{display:flex;align-items:center;gap:6px;padding:4px 6px;font-size:var(--fs-1);color:var(--mut);cursor:move;user-select:none}
+#fx-ref-win .ref-match{padding:2px 8px;min-height:0;font-size:var(--fs-1)}
+#fx-ref-win .ref-bar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fx-ref-win img{flex:1;min-height:0;width:100%;object-fit:contain;background:#000}
+/* CHR-215: collage title band + per-photo captions (geometry shared with clExport via clTextGeom) */
+.cl-title{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;font-family:var(--sans);font-weight:600;white-space:nowrap;overflow:hidden;pointer-events:none}
+.cl-in{position:absolute;overflow:hidden}
+.ver-list{display:flex;flex-direction:column}
+/* CHR-194: edit-persistence state beside the photo name (desktop Library photos only) */
+#cs-save-state{margin-left:10px;font-size:var(--fs-1);color:var(--mut);white-space:nowrap}
+#cs-save-state.err{color:var(--err)}
+#cs-save-state button{all:unset;cursor:pointer;text-decoration:underline;margin-left:4px}
+#cs-source-render-state{min-width:0;max-width:min(360px,30vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:8px;font-size:var(--fs-1);color:var(--mut)}
+#cs-source-render-state[data-source="offlinePreview"],#cs-source-render-state[data-render="unavailable"]{color:var(--warn,var(--err))}
+.cl-cell.cl-framed{box-shadow:0 2px 10px rgba(0,0,0,.28)}
+.cl-deck-sh{position:absolute;pointer-events:none;filter:drop-shadow(0 3px 5px rgba(0,0,0,.4))}
+.cl-cell.cl-deckle.sel{outline:none}.cl-cell.cl-deckle.sel .cl-in{outline:var(--bw-2) solid var(--acc);outline-offset:-2px}
+.cl-cap.cl-cap-mat{background:none;color:#222;padding:0 .6em;display:flex;align-items:center}
+.cl-cap{position:absolute;left:0;right:0;bottom:0;padding:1.2em .6em .45em;color:#fff;font-family:var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:linear-gradient(transparent,rgba(0,0,0,.55));pointer-events:none}
+.cl-cell.sel{outline:var(--bw-2) solid var(--acc);outline-offset:-2px;z-index:var(--z-raise);touch-action:none}
+#cl-dz.hot{border-style:solid;border-color:var(--acc);background:var(--tint-1)}
+#cl-dz.hot .dz-ic,#cl-dz.hot .dz-lb{color:var(--acc)}
+#cl-secnav{display:none}
+.cl-cell img{position:absolute;left:0;top:0;pointer-events:none;user-select:none;-webkit-user-drag:none;max-width:none}
+.cl-cell.has-photo{cursor:move}
+.cl-cell.dragover{outline:var(--bw-2) dashed var(--acc2);outline-offset:-2px}
+.cl-cell-empty{display:flex;align-items:center;justify-content:center;color:var(--scrim-w2);font-size:var(--fs-6);width:100%;height:100%}
+.cl-div{position:absolute;z-index:var(--z-sticky);background:transparent}
+.cl-div.v{cursor:col-resize;width:12px;margin-left:-6px}
+.cl-div.h{cursor:row-resize;height:12px;margin-top:-6px}
+.cl-div::after{content:'';position:absolute;background:transparent;transition:background var(--dur-1)}
+.cl-div.v::after{left:5px;width:2px;top:0;bottom:0}
+.cl-div.h::after{top:5px;height:2px;left:0;right:0}
+.cl-div:hover::after{background:var(--acc)}
+.cl-tray{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.cl-thumb{position:relative;width:50px;height:50px;border-radius:var(--r-sm);overflow:hidden;border:var(--bw-2) solid var(--bdr);cursor:grab;background:var(--sur2)}
+.cl-thumb img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.cl-thumb .cl-thumb-x{position:absolute;top:0;right:0;width:var(--sp-4);height:var(--sp-4);background:var(--scrim-b5);color:#fff;font-size:var(--fs-2);line-height:var(--sp-4);text-align:center;cursor:pointer;border-radius:0 0 0 4px}
+.cl-shapes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.cl-mode-row{display:flex;gap:6px;margin:0 0 8px}.cl-mode-row .btn{flex:1}
+.cl-free-item{position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);transform-origin:center;cursor:move;touch-action:none;user-select:none;box-shadow:0 5px 16px rgba(0,0,0,.28);border:2px solid rgba(255,255,255,.82);background:#fff}
+.cl-free-item img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none}
+.cl-free-item.sel{outline:2px solid var(--acc);outline-offset:2px}
+.cl-free-item .cl-free-resize,.cl-free-item .cl-free-order{display:none}
+.cl-free-item.sel .cl-free-resize,.cl-free-item.sel .cl-free-order{display:block}
+.cl-free-item .cl-free-resize{position:absolute;right:-8px;bottom:-8px;width:18px;height:18px;border:2px solid #fff;border-radius:50%;background:var(--acc);cursor:nwse-resize;touch-action:none}
+.cl-free-item .cl-free-order{position:absolute;top:-12px;left:-12px;width:22px;height:22px;border:2px solid #fff;border-radius:50%;background:var(--acc);color:#fff;font:12px/18px sans-serif;text-align:center;cursor:pointer}
+.cl-free-controls{display:none}#panel-collage.cl-freeform .cl-shapes,#panel-collage.cl-freeform #cl-shape-hint,#panel-collage.cl-freeform #cl-save-layout,#panel-collage.cl-freeform #cl-zoom-row,#panel-collage.cl-freeform #cl-caption-row,#panel-collage.cl-freeform #cl-cellpanel>.btn-row,#panel-collage.cl-freeform #cl-cellpanel>.fx-hint-x{display:none}#panel-collage.cl-freeform .cl-free-controls{display:block}
+.cl-shape{aspect-ratio:1;border:1px solid var(--bdr);border-radius:var(--r-sm);background:var(--sur2);cursor:pointer;padding:var(--sp-1);transition:border-color var(--dur-1)}
+.cl-shape:hover{border-color:var(--mut)}
+.cl-shape.on{border-color:var(--acc);background:var(--tint-2)}
+.cl-shape svg{display:block;width:100%;height:100%}
+.cl-count{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+.cl-count button{font-family:var(--mono);font-size:var(--fs-2);min-width:30px;padding:var(--sp-1) 0;border:1px solid var(--bdr);border-radius:var(--r-sm);background:var(--sur2);color:var(--mut);cursor:pointer}
+.cl-count button.on{border-color:var(--acc);color:var(--acc)}
+.cl-swatches{display:flex;gap:4px;flex-wrap:wrap}
+.cl-swatches button{width:20px;height:20px;border-radius:4px;border:1px solid var(--bdr);cursor:pointer;padding:0}
+/* ── MOBILE COLLAGE: pinned stage on top + section strip (mirrors the FX editor) ── */
+/* min-height:0 override — see body.mobile-fx above for why this is required, not cosmetic. */
+body.mobile-cl{height:var(--app-h,100svh);min-height:0;display:flex;flex-direction:column;overflow:hidden;padding-top:max(10px,var(--sat))}
+body.mobile-cl header{flex:0 0 auto}
+body.mobile-cl main{flex:1;min-height:0;min-width:0;display:flex;padding:0!important;margin:0;max-width:100vw;overflow:hidden}
+body.mobile-cl #panel-collage.panel.active{display:flex;flex:1;min-height:0;min-width:0;width:100%}
+body.mobile-cl .cl-layout{display:flex;flex-direction:column;align-items:stretch;flex:1;min-height:0;min-width:0;gap:0;width:100%}
+body.mobile-cl .cl-stage{order:0;flex:0 0 auto;height:46vh;position:static;border-radius:0;border:none;border-bottom:1px solid var(--bdr);padding:8px}
+body.mobile-cl #cl-secnav{order:1;display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:6px 6px;border-bottom:1px solid var(--bdr);background:var(--sur);flex:0 0 auto}
+body.mobile-cl .cl-controls{order:2;flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:var(--sp-2) var(--sp-2) 28px}
+body.mobile-cl .cl-controls .fx-ctrl{display:none}
+body.mobile-cl .cl-controls .fx-ctrl.cl-sec-active{display:block}
+.cl-sec-btn{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;color:var(--mut);cursor:pointer;padding:4px 8px;font-family:var(--mono);border-radius:6px;min-width:58px}
+.cl-sec-btn .cl-sec-ic{display:inline-flex}
+.cl-sec-btn .cl-sec-lb{font-size:var(--fs-2);letter-spacing:var(--ls-1);text-transform:uppercase;white-space:nowrap}
+.cl-sec-btn.on{color:var(--acc)}
+.cl-sec-ic svg{display:block}
+.fx-ctrl[data-clsec="sel"]:not(.cl-has-sel){display:none}
+body.mobile-cl .cl-controls .fx-ctrl[data-clsec="sel"].cl-sec-active{display:block}
+@media(max-width:700px){.cl-layout{grid-template-columns:1fr}}
+/* CHR-128/129: shared brand + Library/Studio toggle, fixed top-left, identical in Editor and Library. */
+#cs-brand{display:none}
+body.deskx #cs-brand{display:flex;align-items:center;gap:10px;position:fixed;top:0;left:12px;height:var(--deskx-topbar-h);z-index:calc(var(--z-overlay) + 5);-webkit-app-region:no-drag}
+body.mac-titlebar-overlay #cs-brand{left:84px}
+body.deskx{--cs-brand-w:270px}
+@media(max-width:1000px){#cs-brand-name{display:none}body.deskx{--cs-brand-w:140px}}
+#cs-brand-name{font-size:12px;font-weight:400;letter-spacing:.08em;color:var(--txt,currentColor);white-space:nowrap}
+#cs-brand-tog{display:flex;border:1px solid var(--bdr);border-radius:var(--r);overflow:hidden}
+#cs-brand-tog button{background:transparent;border:0;color:var(--mut);font:inherit;font-size:12px;height:28px;min-width:28px;padding:0 10px;cursor:pointer}
+#cs-brand-tog button+button{border-left:1px solid var(--bdr)}
+#cs-brand-tog button.on{background:var(--sur2);color:var(--txt)}
+body.deskx #fx-deskbar{padding-left:calc(12px + var(--cs-brand-w))}
+body.deskx.mac-titlebar-overlay #fx-deskbar{padding-left:calc(84px + var(--cs-brand-w))}
+body.deskx #lib-overlay #lib-top{padding-left:calc(12px + var(--cs-brand-w))}
+body.deskx.mac-titlebar-overlay #lib-overlay #lib-top{padding-left:calc(84px + var(--cs-brand-w))}
+body.deskx #lib-overlay .lib-side-tabs{display:none}
+/* ── Swiss Kinetic: button (design/prototypes/swiss-kinetic/index.html .k-btn, variant "jump") ──
+   Shared by the Editor (.btn/.bpri) and the Library (#lib-overlay .lib-btn). Square, hairline ink
+   border, bold uppercase label; hover lifts by half the offset and drops a hard accent-B block
+   (0 blur, the only shadow style allowed); primary fills accent A with an italic label. */
+.btn,#lib-overlay .lib-btn{border-radius:0!important;border:var(--k-border-button) solid var(--k-color-ink);background:transparent;color:var(--k-color-ink);
+  font-family:var(--sans);font-weight:700;text-transform:uppercase;letter-spacing:.01em;text-decoration:none;box-shadow:0 0 0 transparent;filter:none;
+  transition:transform var(--k-motion-hover) var(--k-motion-easing),box-shadow var(--k-motion-hover) var(--k-motion-easing),background var(--k-motion-hover),color var(--k-motion-hover)}
+.btn:hover:not(:disabled),#lib-overlay .lib-btn:hover:not(:disabled){transform:translate(calc(var(--k-offset-x)*-.5),calc(var(--k-offset-y)*-.5));
+  box-shadow:var(--k-offset-x) var(--k-offset-y) 0 var(--k-color-accent-b);filter:none;text-decoration:none}
+.btn:active:not(:disabled),#lib-overlay .lib-btn:active:not(:disabled){transform:translate(1px,1px);box-shadow:0 0 0 transparent}
+.bpri,#lib-overlay .lib-btn.on,#lib-overlay .lib-btn.lib-btn-export{background:var(--k-color-accent-a);border-color:var(--k-color-accent-a);color:#fff;font-style:italic}
+.bpri:not(:disabled):hover,#lib-overlay .lib-btn.on:hover,#lib-overlay .lib-btn.lib-btn-export:hover{background:var(--k-color-accent-a);border-color:var(--k-color-accent-a);filter:none}
+#lib-overlay .lib-btn.lib-btn-export svg{stroke:#fff}
+.btn:disabled,#lib-overlay .lib-btn:disabled{opacity:.35;transform:none;box-shadow:0 0 0 transparent}
+.btn:focus-visible,#lib-overlay .lib-btn:focus-visible{outline:var(--k-border-button) solid var(--k-color-accent-a);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.btn,#lib-overlay .lib-btn{transition:none}.btn:hover:not(:disabled),#lib-overlay .lib-btn:hover:not(:disabled){transform:none}}
+/* ── Swiss Kinetic: icon-button (prototype .k-ic, hover "slabturn", selected "slab", no border) ──
+   An accent-A slab wipes in behind the glyph from --k-offset-slab-top down past the bottom-right
+   corner; the glyph turns 90deg and goes white. Selected keeps the slab. Icon buttons never
+   jump, so the button family's lift/shadow is cancelled here. */
+.btn-icon,#lib-overlay .lib-btn-icon,#lib-overlay .lib-iconchip{position:relative;isolation:isolate;border-color:transparent!important;background:transparent;
+  box-shadow:none!important;transform:none!important;border-radius:0!important;transition:color var(--k-motion-hover) var(--k-motion-easing)}
+.btn-icon::after,#lib-overlay .lib-btn-icon::after,#lib-overlay .lib-iconchip::after{content:'';display:block;position:absolute;z-index:-1;left:calc(var(--k-offset-x)*.5);right:calc(var(--k-offset-x)*-.5);
+  top:var(--k-offset-slab-top);bottom:calc(var(--k-offset-y)*-.5);background:var(--k-color-accent-a);transform:scaleX(0);transform-origin:left;
+  transition:transform var(--k-motion-hover) var(--k-motion-easing)}
+.btn-icon svg,#lib-overlay .lib-btn-icon svg,#lib-overlay .lib-iconchip svg{transition:transform var(--k-motion-duration) var(--k-motion-easing)}
+.btn-icon:hover:not(:disabled)::after,#lib-overlay .lib-btn-icon:hover:not(:disabled)::after,#lib-overlay .lib-iconchip:hover::after,
+.btn-icon.on::after,.btn-icon.active::after,.btn-icon[aria-pressed="true"]::after,#lib-overlay .lib-btn-icon.on::after,#lib-overlay .lib-btn-icon.active::after,
+#lib-overlay .lib-btn-icon[aria-pressed="true"]::after,#lib-overlay .lib-iconchip.lib-sel::after{transform:scaleX(1)}
+.btn-icon:hover:not(:disabled),#lib-overlay .lib-btn-icon:hover:not(:disabled),#lib-overlay .lib-iconchip:hover,.btn-icon.on,.btn-icon.active,.btn-icon[aria-pressed="true"],
+#lib-overlay .lib-btn-icon.on,#lib-overlay .lib-btn-icon.active,#lib-overlay .lib-btn-icon[aria-pressed="true"],#lib-overlay .lib-iconchip.lib-sel{color:#fff;background:transparent}
+.btn-icon:hover:not(:disabled) svg,#lib-overlay .lib-btn-icon:hover:not(:disabled) svg,#lib-overlay .lib-iconchip:hover svg{transform:rotate(90deg)}
+#lib-overlay .lib-iconchip.lib-sel{box-shadow:none!important}
+@media (prefers-reduced-motion:reduce){.btn-icon::after,#lib-overlay .lib-btn-icon::after,#lib-overlay .lib-iconchip::after,.btn-icon svg,#lib-overlay .lib-btn-icon svg,#lib-overlay .lib-iconchip svg{transition:none}
+  .btn-icon:hover svg,#lib-overlay .lib-btn-icon:hover svg,#lib-overlay .lib-iconchip:hover svg{transform:none}}
+/* ── Swiss Kinetic: slider (prototype .k-sl) ──
+   Square thumb on the page colour with a --k-slider-thumb-border ink ring, rolling with the value
+   (fxPaintSlider's --sl-roll); fills accent A on hover and whenever the value is off its default
+   (.fx-knob-on). Track is a hairline with the moved span in accent A. The default marker is a
+   small ink dot above the track at --sl-def-pct, shown only once the slider has moved
+   (variant sliderResetDot "moved"); double-click resets (initSliderErgonomics). */
+.fx-slider{background:radial-gradient(circle,var(--k-color-ink) 0 1.6px,transparent 2.1px) no-repeat var(--sl-def-pct,0%) 0/var(--ctl-slider-thumb) 5px}
+.fx-slider:not(.fx-knob-on){background-size:0 0}
+.fx-slider::-webkit-slider-runnable-track{border-radius:0;background:linear-gradient(to right,var(--bdr) 0 var(--fillA,0%),var(--k-color-accent-a) var(--fillA,0%) var(--fillB,0%),var(--bdr) var(--fillB,0%) 100%)}
+.fx-slider::-moz-range-track{border-radius:0;background:linear-gradient(to right,var(--bdr) 0 var(--fillA,0%),var(--k-color-accent-a) var(--fillA,0%) var(--fillB,0%),var(--bdr) var(--fillB,0%) 100%)}
+.fx-slider::-webkit-slider-thumb{background:var(--k-color-bg);border:var(--k-slider-thumb-border) solid var(--k-color-ink);border-radius:0;box-shadow:none;transition:transform 80ms linear,background var(--k-motion-hover)}
+.fx-slider::-moz-range-thumb{background:var(--k-color-bg);border:var(--k-slider-thumb-border) solid var(--k-color-ink);border-radius:0;box-shadow:none;transition:transform 80ms linear,background var(--k-motion-hover)}
+.fx-slider:hover::-webkit-slider-thumb,.fx-slider.fx-knob-on::-webkit-slider-thumb,.fx-row.fx-mod .fx-slider::-webkit-slider-thumb{background:var(--knob,var(--k-color-accent-a));box-shadow:none}
+.fx-slider:hover::-moz-range-thumb,.fx-slider.fx-knob-on::-moz-range-thumb,.fx-row.fx-mod .fx-slider::-moz-range-thumb{background:var(--knob,var(--k-color-accent-a))}
+@media (prefers-reduced-motion:reduce){.fx-slider::-webkit-slider-thumb{transform:none;transition:none}.fx-slider::-moz-range-thumb{transform:none;transition:none}}
+/* ── Swiss Kinetic: chip (prototype .k-chip) ──
+   Square, hairline line border, bold 10px tracked uppercase. Selected (.lib-sel) fills accent A
+   from the bottom up with white text and drops a hard accent-B block at 0.6 of the offset.
+   Icon chips keep the icon-button slab instead. */
+#lib-overlay .lib-chip:not(.lib-iconchip){position:relative;isolation:isolate;border-radius:0!important;border:1px solid var(--bdr);background:var(--k-color-bg);color:var(--k-color-ink);
+  font-family:var(--sans);font-weight:700;font-size:10px;letter-spacing:.12em;text-transform:uppercase;box-shadow:0 0 0 var(--k-color-accent-b);
+  transition:border-color var(--k-motion-hover),color var(--k-motion-hover),box-shadow var(--k-motion-duration) var(--k-motion-easing)}
+#lib-overlay .lib-chip:not(.lib-iconchip)::after{content:'';display:block;position:absolute;inset:-1px;background:var(--k-color-accent-a);z-index:-1;transform:scaleY(0);transform-origin:bottom;transition:transform var(--k-motion-duration) var(--k-motion-easing)}
+#lib-overlay .lib-chip:not(.lib-iconchip):hover{border-color:var(--k-color-ink);background:var(--k-color-bg)}
+#lib-overlay .lib-chip:not(.lib-iconchip).lib-sel{color:#fff;border-color:var(--k-color-accent-a);background:var(--k-color-bg);box-shadow:calc(var(--k-offset-x)*.6) calc(var(--k-offset-y)*.6) 0 var(--k-color-accent-b)}
+#lib-overlay .lib-chip:not(.lib-iconchip).lib-sel::after{transform:scaleY(1)}
+@media (prefers-reduced-motion:reduce){#lib-overlay .lib-chip:not(.lib-iconchip),#lib-overlay .lib-chip:not(.lib-iconchip)::after{transition:none}}
+/* ── Swiss Kinetic: segmented (prototype .sw.seg, approved segmented.*) ──
+   The selected cell carries an accent-A slab (::before) with an accent-B slab (::after) stepped
+   behind it. Kinetic.attachSwitch() (script at the end of <body>) writes --k-sx/--k-sw from the
+   .on button, tweens/springs between cells, lets the slab be dragged and plays the snap sound;
+   the buttons and their click handlers are untouched. Dark = "cell" (slab fills the cell, bar
+   dividers), light = "slab" (slab starts --k-segmented-slab-top down, no dividers): the helper
+   mirrors --k-segmented-style/--k-segmented-dividers onto <html data-k-seg/data-k-segdiv>. */
+.seg,#lib-overlay .lib-seg{position:relative;isolation:isolate;background:transparent;border:0;border-radius:0;overflow:visible;box-shadow:none}
+.seg>button,#lib-overlay .lib-seg>button{position:relative;z-index:2;background:transparent!important;border:0;border-radius:0;box-shadow:none!important;color:var(--k-color-muted);
+  font-family:var(--sans);font-weight:700;font-size:var(--k-segmented-text-size);letter-spacing:.1em;text-transform:uppercase;padding:0 var(--k-segmented-padding);
+  transition:color var(--k-motion-hover)}
+#lib-overlay .lib-seg>button{padding:0;width:auto;min-width:28px}
+.seg>button:not(.on):hover,#lib-overlay .lib-seg>button:not(.on):hover{color:var(--k-color-ink);background:transparent}
+.seg>button.on,#lib-overlay .lib-seg>button.on{color:#fff}
+.seg::before,.seg::after,#lib-overlay .lib-seg::before,#lib-overlay .lib-seg::after{content:'';display:block;position:absolute;left:0;width:var(--k-sw,0px);pointer-events:none;
+  transform:translateX(calc(var(--k-sx,0px) + var(--k-segmented-slab-x)))}
+.seg::before,#lib-overlay .lib-seg::before{z-index:1;background:var(--k-color-accent-a);top:var(--k-segmented-slab-top);bottom:calc(var(--k-segmented-slab-below)*-1)}
+.seg::after,#lib-overlay .lib-seg::after{z-index:0;background:var(--k-color-accent-b);transform:translateX(calc(var(--k-sx,0px) + var(--k-segmented-slab2-x)));
+  top:calc(var(--k-segmented-slab-top) + var(--k-segmented-slab2-y));bottom:calc(var(--k-segmented-slab-below)*-1 - var(--k-segmented-slab2-y))}
+[data-k-seg=cell] .seg::before,[data-k-seg=cell] #lib-overlay .lib-seg::before{top:0;bottom:0}
+[data-k-seg=cell] .seg::after,[data-k-seg=cell] #lib-overlay .lib-seg::after{top:var(--k-segmented-slab2-y);bottom:calc(var(--k-segmented-slab2-y)*-1)}
+.seg:not([data-k-on])::before,.seg:not([data-k-on])::after,#lib-overlay .lib-seg:not([data-k-on])::before,#lib-overlay .lib-seg:not([data-k-on])::after{display:none}
+[data-k-segdiv=bar] .seg>button+button::before,[data-k-segdiv=bar] #lib-overlay .lib-seg>button+button::before{content:'';position:absolute;left:-1px;top:28%;bottom:28%;width:2px;background:var(--k-color-muted)}
+.seg.k-dragging,#lib-overlay .lib-seg.k-dragging{cursor:grabbing}
+/* ── Swiss Kinetic: select (prototype .k-sel button) ──
+   The closed control is a square page-colour box with a 1.5px line border that goes ink on
+   hover/focus; the chevron is the app's own background-image. Native option lists stay native. */
+.fx-select,#lib-overlay select{border-radius:0!important;background-color:var(--k-color-bg);border:var(--bw-1) solid var(--bdr);color:var(--k-color-ink);font-family:var(--sans);
+  transition:border-color var(--k-motion-hover)}
+.fx-select:hover,.fx-select:focus-visible,#lib-overlay select:hover,#lib-overlay select:focus-visible{background-color:var(--k-color-bg);border-color:var(--k-color-ink);outline:none}
+/* ── Swiss Kinetic: menu + submenu (prototype .k-menu, hover "slab", approved menu.*) ──
+   Dark theme menus are ink panels with page-colour text; light theme menus are page-colour
+   panels with ink text and a line border (approved menuColour ink/surface, mirrored onto
+   <html data-k-menu> by Kinetic.syncTheme). Opening wipes down; a row hover wipes an accent-A
+   slab in from the left, shifted by --k-menu-slab-shift-x/y, over --k-menu-wipe. The settings
+   drill-down (categories -> page) is the submenu. */
+/* CHR-156: dark menus are a grey panel with ink text (was a white ink panel); light keeps "surface". */
+body{--k-menu-bg:#2c2c2a;--k-menu-fg:var(--k-color-ink);--k-menu-line:color-mix(in srgb,var(--k-color-ink) 16%,transparent)}
+[data-k-menu=surface] body{--k-menu-bg:var(--k-color-bg);--k-menu-fg:var(--k-color-ink);--k-menu-line:var(--bdr)}
+#lib-overlay .lib-menu,#fx-settings-menu,.fx-bgmenu,#sk2-act-pop{background:var(--k-menu-bg)!important;color:var(--k-menu-fg);border:1px solid var(--k-menu-line);border-radius:0!important;box-shadow:none!important;
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+#lib-overlay .lib-menu.open,#fx-settings-menu.open,.fx-bgmenu.open,#fx-settings-menu.on,.fx-bgmenu{animation:k-menu-wipe var(--k-motion-duration) var(--k-motion-easing)}
+@keyframes k-menu-wipe{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 -20px -20px 0)}}
+#lib-overlay .lib-menu .opt,#lib-overlay .lib-menu button.opt-action,.fx-settings-cat,.fx-ovf-item{position:relative;isolation:isolate;border-radius:0!important;background:none!important;color:var(--k-menu-fg);font-family:var(--sans)}
+#lib-overlay .lib-menu .opt::before,#lib-overlay .lib-menu button.opt-action::before,.fx-settings-cat::before,.fx-ovf-item::before{content:'';display:block;position:absolute;inset:var(--k-menu-slab-shift-y) calc(var(--k-menu-slab-shift-x)*-1) calc(var(--k-menu-slab-shift-y)*-1) var(--k-menu-slab-shift-x);
+  background:var(--k-color-accent-a);z-index:-1;transform:scaleX(0);transform-origin:left;transition:transform var(--k-menu-wipe) var(--k-motion-easing);pointer-events:none}
+#lib-overlay .lib-menu .opt:hover,#lib-overlay .lib-menu button.opt-action:hover,.fx-settings-cat:hover,.fx-ovf-item:hover,.fx-settings-cat.active{color:#fff!important}
+#lib-overlay .lib-menu .opt:hover::before,#lib-overlay .lib-menu button.opt-action:hover::before,.fx-settings-cat:hover::before,.fx-ovf-item:hover::before,.fx-settings-cat.active::before{transform:scaleX(1)}
+.fx-ovf-item.dim{color:var(--k-color-muted)}.fx-ovf-item.dim:hover{color:var(--k-color-muted)!important}.fx-ovf-item.dim::before{display:none}
+#lib-overlay .lib-menu .grp-label,.fx-ovf-grp-label{color:color-mix(in srgb,var(--k-menu-fg) 55%,transparent);font-weight:700;letter-spacing:.16em}
+#lib-overlay .lib-menu hr,.fx-ovf-sep{border-top-color:var(--k-menu-line);background:var(--k-menu-line)}
+#fx-settings-cats,.fx-settings-cats{border-right-color:var(--k-menu-line)}
+#lib-overlay .lib-menu .opt .check,#lib-overlay .lib-menu button.opt-toggle .check,.fx-ovf-item .fx-ovf-check{stroke:var(--k-color-accent-a);color:var(--k-color-accent-a)}
+#lib-overlay .lib-menu .opt:hover .check,#lib-overlay .lib-menu button.opt-action:hover .check,.fx-settings-cat:hover .check,.fx-ovf-item:hover .check,.fx-ovf-item:hover .fx-ovf-check{stroke:#fff;color:#fff}
+/* CHR-156: one row style for every menu entry — action buttons, toggles and radio rows all share
+   the .opt metrics (13px regular, sentence case, left-aligned, 30px, no border/outline/italic);
+   toggles keep their state square on the right. Group labels stay the only uppercase text. */
+#lib-overlay .lib-menu button.lib-btn{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:30px;height:auto;padding:0 8px;margin:0;
+  border:0!important;outline:none;box-shadow:none!important;font:400 13px/1.2 var(--sans)!important;font-style:normal!important;text-transform:none!important;letter-spacing:normal!important;
+  text-align:left;white-space:nowrap;color:var(--k-menu-fg)}
+#lib-overlay .lib-menu button.lib-btn>span{overflow:hidden;text-overflow:ellipsis}
+#lib-overlay .lib-menu button.lib-btn svg:not(.check){flex:none;width:15px;height:15px}
+#lib-overlay .lib-menu button.opt-toggle{justify-content:space-between}
+#lib-overlay .lib-menu button.lib-btn:focus-visible{outline:1px solid var(--k-color-accent-a);outline-offset:-1px}
+#lib-overlay .lib-menu .opt{min-height:30px;padding:0 8px;font:400 13px/1.2 var(--sans)}
+@media (prefers-reduced-motion:reduce){#lib-overlay .lib-menu.open,#fx-settings-menu.open,.fx-bgmenu.open,#fx-settings-menu.on,.fx-bgmenu{animation:none}#lib-overlay .lib-menu .opt::before,#lib-overlay .lib-menu button.opt-action::before,.fx-settings-cat::before,.fx-ovf-item::before{transition:none}}
+/* ── Swiss Kinetic: section card (prototype .k-card) ──
+   No panel fill or radius; a 1.5px ink rule on top, bold 11px tracked uppercase header that
+   takes an ink-11% wash on hover; chevron turns on the approved spring timing. */
+.fx-ctrl{background:transparent;border-radius:0;border-top:var(--bw-1) solid var(--k-color-ink);padding-top:3px;box-shadow:none}
+.fx-ctrl-title{font-weight:700;font-size:11px;letter-spacing:.14em;color:var(--k-color-ink);margin-left:-8px;margin-right:-8px;padding:7px 8px;transition:background var(--k-motion-hover)}
+.fx-ctrl-title:hover{background:color-mix(in srgb,var(--k-color-ink) 11%,transparent)}
+.fx-ctrl-chev{transition:transform var(--k-motion-duration) var(--k-motion-easing)}
+/* ── Swiss Kinetic: search (prototype .k-search) ──
+   Square box, 1.5px line border that goes ink while focused; an accent-A square pops in behind
+   the magnifier on hover/focus and the glyph lifts off it by a quarter offset. Placeholder is
+   bold tracked uppercase. */
+#lib-overlay .lib-search-wrap{position:relative;isolation:isolate;border-radius:0!important;border:var(--bw-1) solid var(--bdr);background:var(--k-color-bg)!important;padding-left:10px;overflow:visible}
+#lib-overlay .lib-search-wrap:focus-within{border-color:var(--k-color-ink)}
+#lib-overlay .lib-search-wrap::before{content:'';display:block;position:absolute;z-index:-1;left:calc(10px + var(--k-offset-x)*.25);top:50%;width:14px;height:14px;margin-top:calc(-7px + var(--k-offset-y)*.25);
+  background:var(--k-color-accent-a);transform:scale(0);transition:transform var(--k-motion-hover) var(--k-motion-easing)}
+#lib-overlay .lib-search-wrap:focus-within::before{transform:none}
+#lib-overlay .lib-search-wrap svg{transition:transform var(--k-motion-hover) var(--k-motion-easing),stroke var(--k-motion-hover)}
+#lib-overlay .lib-search-wrap:focus-within svg{stroke:var(--k-color-ink);transform:translate(calc(var(--k-offset-x)*-.25),calc(var(--k-offset-y)*-.25))}
+#lib-overlay .lib-search-wrap input{color:var(--k-color-ink)}
+#lib-overlay .lib-search-wrap input::placeholder{color:var(--k-color-muted);text-transform:uppercase;letter-spacing:.12em;font-size:10px;font-weight:700}
+/* ── Swiss Kinetic: info button (prototype .k-info) ──
+   A 16px muted square (not a circle) that floods accent B with a white glyph on hover. */
+.fx-info-i{width:16px;height:16px;border-radius:0;border:1px solid var(--k-color-muted);color:var(--k-color-muted);font-weight:700;font-style:normal;font-size:10px;
+  transition:background var(--k-motion-hover),border-color var(--k-motion-hover),color var(--k-motion-hover)}
+.fx-info-i:hover,.fx-info-i:focus-visible{background:var(--k-color-accent-b);border-color:var(--k-color-accent-b);color:#fff}
+/* Hit area is 28px (trackpad-friendly); the drawn square stays 16px via background-clip + an inset
+   shadow as the border, and a negative margin keeps the row layout unchanged. */
+.fx-info-i{width:28px!important;height:28px!important;margin:-6px!important;padding:0!important;border:6px solid transparent!important;background-clip:padding-box!important;box-shadow:inset 0 0 0 1px var(--k-color-muted);font-size:11px!important;box-sizing:border-box}
+.fx-info-i:hover,.fx-info-i:focus-visible{border-color:transparent!important;box-shadow:none}
+/* ── Swiss Kinetic: control row (prototype .k-row) ──
+   Muted label, ink value readout in tabular figures; a modified row's label goes ink. */
+.fx-row>.fx-label,.fx-row>label{color:var(--k-color-muted)}
+.fx-row.fx-mod>.fx-label,.fx-row.fx-mod>label{color:var(--k-color-ink)}
+/* Rolling value readout (approved variant valueReadout "roll"). Kinetic.attachRoll() lays an
+   aria-hidden strip of EMPTY elements over each .fx-val; every digit is a 0-9 column drawn with
+   CSS content and slid to its value, so the element's own text (which the app writes and parses,
+   and which click-to-type edits) is untouched — it just renders transparent underneath. */
+.fx-val.k-roll{position:relative;color:transparent!important}
+.fx-val.k-roll>.k-roll-strip{position:absolute;inset:0;display:flex;justify-content:flex-end;align-items:center;overflow:hidden;pointer-events:none;color:var(--k-color-ink);line-height:round(1.2em,1px)}
+.fx-row.fx-mod>.fx-val.k-roll>.k-roll-strip{color:var(--k-color-accent-a)}
+/* Every digit row is a whole number of CSS px (round(), not 1.2em raw), and each roll step moves by exactly one such row, so a settled digit always sits on a row boundary instead of straddling two rows at fractional offsets. */
+.k-roll-strip{line-height:round(1.2em,1px)}
+.k-roll-strip>i{display:block;font-style:normal;height:round(1.2em,1px);overflow:hidden}
+.k-roll-strip>i::before{content:attr(data-c);display:block;white-space:pre}
+.k-roll-strip>i.k-num::before{content:"0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";transform:translateY(calc(var(--k-d,0) * -1 * round(1.2em,1px)));
+  transition:transform var(--k-motion-duration) var(--k-motion-easing)}
+.k-roll-strip.k-snap>i.k-num::before{transition:none}
+.fx-val.k-roll:focus{color:var(--k-color-ink)!important}
+.fx-val.k-roll:focus>.k-roll-strip{display:none}
+@media (prefers-reduced-motion:reduce){.k-roll-strip>i.k-num::before{transition:none}}
+/* ── Swiss Kinetic: top bar (prototype .topbar/.brand, approved twoToneSlab/windowSquares) ──
+   Wordmark in bold uppercase; gallery|studio is the big two-tone slab switch (accent A in front
+   of an accent-B slab, each offset per approved twoToneSlab.a/b and leaning away from the
+   divider: --k-sgn is written by Kinetic.attachSwitch). macOS gets the tinted window squares
+   (#cs-win) in place of the hidden native traffic lights, so the brand sits at the left edge. */
+body.mac-titlebar-overlay #cs-brand{left:12px}
+body.deskx{--cs-brand-w:350px}
+@media(max-width:1000px){body.deskx{--cs-brand-w:190px}}
+body.deskx #cs-brand{gap:18px}
+#cs-win{display:flex;gap:6px;-webkit-app-region:no-drag}
+#cs-win[hidden]{display:none}
+#cs-win>button{width:13px;height:13px;padding:0;border:1px solid var(--c);background:transparent;border-radius:0;cursor:pointer;transition:background var(--k-motion-hover)}
+#cs-win>button:hover,#cs-win>button:focus-visible{background:var(--c)}
+#cs-win-close{--c:#c0392b}#cs-win-min{--c:#d68910}#cs-win-full{--c:#27ae60}
+#cs-brand-name{font-family:var(--sans);font-weight:700;font-size:22px;line-height:1;letter-spacing:-.02em;text-transform:uppercase;color:var(--k-color-ink)}
+#cs-brand-tog{position:relative;isolation:isolate;display:flex;align-items:baseline;border:0;border-radius:0;overflow:visible;margin-left:-6px;touch-action:none;cursor:grab}
+#cs-brand-tog button{position:relative;z-index:2;height:auto;min-width:0;padding:0 6px;background:transparent!important;border:0!important;
+  font-family:var(--sans);font-weight:700;font-size:26px;line-height:1;letter-spacing:-.03em;text-transform:none;color:var(--k-color-muted);
+  transition:color var(--k-motion-hover),transform var(--k-motion-hover) var(--k-motion-easing);transform-origin:50% 80%}
+#cs-brand-tog button:not(.on):hover{transform:scale(1.07);color:var(--k-color-ink)}
+#cs-brand-tog button.on{color:#fff}
+#cs-brand-tog button+button{margin-left:9px}
+#cs-brand-tog button+button::before{content:'';position:absolute;left:-7px;top:4px;bottom:4px;width:2px;background:var(--k-color-muted)}
+#cs-brand-tog::before,#cs-brand-tog::after{content:'';display:block;position:absolute;left:0;pointer-events:none}
+#cs-brand-tog::before{z-index:1;background:var(--k-color-accent-a);top:var(--k-two-tone-slab-a-top);bottom:calc(var(--k-two-tone-slab-a-bottom)*-1);
+  width:calc(var(--k-sw,0px) + var(--k-two-tone-slab-a-extra-width));transform:translateX(calc(var(--k-sx,0px) + var(--k-two-tone-slab-a-x) * var(--k-sgn,1) - var(--k-two-tone-slab-a-extra-width) / 2))}
+#cs-brand-tog::after{z-index:0;background:var(--k-color-accent-b);top:var(--k-two-tone-slab-b-top);bottom:calc(var(--k-two-tone-slab-b-bottom)*-1);
+  width:calc(var(--k-sw,0px) + var(--k-two-tone-slab-b-extra-width));transform:translateX(calc(var(--k-sx,0px) + var(--k-two-tone-slab-b-x) * var(--k-sgn,1) - var(--k-two-tone-slab-b-extra-width) / 2))}
+[data-k-slab-front=b] #cs-brand-tog::after{z-index:1}[data-k-slab-front=b] #cs-brand-tog::before{z-index:0}
+/* CHR-155: approved offset.slabStyle — dark is "single" (accent A only, no B slab behind), light "stepped". */
+[data-k-slab=single] #cs-brand-tog::after,[data-k-slab=single] .seg::after,[data-k-slab=single] #lib-overlay .lib-seg::after{display:none}
+#cs-brand-tog:not([data-k-on])::before,#cs-brand-tog:not([data-k-on])::after{display:none}
+@media (prefers-reduced-motion:reduce){#cs-brand-tog button{transition:none}#cs-brand-tog button:not(.on):hover{transform:none}}
+/* ── Swiss Kinetic: filter row + sort/view menu squares (prototype .frow, .lib-menu .sq) ──
+   Filter row: hairline-ruled strip, bold tracked uppercase labels, 2px muted bar dividers.
+   Menus mark the chosen sort/view option with an 8px accent-A square (white on the hover slab)
+   instead of a tick — the existing .check element is drawn as the square, visibility unchanged. */
+#lib-overlay #lib-filter-row{border-bottom:1px solid var(--bdr);background:var(--k-color-bg)}
+#lib-overlay .lib-flabel{font-family:var(--sans);font-weight:700;font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--k-color-muted);margin-right:4px}
+#lib-overlay .lib-filterdiv{width:2px;height:16px;background:var(--k-color-muted);margin:0 10px}
+#lib-overlay .lib-menu .opt .check,#lib-overlay .lib-menu button.opt-toggle .check{width:8px;height:8px;background:var(--k-color-accent-a);stroke:none;margin-left:10px}
+#lib-overlay .lib-menu .opt .check *,#lib-overlay .lib-menu button.opt-toggle .check *{display:none}
+#lib-overlay .lib-menu .opt:hover .check,#lib-overlay .lib-menu button.opt-toggle:hover .check{background:#fff}
+/* ── Swiss Kinetic: Library grid, filmstrip, selection, flags, side menu (phase 5) ──
+   Selection follows approved photoSelection (dark "slab": an accent-A slab behind the photo's
+   lower left plus a muted frame kicked up-right; light "outline": an accent frame offset
+   up-right), mirrored to <html data-k-psel> by Kinetic.syncTheme. Hover ("offset") shows an ink
+   frame. The old soft glow rings are gone (hard edges only). Flags use the card's flag colour
+   (--k-flag): reject grey, pick accent A, favourite accent B. The docked filmstrip stays black
+   and white until a frame is hovered or selected; the full grid is always in colour. */
+#lib-overlay .lib-card{overflow:visible;isolation:isolate;box-shadow:none!important;--k-flag:var(--k-color-accent-a)}
+#lib-overlay .lib-card .lib-thumb-wrap{box-shadow:none!important}
+/* CHR-12: the white hairline under thumbnails was the wrap's light parchment mount showing
+   through the sub-pixel seam where a fractionally-sized photo doesn't quite reach the wrap's
+   edge (worst at the bottom, where rows round). Once the photo has loaded there is nothing for
+   the mount to do, so it goes; the page colour behind is the same as the gap between cards. */
+#lib-overlay .lib-thumb-wrap:has(img.loaded){background:transparent!important}
+#lib-overlay .lib-card::before{content:'';display:block;position:absolute;z-index:-1;background:var(--k-flag);opacity:0;pointer-events:none;
+  left:calc(var(--k-offset-x)*-2);right:18%;top:35%;bottom:calc(var(--k-offset-y)*-1.4);transform:translateX(-12px);
+  transition:transform var(--k-motion-duration) var(--k-motion-easing),opacity var(--k-motion-hover)}
+#lib-overlay .lib-card::after{content:'';display:block;position:absolute;inset:0;border:2px solid var(--k-color-muted);opacity:0;pointer-events:none;z-index:2;
+  transition:transform var(--k-motion-duration) var(--k-motion-easing),opacity var(--k-motion-hover)}
+/* CHR-160: approved photo hover "offset" — the ink frame kicks up-right (playground data-thhv=offset). */
+#lib-overlay .lib-card:hover:not(.sel):not(.multi)::after{opacity:.85;border-color:var(--k-color-ink);transform:translate(calc(var(--k-offset-x)*1.2),calc(var(--k-offset-y)*-1.2))}
+[data-k-psel=slab] #lib-overlay .lib-card:is(.sel,.multi)::before{opacity:1;transform:none}
+[data-k-psel=slab] #lib-overlay .lib-card:is(.sel,.multi)::after{opacity:.8;transform:translate(calc(var(--k-offset-x)*2.4),calc(var(--k-offset-y)*-2.4)) scale(1.06)}
+[data-k-psel=outline] #lib-overlay .lib-card:is(.sel,.multi)::after{opacity:1;border-color:var(--k-flag);transform:translate(calc(var(--k-offset-x)*.8),calc(var(--k-offset-y)*-.8))}
+#lib-overlay .lib-card.lbl-red{--k-flag:var(--k-color-muted)}
+#lib-overlay .lib-card.lbl-green{--k-flag:var(--k-color-accent-a)}
+#lib-overlay .lib-card.lbl-favorite,#lib-overlay .lib-card.lbl-fav{--k-flag:var(--k-color-accent-b)}
+/* CHR-159: flags are the playground's corner chips (top-left, flag colour, bold tracked label),
+   not a frame ring round the photo. Unset flags still appear on hover as page-colour chips so
+   they stay clickable; once one is set the others hide (existing .lib-flags:has(.on) rule). */
+#lib-overlay #lib-grid:not(.list-view) .lib-flags{top:6px;left:6px;bottom:auto;right:auto;gap:4px;background:none;border-radius:0;padding:0}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag{width:auto;height:auto;opacity:1;filter:none;display:inline-flex;align-items:center;gap:4px;
+  padding:3px 5px 3px 4px;font:700 9px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;background:var(--k-color-bg);color:var(--k-color-ink);border-radius:0}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag svg{width:9px;height:9px}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag svg *{stroke:currentColor}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag:is([data-flag=Green],[data-flag=Favorite]) svg path[fill],#lib-overlay #lib-grid:not(.list-view) .lib-flag[data-flag=Favorite] svg path{fill:currentColor}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag[data-flag=Red]::after{content:'REJ'}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag[data-flag=Green]::after{content:'PICK'}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag[data-flag=Favorite]::after{content:'FAV'}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag[data-flag=Red].on{background:var(--k-color-muted);color:#fff}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag[data-flag=Green].on{background:var(--k-color-accent-a);color:#fff}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag[data-flag=Favorite].on{background:var(--k-color-accent-b);color:#fff}
+#lib-overlay #lib-grid:not(.list-view) .lib-flag:not(.on):hover{background:var(--k-color-ink);color:var(--k-color-bg)}
+#lib-overlay #lib-grid:not(.list-view) .lib-flags:has(.lib-flag.on) .lib-flag:not(.on){display:none}
+/* The type badges share the top-left corner: drop them below the chip row while it shows. */
+#lib-overlay #lib-grid:not(.list-view) .lib-card:is(:hover,:has(.lib-flag.on)) :is(.lib-raw-badge,.lib-video-badge){top:24px}
+#lib-overlay #lib-grid:not(.list-view) :is(.lib-raw-badge,.lib-video-badge){transition:top var(--k-motion-hover) var(--k-motion-easing)}
+#lib-overlay .lib-card.lbl-red .lib-thumb-wrap::after{display:none}
+/* Rejected photos read as set aside: the photo fades, and comes back on hover/selection. */
+#lib-overlay #lib-grid .lib-card.lbl-red .lib-thumb-wrap img{opacity:.3;transition:opacity var(--k-motion-hover),filter var(--k-motion-duration) var(--k-motion-easing)}
+#lib-overlay #lib-grid .lib-card.lbl-red:is(:hover,.sel,.multi) .lib-thumb-wrap img{opacity:1}
+#lib-overlay .lib-card .lib-name{overflow:hidden;text-overflow:ellipsis}
+body.deskx #lib-overlay:not(.full) .lib-card img{transition:filter var(--k-motion-duration) var(--k-motion-easing)}
+body.deskx #lib-overlay:not(.full) .lib-card:not(:hover):not(.sel):not(.multi) img{filter:grayscale(1) contrast(1.1)}
+/* Flag buttons + filter chips: reject grey, pick accent A, favourite accent B (their slab). */
+#lib-overlay [id$=flag-reject],#lib-overlay .lib-iconchip[data-fval=red]{--k-flag:var(--k-color-muted)}
+#lib-overlay [id$=flag-pick],#lib-overlay .lib-iconchip[data-fval=green]{--k-flag:var(--k-color-accent-a)}
+#lib-overlay [id$=flag-fav],#lib-overlay .lib-iconchip[data-fval=favorite]{--k-flag:var(--k-color-accent-b)}
+#lib-overlay :is([id$=flag-reject],[id$=flag-pick],[id$=flag-fav],.lib-iconchip[data-fval])::after{background:var(--k-flag,var(--k-color-accent-a))}
+#lib-overlay .lib-iconchip[data-fval] svg,#lib-overlay :is([id$=flag-reject],[id$=flag-pick],[id$=flag-fav]) svg{stroke:currentColor!important}
+/* Side menu (approved sideMenu "offset"): the active row gets an accent-A slab starting 28px
+   in, wiped in from the left, with its label pushed 12px right in white; other rows nudge 4px
+   on hover. */
+#lib-overlay .lib-coll-row{position:relative;isolation:isolate;border-radius:0;box-shadow:none!important;background:transparent!important;
+  transition:transform var(--k-motion-hover) var(--k-motion-easing),color var(--k-motion-hover)}
+#lib-overlay .lib-coll-row::before{content:'';display:block;position:absolute;z-index:-1;left:28px;right:0;top:0;bottom:0;background:var(--k-color-accent-a);
+  transform:scaleX(0);transform-origin:left;transition:transform var(--k-motion-duration) var(--k-motion-easing);pointer-events:none}
+#lib-overlay .lib-coll-row.on{color:#fff!important;font-weight:700;transform:translateX(12px)}
+#lib-overlay .lib-coll-row.on::before{transform:none}
+#lib-overlay .lib-coll-row.on :is(.lib-coll-ic,.lib-coll-count){color:#fff!important}
+#lib-overlay .lib-coll-row:not(.on):not(.offline):hover{transform:translateX(4px)}
+#lib-overlay .lib-coll-heading{font-family:var(--sans);font-weight:700;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--k-color-muted)}
+/* Filters panel (prototype .fwrap): each field's label sits INSIDE its dropdown, muted, ahead
+   of the value (Kinetic.attachFilterField pads the select past the label); a filter that is set
+   (value differs from its first option) takes an accent border and a hard half-offset block. */
+#lib-overlay #lib-filters-panel{background:var(--k-color-bg);border-left:1px solid var(--bdr);box-shadow:none;border-radius:0}
+#lib-overlay #lib-filters-panel-head{font-weight:700;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+#lib-overlay #lib-filters-panel .lib-filter-field{display:grid;align-items:center}
+#lib-overlay #lib-filters-panel .lib-filter-field>label{grid-area:1/1;z-index:1;padding-left:10px;pointer-events:none;font-size:12px;color:var(--k-color-muted);line-height:1;white-space:nowrap}
+#lib-overlay #lib-filters-panel .lib-filter-field>select{grid-area:1/1;width:100%;height:30px;font-size:12px;border-radius:0;background-color:var(--k-color-bg);border:1px solid var(--bdr);
+  transition:border-color var(--k-motion-hover),box-shadow var(--k-motion-hover) var(--k-motion-easing)}
+#lib-overlay #lib-filters-panel .lib-filter-field>select:hover{border-color:var(--k-color-ink)}
+#lib-overlay #lib-filters-panel .lib-filter-field>select.k-set{border-color:var(--k-color-accent-a);box-shadow:calc(var(--k-offset-x)*.5) calc(var(--k-offset-y)*.5) 0 var(--k-color-accent-a)}
+/* CHR-161: the in-dropdown label was painted over the select's own value text (both showed at
+   once, and WKWebView kept its glossy native select). Label now sits above as the playground's
+   9px tracked caption, and the select is flat: no native chrome, accent-A square when set. */
+#lib-overlay #lib-filters-panel{gap:10px}
+#lib-overlay #lib-filters-panel .lib-filter-field{display:flex;flex-direction:column;align-items:stretch;gap:5px;text-align:left}
+#lib-overlay #lib-filters-panel select{text-align:left;text-align-last:left}
+#lib-overlay #lib-filters-panel .lib-filter-field>label{padding:0;font:700 9px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--k-color-muted)}
+#lib-overlay #lib-filters-panel select{-webkit-appearance:none;appearance:none;width:100%;height:30px;padding:0 28px 0 10px;font:400 12px/1 var(--sans);color:var(--k-color-ink);
+  background:var(--k-color-bg) linear-gradient(var(--k-color-accent-a),var(--k-color-accent-a)) no-repeat right 11px center/0 0;border:1px solid var(--bdr);border-radius:0;box-shadow:none;cursor:pointer}
+#lib-overlay #lib-filters-panel select.k-set{background-size:6px 6px}
+/* Filters panel dropdowns: the playground's k-sel (in-button "Label:" + value, wipe-down menu,
+   accent square on the chosen row, bounded scrolling list). Native select + caption hidden. */
+#lib-overlay #lib-filters-panel .lib-filter-field>label,#lib-overlay #lib-filters-panel .lib-filter-field>select{display:none!important}
+#lib-overlay #lib-filters-panel{gap:8px}
+#lib-overlay .k-fsel{position:relative;width:100%}
+#lib-overlay .k-fsel>button{width:100%;display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;background:var(--k-color-bg);color:var(--k-color-ink);border:1px solid var(--bdr);border-radius:0;
+  font:400 12px/1 var(--sans);cursor:pointer;transition:border-color var(--k-motion-hover),box-shadow var(--k-motion-hover) var(--k-motion-easing)}
+#lib-overlay .k-fsel>button:hover{border-color:var(--k-color-ink)}
+#lib-overlay .k-fsel .dl{color:var(--k-color-muted);flex:none}
+#lib-overlay .k-fsel .dv{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lib-overlay .k-fsel svg{width:10px;height:10px;flex:none;stroke:currentColor;fill:none;stroke-width:2;transition:transform var(--k-motion-duration) var(--k-motion-easing)}
+#lib-overlay .k-fsel.open svg{transform:rotate(180deg)}
+#lib-overlay .k-fsel.k-set>button{border-color:var(--k-color-accent-a);box-shadow:calc(var(--k-offset-x)*.5) calc(var(--k-offset-y)*.5) 0 var(--k-color-accent-a)}
+#lib-overlay .k-fmenu{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;max-height:260px;overflow:auto;padding:4px 0;background:var(--k-menu-bg);color:var(--k-menu-fg);border:1px solid var(--k-menu-line);
+  font:400 12px/1.2 var(--sans);clip-path:inset(0 0 100% 0);pointer-events:none;transition:clip-path var(--k-motion-duration) var(--k-motion-easing)}
+#lib-overlay .k-fsel.open .k-fmenu{clip-path:inset(0 -20px -20px 0);pointer-events:auto}
+#lib-overlay .k-fmenu>div{position:relative;isolation:isolate;display:flex;justify-content:space-between;align-items:center;padding:7px 12px;cursor:pointer}
+#lib-overlay .k-fmenu>div::before{content:'';position:absolute;inset:0;background:var(--k-color-accent-a);z-index:-1;transform:scaleX(0);transform-origin:left;transition:transform var(--k-menu-wipe) var(--k-motion-easing)}
+#lib-overlay .k-fmenu>div:hover{color:#fff}
+#lib-overlay .k-fmenu>div:hover::before{transform:scaleX(1)}
+#lib-overlay .k-fmenu>div.dis{opacity:.4;cursor:default}#lib-overlay .k-fmenu>div.dis::before{display:none}
+#lib-overlay .k-fmenu .sq{width:8px;height:8px;flex:none;margin-left:10px;background:var(--k-color-accent-a);visibility:hidden}
+#lib-overlay .k-fmenu>[aria-selected]>.sq{visibility:visible}
+#lib-overlay .k-fmenu>div:hover>.sq{background:#fff}
+#lib-overlay #lib-subfolders-wrap{gap:9px!important;color:var(--k-color-ink)!important}
+#lib-overlay #lib-subfolders{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin:0;border:1px solid var(--k-color-ink);background:var(--k-color-bg);border-radius:0;cursor:pointer;transition:background var(--k-motion-hover),transform var(--k-motion-duration) var(--k-motion-easing)}
+#lib-overlay #lib-subfolders:checked{background:var(--k-color-accent-a);border-color:var(--k-color-accent-a);transform:rotate(90deg)}
+/* ── Swiss Kinetic: global parts + Editor surfaces (phase 6) ──
+   0px corners everywhere except the on-photo tools the inventory marks restyle-neutral (crop,
+   guides, masks, brush cursor, split knob, histogram), which keep their shapes. Soft drop
+   shadows were stripped at source; only hard 0-blur blocks remain. */
+::selection{background:var(--k-color-accent-a);color:#fff}
+::-webkit-scrollbar-thumb{border-radius:var(--r-pill)}
+:hover::-webkit-scrollbar-thumb,.fx-scrolling::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--k-color-ink) 28%,transparent)}
+::-webkit-scrollbar-thumb:hover{background:var(--k-color-ink)}
+/* Tool rail (playground 2026-09-26 picks): short uppercase codes, the open tool gets an accent-A
+   hairline outline, a tool that is switched on (doing something to the photo) sits on a grey tone,
+   and hovering tilts the glyph 45 degrees. */
+.fx-rail-btn{position:relative;isolation:isolate;color:var(--k-color-muted);font-weight:700;background:none!important;transition:color var(--k-motion-hover)}
+.fx-rail-btn::before,body.deskx .fx-rail-btn.on::before{content:'';display:block;position:absolute;z-index:-1;left:3px;right:3px;top:2px;bottom:2px;width:auto;border-radius:0;
+  background:none;outline:1px solid transparent;outline-offset:-1px;transition:outline-color var(--k-motion-hover),background var(--k-motion-hover);pointer-events:none}
+.fx-rail-btn.enabled,.fx-rail-btn.enabled .fx-rail-ic{color:var(--k-color-ink)}
+.fx-rail-btn.enabled::before{background:color-mix(in srgb,var(--k-color-ink) 12%,transparent)}
+.fx-rail-btn.on::before,body.deskx .fx-rail-btn.on::before{outline-color:var(--k-color-accent-a)}
+.fx-rail-btn:hover,.fx-rail-btn.on{color:var(--k-color-ink)}
+.fx-rail-btn svg{transition:transform var(--k-motion-duration) var(--k-motion-easing)}
+.fx-rail-btn:hover:not(.on) svg{transform:rotate(-45deg)}
+#fx-toolrail .fx-rail-lb[data-ab]{font-size:0;text-transform:uppercase}
+#fx-toolrail .fx-rail-lb[data-ab]::after{content:attr(data-ab);font-size:9px;letter-spacing:.14em}
+/* Toast: page-colour block, hairline ink border, hard accent-B offset. */
+#fx-toast{background:var(--k-color-bg);-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--k-color-ink);box-shadow:var(--k-offset-x) var(--k-offset-y) 0 var(--k-color-accent-b)}
+/* Looks grid: the chosen look gets an accent frame kicked up-right with an accent-B block. */
+.look-cell{border-color:transparent;background:var(--k-color-bg);overflow:visible;transition:transform var(--k-motion-hover) var(--k-motion-easing),box-shadow var(--k-motion-hover) var(--k-motion-easing)}
+.look-cell:hover{transform:translate(calc(var(--k-offset-x)*-.5),calc(var(--k-offset-y)*-.5));box-shadow:var(--k-offset-x) var(--k-offset-y) 0 var(--k-color-accent-b)}
+.look-cell.sel{border-color:var(--k-color-accent-a);box-shadow:var(--k-offset-x) var(--k-offset-y) 0 var(--k-color-accent-b)}
+/* Drop zones + text inputs: square, dashed line border that goes ink on hover. */
+.dz{background:transparent;border:1px dashed var(--bdr)}
+.dz:hover,.dz.over,.dz.drag{border-color:var(--k-color-ink);border-style:solid}
+.vinput{background:var(--k-color-bg);border:var(--bw-1) solid var(--bdr);font-family:var(--sans);color:var(--k-color-ink)}
+.vinput:focus{border-color:var(--k-color-ink);outline:none}
+summary{font-weight:700;letter-spacing:.04em}
+input[type=checkbox]{accent-color:var(--k-color-accent-a)}
+/* Add photos: square accent-A button with a hard accent-B block instead of the soft glow. */
+#fx-add-btn{box-shadow:var(--k-offset-x) var(--k-offset-y) 0 var(--k-color-accent-b);background:var(--k-color-accent-a);transition:transform var(--k-motion-hover) var(--k-motion-easing),box-shadow var(--k-motion-hover) var(--k-motion-easing)}
+#fx-add-btn:hover{transform:translate(calc(var(--k-offset-x)*-.5),calc(var(--k-offset-y)*-.5));box-shadow:calc(var(--k-offset-x)*1.5) calc(var(--k-offset-y)*1.5) 0 var(--k-color-accent-b)}
+@media (prefers-reduced-motion:reduce){.fx-rail-btn::before,.fx-rail-btn svg,.look-cell,#fx-add-btn{transition:none}.fx-rail-btn:hover svg,.look-cell:hover,#fx-add-btn:hover{transform:none}}
+@media (prefers-reduced-motion:reduce){#lib-overlay .lib-card::before,#lib-overlay .lib-card::after,body.deskx #lib-overlay:not(.full) #lib-overlay .lib-card img,#lib-overlay .lib-coll-row,#lib-overlay .lib-coll-row::before{transition:none}}
+.fx-val{color:var(--k-color-ink);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){#lib-overlay .lib-search-wrap::before,#lib-overlay .lib-search-wrap svg,.fx-ctrl-chev,.fx-ctrl-title{transition:none}}
+@keyframes fxExpSpin{to{transform:rotate(360deg)}}
+body.fx-exporting #db-export svg{animation:fxExpSpin 1.1s linear infinite;transform-origin:50% 50%}
+@media (prefers-reduced-motion:reduce){body.fx-exporting #db-export svg{animation-duration:3s}}
+/* ── Swiss v2 (body.sk2 — always on, web + desktop) ─────────────────────────────────────────
+   One vermilion accent, neutral charcoal (editor) / paper (gallery), one shape — a small square —
+   marking "where you are", hairlines instead of boxes, sentence-case buttons, dimmed untouched
+   controls. Kept from the earlier desktop design on purpose: the all-caps wordmark, the
+   gallery/studio switch (its two-tone slab + animation), the icon tool rail on the right, the
+   square toggle (smaller), the filmstrip on the left. Old design for reference: git tag pre-swiss-v2.
+   Concept: design/prototypes/swiss-kinetic/editor-concept.html. */
+body.sk2{--mut:var(--k-color-muted);--acc:var(--k-color-accent-a);--acc2:var(--k-color-accent-a);--k-splash-orange:var(--k-color-accent-a);--k-splash-blue:#141414}
+/* Brand: all-caps wordmark + logo, then the switch with more air before it. */
+body.sk2 #cs-brand-name{display:inline-flex;align-items:center;gap:10px}
+body.sk2 .sk2-mark{width:26px;height:26px;flex:none;display:block}
+/* Logo hover: the vermilion square lifts off the ink one and the light edge flashes. */
+body.sk2 .sk2-mark .sk2-mk-f{transition:transform .22s var(--k-motion-easing)}
+body.sk2 .sk2-mark .sk2-mk-l{transition:opacity .22s,stroke-width .22s}
+body.sk2 #cs-brand-name:hover .sk2-mk-f{transform:translate(2.5px,2.5px)}
+body.sk2 #cs-brand-name:hover .sk2-mk-l{opacity:1;stroke-width:1}
+@media (prefers-reduced-motion:reduce){body.sk2 .sk2-mark .sk2-mk-f{transition:none}}
+body.sk2 #cs-brand-tog{margin-left:22px}
+body.sk2 #cs-brand-tog::after{background:var(--k-color-toggle-b)}
+body.sk2.deskx{--cs-brand-w:430px}
+/* Narrow window: keep the logo mark, drop the wordmark text (font-size:0 hides the text node but not the SVG),
+   and reserve logo(26) + toggle gap(22) + toggle(~170) so the toolbar icons never slide under the switch. The
+   plain max-width rule above hides #cs-brand-name entirely, but body.sk2's display:inline-flex outranks it. */
+@media(max-width:1000px){body.sk2 #cs-brand-name{font-size:0;gap:0}body.sk2.deskx{--cs-brand-w:240px}}
+/* Window buttons: invisible until the pointer is in the top-left corner; colour only on the
+   button itself. The space stays reserved, so nothing shifts when they appear. */
+body.sk2 #cs-win{opacity:0;transition:opacity var(--k-motion-hover)}
+body.sk2 #cs-win:hover,body.sk2 #cs-win:focus-within,body.sk2 #cs-brand.sk2-corner #cs-win{opacity:1}
+body.sk2 #cs-win>button{border-color:var(--k-color-muted)}
+body.sk2 #cs-win>button:hover,body.sk2 #cs-win>button:focus-visible{border-color:var(--c);background:var(--c)}
+/* Tool rail: icon + full word, the open stage gets the square. */
+body.sk2 #fx-toolrail .fx-rail-sep{display:none!important}
+body.sk2.deskx:not(.rail-flat) #fx-toolrail .fx-rail-sep{display:block!important;align-self:stretch;height:1px;background:var(--k-color-muted);opacity:.35;margin:0 10px}
+body.deskx .fx-panel .fx-ctrl.sec-active+.fx-ctrl.sec-active{border-top:1px solid var(--bdr)}
+body.sk2 #fx-toolrail .fx-rail-lb[data-ab]{font-size:11px;font-weight:400;text-transform:none;letter-spacing:0}
+body.sk2 #fx-toolrail .fx-rail-lb[data-ab]::after{content:none}
+body.sk2 #fx-toolrail .fx-rail-lb[data-ab]{font-size:11px!important}
+body.sk2 #fx-toolrail{gap:6px!important;padding-top:14px!important}
+body.sk2 .fx-rail-btn::before,body.sk2.deskx .fx-rail-btn.on::before{outline:0!important;background:none!important}
+body.sk2 .fx-rail-btn{color:var(--k-color-muted)}
+body.sk2 .fx-rail-btn:hover,body.sk2 .fx-rail-btn.on{color:var(--k-color-ink)}
+body.sk2 .fx-rail-btn.on::after{content:'';position:absolute;left:2px;top:8px;width:8px;height:8px;background:var(--k-color-accent-a)}
+/* "Has effects switched on" is a small dot after the label — NOT full ink colour, which made an
+   inactive stage look like the open one. */
+body.sk2 .fx-rail-btn.enabled:not(.on) .fx-rail-lb::after{content:'';display:inline-block;width:4px;height:4px;margin-left:4px;vertical-align:middle;background:var(--k-color-accent-a)}
+body.sk2 .fx-rail-btn:hover:not(.on) svg{transform:none}
+/* Buttons: sentence case, hairline or no border; Export is the one solid block of colour. */
+body.sk2 .btn,body.sk2 .fx-db{text-transform:none!important;letter-spacing:0!important;font-weight:400!important;border-radius:var(--r-sm)!important;box-shadow:none!important}
+body.sk2 .bgh{background:transparent!important;border-color:transparent!important;color:var(--k-color-ink)!important;box-shadow:inset 0 -1px 0 var(--bdr)!important}
+body.sk2 .bgh:disabled{color:var(--k-color-muted)!important;opacity:.55}
+body.sk2 .bgh:not(:disabled):hover{box-shadow:inset 0 -1px 0 var(--k-color-ink)!important}
+/* Pressed/selected: ink text + ink underline, never a white slab (the dark-mode "white button" bug). */
+body.sk2 .bgh.on,body.sk2 .bgh[aria-pressed=true]{background:transparent!important;color:var(--k-color-ink)!important;box-shadow:inset 0 -2px 0 var(--k-color-ink)!important}
+/* Switched-off sections stay readable (were 40% opacity on already-muted labels = invisible). */
+/* Off sections dim their controls, not their already-muted text (a whole-block .78 pushed muted
+   hints/segment labels under 4.5:1). */
+body.sk2 .fx-fields.ff-off{opacity:1}
+body.sk2 .fx-fields.ff-off :is(.fx-slider,.fx-val,.fx-row>.fx-label,canvas,.fx-toggle,input,select){opacity:.78}
+body.sk2 .fx-row.fx-mod>.fx-val.k-roll>.k-roll-strip{color:var(--k-color-ink)}
+body.sk2 .dz-fn{color:var(--k-color-muted)!important}
+body.sk2 .fx-db{background:transparent!important;border-color:transparent!important;color:var(--k-color-muted)!important}
+body.sk2 .fx-db:not(:disabled):hover{color:var(--k-color-ink)!important}
+body.sk2 .fx-undogrp{border:0!important;background:none!important}
+body.sk2 #btn-export-db,body.sk2 .fx-db-pri,body.sk2 .bpri{background:var(--k-color-accent-a)!important;border-color:var(--k-color-accent-a)!important;color:#fff!important;font-weight:500!important}
+/* Panels: real-scale sentence-case titles, hairline under them, no card boxes. */
+body.sk2:not(.mobile-fx) .fx-ctrl{border:0!important;border-bottom:1px solid var(--bdr-panel)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+body.sk2.mobile-fx .fx-ctrl{border:0!important;box-shadow:none!important;background:transparent!important}
+body.sk2 .fx-ctrl-title{font-size:21px;font-weight:400;text-transform:none;letter-spacing:-.025em;line-height:1.15;color:var(--k-color-ink)}
+body.sk2 summary{letter-spacing:0;font-weight:500;text-transform:none}
+/* Sliders: hairline track, small square thumb; untouched ones recede, moved ones go ink. */
+body.sk2 .fx-slider::-webkit-slider-thumb{border:2px solid var(--sur);border-radius:var(--r-pill);background:var(--k-color-muted);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+body.sk2 .fx-slider::-moz-range-thumb{border:2px solid var(--sur);border-radius:var(--r-pill);background:var(--k-color-muted);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+body.sk2 .fx-row.fx-mod .fx-slider::-webkit-slider-thumb,body.sk2 .fx-slider.fx-knob-on::-webkit-slider-thumb{background:var(--knob,var(--k-color-ink));box-shadow:0 1px 4px rgba(0,0,0,.45)}
+body.sk2 .fx-row.fx-mod .fx-slider::-moz-range-thumb,body.sk2 .fx-slider.fx-knob-on::-moz-range-thumb{background:var(--knob,var(--k-color-ink));box-shadow:0 1px 4px rgba(0,0,0,.45)}
+body.sk2 .fx-slider:hover::-webkit-slider-thumb{background:var(--k-color-ink)}
+body.sk2 .fx-row .fx-label{color:var(--k-color-muted)}
+body.sk2 .fx-row.fx-mod .fx-label{color:var(--k-color-ink)}
+body.sk2 .fx-row:not(.fx-mod) .fx-val{color:var(--k-color-muted)}
+body.sk2 .fx-val{font-variant-numeric:tabular-nums}
+/* Toggles keep their square-in-track design, just smaller (token) and vermilion when on. */
+body.sk2 .fx-toggle{border-radius:var(--r-pill)!important}
+body.sk2 .fx-toggle.on{background:var(--k-color-accent-a);border-color:var(--k-color-accent-a)}
+/* Reads as a switch, not a colour swatch: an outlined track, and the square slides across when on
+   (it used to rotate in place, so on/off looked like two different swatches). */
+body.sk2 .fx-toggle:not(.on){background:color-mix(in srgb,var(--k-color-ink) 10%,transparent);box-shadow:inset 0 0 0 1px var(--bdr-pill)}
+body.sk2 .fx-toggle::after{transition:transform var(--dur-2,180ms) var(--k-motion-easing),background var(--k-motion-hover);top:50%;left:2px;width:calc(var(--ctl-toggle-h) - 6px);height:calc(var(--ctl-toggle-h) - 6px);border-radius:var(--r-pill)!important;transform:translate(0,-50%);box-shadow:0 1px 2px rgba(0,0,0,.35)}
+body.sk2 .fx-toggle.on::after{background:#fff;transform:translate(calc(var(--ctl-toggle-w) - var(--ctl-toggle-h)),-50%)}
+/* Stage header + sticky sub-tabs + sticky card titles. The panel loses its top padding so nothing
+   can show above a stuck title; each stuck layer is opaque. */
+body.sk2.deskx .fx-panel{padding-top:0!important}
+body.sk2 #sk2-stage-h{font-size:46px;font-weight:400;letter-spacing:-.045em;line-height:.95;margin:0;padding:30px 0 22px;color:var(--k-color-ink)}
+body.sk2 #sk2-sub{position:sticky;top:0;z-index:8;display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 0 9px;margin-bottom:6px;background:var(--sur);box-shadow:0 1px 0 var(--bdr-panel)}
+body.sk2 #sk2-sub[hidden]{display:none}
+body.sk2 #sk2-sub button{background:none;border:0;padding:2px 0;min-height:28px;font:inherit;font-size:12px;color:var(--k-color-muted);cursor:pointer;position:relative}
+body.sk2 #sk2-sub button:hover,body.sk2 #sk2-sub button.on{color:var(--k-color-ink)}
+body.sk2 #sk2-sub button.on{box-shadow:inset 0 -1px 0 var(--k-color-ink)}
+body.sk2 .fx-ctrl-title{position:sticky;top:var(--sk2-sub-h,0px);z-index:6;background:var(--sur);padding-top:14px;padding-bottom:10px;margin-bottom:10px;box-shadow:0 1px 0 var(--bdr-panel)}
+body.sk2 .fx-ctrl{margin-top:0!important;padding-top:0!important}
+/* Chip rows (Input, Print, look families…) read as a plain word list: muted words, the chosen one ink + underlined. */
+body.sk2 .chip-tap{gap:4px 16px!important;flex-wrap:wrap}
+body.sk2 .chip-tap>.btn.bgh{box-shadow:none!important;padding:3px 0!important;min-height:28px!important;height:auto!important;width:auto!important;flex:0 0 auto!important;color:var(--k-color-muted)!important;background:transparent!important;font-size:13px}
+body.sk2 .chip-tap>.btn.bgh:not(:disabled):hover{color:var(--k-color-ink)!important;box-shadow:none!important}
+body.sk2 .chip-tap>.btn.bgh.on,body.sk2 .chip-tap>.btn.bgh[aria-pressed=true]{background:transparent!important;color:var(--k-color-ink)!important;box-shadow:inset 0 -1px 0 var(--k-color-ink)!important}
+/* Looks: prints in two columns, name underneath, family words above, Strength pinned to the bottom. */
+body.sk2 #fx-looks-cats{font-size:15px}
+body.sk2 #fx-looks-cats>.btn.bgh{font-size:15px}
+body.sk2 #fx-looks-search{background:transparent;border:0;border-bottom:1px solid var(--bdr);border-radius:0;padding:6px 0;color:var(--k-color-ink);-webkit-appearance:none;appearance:none}
+body.sk2 #fx-looks-search::-webkit-search-decoration,body.sk2 #fx-looks-search::-webkit-search-cancel-button,body.sk2 #fx-looks-search::-webkit-search-results-button,body.sk2 #fx-looks-search::-webkit-search-results-decoration{-webkit-appearance:none;display:none}
+body.sk2 #fx-looks-search:focus{border-bottom-color:var(--k-color-ink);outline:none}
+body.sk2 .look-cell canvas{display:block;width:100%;height:auto}
+#in-lens-manual-focal{color:var(--k-color-ink,var(--txt));background:transparent;border:0;border-bottom:1px solid var(--bdr);border-radius:0;height:auto;padding:4px 0;font:inherit;-webkit-appearance:none;appearance:none} /* was black text on the slider's dark fill */
+/* No one-line descriptions under tool titles or in the Tools grid. */
+.cs-sub,.fx-sec-ds,body.mobile-fx #fx-tool-grid .fx-sec-ds{display:none!important}
+body.sk2 #fx-image-movable.fx-folded{border-bottom:0;padding-bottom:0;margin-bottom:0} /* empty wrapper above the search drew a stray divider */
+body.sk2 .look-cell.kbd-focus{outline:none;box-shadow:none} /* arrow-key scrubbing previews the look; no frame around the tile */
+body.sk2 .look-cat-hdr{grid-column:1/-1;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--k-color-muted);padding:14px 0 0;border:0;background:none}
+body.sk2 #row-lut-mix{position:sticky;bottom:-8px;z-index:7;background:var(--sur);margin:14px 0 0!important;padding:12px 0 22px;box-shadow:0 -1px 0 var(--bdr-panel)}
+/* The card header ("Presets") already collapses the section; a second "Preset" collapse row inside it was a duplicate. */
+body.sk2 .fx-ctrl.fx-sec-collapsed>#fx-looks-ctrl{display:none!important} /* the Looks header folds the whole preset library (its inline display:block used to win) */
+body.sk2 #fx-preset-head{display:none!important}
+body.sk2 #fx-looks-ctrl.fx-preset-collapsed #fx-preset-body{display:block!important}
+body.sk2 .fx-preset-head{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--k-color-muted);margin:18px 0 8px!important}
+/* Export sheet: slides over the tool panel from the right; one big vermilion button. */
+body.sk2 #sk2-export{position:fixed;top:var(--deskx-topbar-h,56px);right:0;bottom:0;width:min(380px,100vw);z-index:calc(var(--z-overlay) + 4);background:var(--sur);border-left:1px solid var(--bdr-panel);border-radius:var(--r) 0 0 var(--r);box-shadow:var(--lift-2);display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .22s var(--k-motion-easing),visibility 0s .22s}
+body.sk2.sk2-exp-open #sk2-export{transform:none;visibility:visible;transition:transform .22s var(--k-motion-easing)}
+body.sk2 .sk2x-hd{display:flex;align-items:baseline;justify-content:space-between;padding:30px 24px 12px}
+body.sk2 .sk2x-hd h2{font-size:46px;font-weight:400;letter-spacing:-.045em;line-height:.95;margin:0;color:var(--k-color-ink)}
+body.sk2 .sk2x-close{background:none;border:0;color:var(--k-color-muted);font-size:22px;cursor:pointer;line-height:1}
+body.sk2 .sk2x-close:hover{color:var(--k-color-ink)}
+body.sk2 .sk2x-body{flex:1;overflow-y:auto;padding:0 24px 24px}
+body.sk2 .sk2x-cap{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--k-color-muted);margin:22px 0 8px}
+body.sk2 .sk2x-opts{display:flex}
+body.sk2 .sk2x-proof{margin-top:18px;border:1px solid var(--bdr);background:#090909}
+body.sk2 .sk2x-proof canvas{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:contain}
+body.sk2 .sk2x-proof-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--k-color-bg);font-size:11px;color:var(--k-color-muted)}
+body.sk2 .sk2x-proof-toggle{border:0;padding:4px 8px;background:transparent;color:var(--k-color-ink);font:inherit;cursor:pointer}
+body.sk2 .sk2x-proof-toggle:focus-visible{outline:2px solid var(--k-color-accent-a);outline-offset:2px}
+body.sk2 .sk2x-scope{margin-top:18px}
+body.sk2-lib-batch #sk2-export :is(.sk2x-proof,.sk2x-scope){display:none!important}
+body.sk2-lib-mixed #sk2-export .fx-vid-only{display:block}
+body.sk2 .sk2x-more{margin-top:26px}
+body.sk2 #sk2-export .fx-ctrl{display:block!important;margin-top:18px}
+body.sk2 #sk2-export .fx-ctrl-title{position:static;font-size:17px;box-shadow:none;padding:6px 0}
+body.sk2 #sk2-export #btn-fx-export{display:none}
+body.sk2 .sk2x-go{padding:0}
+body.sk2 .sk2x-btn{width:100%;height:64px;border:0;background:var(--k-color-accent-a);color:#fff;font:inherit;font-size:16px;font-weight:500;display:flex;align-items:center;justify-content:space-between;padding:0 24px;cursor:pointer}
+body.sk2 .sk2x-btn:hover{filter:brightness(1.08)}
+body.sk2 .sk2x-btn:focus-visible{outline:2px solid var(--k-color-ink);outline-offset:-4px}
+body.sk2.fx-exporting .sk2x-btn{opacity:.6;pointer-events:none}
+/* Menus + submenus (settings, overflow, library menus, right-click menus): flat surface, hairline,
+   sentence-case rows, muted→ink on hover with the small square marker instead of the orange wipe. */
+body.sk2{--k-menu-bg:var(--k-color-bg);--k-menu-fg:var(--k-color-ink);--k-menu-line:var(--bdr)}
+body.sk2 #lib-overlay .lib-menu,body.sk2 #fx-settings-menu,body.sk2 .fx-bgmenu,body.sk2 .cs-ctx{background:var(--sur2)!important;border:1px solid var(--bdr-panel)!important;border-radius:var(--r)!important;box-shadow:var(--lift-2)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important;padding:6px!important;font-size:13px!important}
+body.sk2 #lib-overlay .lib-menu .opt::before,body.sk2 #lib-overlay .lib-menu button.opt-action::before,body.sk2 .fx-settings-cat::before,body.sk2 .fx-ovf-item::before{inset:50% auto auto 8px!important;width:6px!important;height:6px!important;margin-top:-3px;transform:scale(0)!important;transition:transform .12s ease!important}
+body.sk2 #lib-overlay .lib-menu .opt:hover::before,body.sk2 #lib-overlay .lib-menu button.opt-action:hover::before,body.sk2 .fx-settings-cat:hover::before,body.sk2 .fx-ovf-item:hover::before,body.sk2 .fx-settings-cat.active::before{transform:scale(1)!important}
+body.sk2 #lib-overlay .lib-menu .opt,body.sk2 #lib-overlay .lib-menu button.opt-action,body.sk2 .fx-settings-cat,body.sk2 .fx-ovf-item{color:var(--k-color-muted)!important;padding-left:22px!important}
+body.sk2 #lib-overlay .lib-menu .opt:hover,body.sk2 #lib-overlay .lib-menu button.opt-action:hover,body.sk2 .fx-settings-cat:hover,body.sk2 .fx-ovf-item:hover,body.sk2 .fx-settings-cat.active,body.sk2 #lib-overlay .lib-menu .opt.sel{color:var(--k-color-ink)!important;background:none!important}
+/* Hover no longer fills the row, so a selected item's accent check must keep its colour on hover. */
+body.sk2 #lib-overlay .lib-menu .opt:hover .check,body.sk2 #lib-overlay .lib-menu button.opt-action:hover .check,body.sk2 .fx-settings-cat:hover .check,body.sk2 .fx-ovf-item:hover .check,body.sk2 .fx-ovf-item:hover .fx-ovf-check{stroke:var(--k-color-accent-a);color:var(--k-color-accent-a)}
+body.sk2 #lib-overlay .lib-menu .grp-label,body.sk2 .fx-ovf-grp-label{font-size:10px;font-weight:400;letter-spacing:.14em;color:var(--k-color-muted)}
+body.sk2 .cs-ctx-it{border-radius:0!important;color:var(--k-color-muted);padding:6px 14px 6px 22px!important;position:relative;background:none!important}
+body.sk2 .cs-ctx-it:hover{color:var(--k-color-ink)}
+body.sk2 .cs-ctx-it:hover::before{content:'';position:absolute;left:8px;top:50%;width:6px;height:6px;margin-top:-3px;background:var(--k-color-accent-a)}
+body.sk2 .cs-ctx-it:hover>.cs-ctx-pop .cs-ctx-it::before{content:none}
+body.sk2 .cs-ctx-it:hover>.cs-ctx-pop .cs-ctx-it:hover::before{content:''}
+body.sk2 .cs-ctx-sep{background:var(--bdr)!important;margin:6px 0!important}
+body.sk2 .cs-ctx-pop{margin-left:0!important;top:-7px!important}
+/* ── Gallery (Library) — concept view: word-list sidebar with the square marker, big title with
+   counts on the right, matted prints, square selection marker. Background-work progress lives in
+   the bottom status bar (#lib-bottom), not the top bar: a top-bar indicator overcrowded it and its
+   appear/disappear made the collision-driven top-bar fold flip between full and compact. */
+body.sk2 #lib-overlay #lib-bottom{min-height:26px}
+body.sk2 #lib-overlay #lib-grid-title{flex-direction:row!important;align-items:flex-end;justify-content:space-between;gap:24px;padding:28px 24px 22px;margin-bottom:24px}
+body.sk2 #lib-overlay #lib-grid-title .lgt-l{display:flex;flex-direction:column;gap:6px;min-width:0}
+body.sk2 #lib-overlay #lib-grid-title .lgt-h{font-size:64px;letter-spacing:-.045em;line-height:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.sk2 #lib-overlay .lgt-m{display:flex;align-items:baseline;gap:18px;font-size:13px;color:var(--k-color-muted);white-space:nowrap;padding-bottom:4px;font-variant-numeric:tabular-nums}
+body.sk2 #lib-overlay .lgt-m>span{font-size:13px!important;color:var(--k-color-muted)!important}
+body.sk2 #lib-overlay .lgt-m #lib-count{color:var(--k-color-ink)!important}
+@keyframes sk2Pulse{50%{opacity:.25}}
+/* Job chip: one fixed corner host (was in the top bar and shoved neighbouring buttons around). */
+body.sk2 .cs-act{position:fixed;right:16px;bottom:16px;z-index:var(--z-menu);display:none;align-items:center;gap:var(--sp-2);height:28px;max-width:220px;padding:0 var(--sp-2) 0 0;background:var(--k-menu-bg);color:var(--k-menu-fg);border:1px solid var(--k-menu-line);font:var(--fs-1)/1 var(--sans);font-variant-numeric:tabular-nums}
+body.sk2 .cs-act.has-history,body.sk2 .cs-act.busy,body.sk2 .cs-act.done,body.sk2 .cs-act.failed{display:inline-flex}
+body.sk2 .cs-act.idle{opacity:.5;padding:0}
+body.sk2 .cs-act.idle:hover{opacity:1}
+body.sk2 .cs-act--studio{right:calc(var(--panel-w,0px) + var(--rail-w,0px) + 12px);bottom:12px}
+body.sk2 .cs-act .sk2-act-body{max-width:170px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:inline-flex;align-items:center;min-width:0}
+body.sk2 .cs-act.idle .sk2-act-body{display:none}
+body.sk2 .cs-act.failed{border-color:var(--err,#e5484d)}
+body.sk2 .cs-act-btn{width:28px;height:28px;flex:none;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;color:inherit;cursor:pointer;padding:0}
+body.sk2 .cs-act-btn .lib-act-ring{width:12px;height:12px;background:none;border:2px solid var(--k-menu-line);border-top-color:currentColor;box-sizing:border-box}
+body.sk2 .cs-act.busy .cs-act-btn .lib-act-ring{animation:cs-act-spin 1s linear infinite}
+body.sk2 .cs-act.done .cs-act-btn .lib-act-ring,body.sk2 .cs-act.failed .cs-act-btn .lib-act-ring{animation:none;border:0;width:auto;height:auto;border-radius:0}
+body.sk2 .cs-act.done .cs-act-btn .lib-act-ring::before{content:"\2713"}
+body.sk2 .cs-act.failed .cs-act-btn .lib-act-ring::before{content:"!"}
+body.sk2 .cs-act.done{animation:cs-act-fade 8s steps(1,end) forwards}
+body.sk2 .cs-act.done:hover,body.sk2 .cs-act.done:focus-within,body.sk2 .cs-act.open{animation:none}
+@keyframes cs-act-spin{to{transform:rotate(360deg)}}
+@keyframes cs-act-fade{0%{opacity:1}99%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){body.sk2 .cs-act.busy .cs-act-btn .lib-act-ring{animation:none}}
+body.sk2:has(#lib-quicklook.on) .cs-act{display:none!important}
+body.sk2:has(.cs-act.busy,.cs-act.done,.cs-act.failed){--toast-b:56px}
+#sk2-act-pop{position:absolute;bottom:calc(100% + 6px);right:0;width:min(360px,calc(100vw - 32px));overflow:auto}
+.sk2-act-dot{display:none}
+/* Sidebar */
+body.sk2 #lib-overlay .lib-coll-heading{font-size:10px!important;font-weight:400!important;letter-spacing:.14em!important;color:var(--k-color-muted)!important;margin-top:22px}
+body.sk2 #lib-overlay .lib-coll-sep{display:none}
+body.sk2 #lib-overlay .lib-coll-row,body.sk2 #lib-overlay .lib-tree-row{position:relative;background:none!important;box-shadow:none!important;color:var(--k-color-muted);font-size:14px;border-radius:0!important}
+body.sk2 #lib-overlay .lib-coll-row::before,body.sk2 #lib-overlay .lib-tree-row::before{content:none!important}
+body.sk2 #lib-overlay .lib-coll-row:hover,body.sk2 #lib-overlay .lib-tree-row:hover,body.sk2 #lib-overlay .lib-coll-row.on,body.sk2 #lib-overlay .lib-tree-row.on{color:var(--k-color-ink)!important}
+body.sk2 #lib-overlay .lib-coll-row.on::after,body.sk2 #lib-overlay .lib-tree-row.on::after{content:'';position:absolute;left:-2px;top:50%;width:8px;height:8px;margin-top:-4px;background:var(--k-color-accent-a)}
+body.sk2 #lib-overlay .lib-coll-row .lib-coll-ic{display:none}
+body.sk2 #lib-overlay .lib-coll-row .lib-coll-lb{padding-left:12px}
+body.sk2 #lib-overlay .lib-coll-count{font-size:11px;color:var(--k-color-muted);opacity:.7;font-variant-numeric:tabular-nums}
+/* Prints: matted on a quiet surface; the selected one gets the square in its corner. */
+body.sk2 #lib-overlay #lib-grid.lib-mat:not(.list-view):not(.aspect-view) .lib-thumb-wrap{background:color-mix(in srgb,var(--k-color-ink) 5%,var(--k-color-bg))!important}
+body.sk2 #lib-overlay .lib-card:is(.sel,.multi){box-shadow:none!important;outline:0!important}
+body.sk2 #lib-overlay .lib-card:is(.sel,.multi)::before,body.sk2 #lib-overlay .lib-card:is(.sel,.multi)::after{opacity:0!important}
+body.sk2 #lib-overlay .lib-card:is(.sel,.multi) .lib-thumb-wrap::after{content:'';position:absolute;right:0;bottom:0;width:16px;height:16px;background:var(--k-color-accent-a);z-index:4}
+body.sk2 #lib-overlay:not(.full) .lib-card:is(.sel,.multi) .lib-thumb-wrap::after{width:10px;height:10px}
+body.sk2 #lib-overlay .lib-card:hover:not(.sel):not(.multi)::after{border-width:1px;opacity:.5}
+/* Library buttons: sentence case, hairline underline instead of boxes. */
+body.sk2 #lib-overlay .lib-btn{text-transform:none!important;letter-spacing:0!important;font-weight:400!important;border-color:transparent!important;box-shadow:none!important;background:transparent!important;border-radius:0!important;color:var(--k-color-ink)}
+body.sk2 #lib-overlay .lib-btn:hover{color:var(--k-color-ink);box-shadow:inset 0 -1px 0 var(--k-color-ink)!important}
+body.sk2 #lib-overlay .lib-btn.on,body.sk2 #lib-overlay .lib-btn[aria-pressed=true]{background:transparent!important;color:var(--k-color-ink)!important;box-shadow:inset 0 -2px 0 var(--k-color-ink)!important}
+body.sk2 #ff-borders .sk2-layers{margin:2px 0 12px}
+body.sk2 #ff-borders .fx-row[hidden]{display:none!important}
+body.sk2 #ff-borders[data-sk2-layer=b1] [data-layer=b2],body.sk2 #ff-borders[data-sk2-layer=b2] [data-layer=b1]{display:none!important}
+/* ── Swiss v2 refinement pass (20-point review, 2026-09-28) ─────────────────────────────── */
+/* 1 · One type scale: display 64 / stage 46 / section 21 / body 13 / caption 11. */
+body.sk2{--sk-t1:64px;--sk-t2:46px;--sk-t3:21px;--sk-t4:13px;--sk-t5:11px;--sk-g:8px}
+body.sk2 .fx-label,body.sk2 .fx-val,body.sk2 .fx-sub,body.sk2 .btn,body.sk2 .fx-select,body.sk2 .vinput,body.sk2 .fx-preset-head{font-size:var(--sk-t4)!important}
+body.sk2 .fx-sub{text-transform:none!important;letter-spacing:0!important;color:var(--k-color-muted)!important;font-weight:400!important;border:0!important;margin:calc(var(--sk-g)*3) 0 var(--sk-g)!important;padding:0!important}
+body.sk2 .look-cat-hdr,body.sk2 .sk2x-cap,body.sk2 #lib-overlay .lib-coll-heading{font-size:var(--sk-t5)!important}
+/* 2 · One left edge: panel content, sub-tabs, titles and rows all start at the same x; no inner card padding. */
+body.sk2.deskx .fx-panel{padding-left:calc(var(--sk-g)*3)!important;padding-right:calc(var(--sk-g)*3)!important}
+body.sk2.mobile-fx .fx-ctrl,body.sk2 .fx-fields{padding-left:0!important;padding-right:0!important;margin-left:0!important;margin-right:0!important}
+body.sk2:not(.mobile-fx) .fx-ctrl{padding:6px 0 14px!important;margin:0 0 8px!important}
+body.sk2 .fx-ctrl-title{padding-left:0!important;padding-right:0!important}
+/* CHR-193: per-section scope icon — only when several photos are open (body.cs-multi) */
+.sec-scope{display:none;all:unset;cursor:pointer;margin-left:10px;width:22px;height:22px;align-items:center;justify-content:center;color:var(--k-color-muted);flex:0 0 auto}
+body.cs-multi .sec-scope{display:inline-flex}
+.sec-scope:hover{color:var(--k-color-ink)}
+.sec-scope.one{color:var(--k-color-accent-a)}
+.sec-scope[aria-disabled="true"]{cursor:default;opacity:.55}
+.sec-scope:focus-visible{outline:2px solid var(--k-color-accent-a);outline-offset:2px}
+
+body.cs-multi #adj-scope-row{display:none!important}
+/* 3 · Numbers: tabular, one colour, one right edge. */
+body.sk2 .fx-val,body.sk2 #lib-overlay .lib-coll-count,body.sk2 #lib-overlay .lgt-m,body.sk2 .sk2-bb-n{font-variant-numeric:tabular-nums;text-align:right}
+body.sk2 .fx-val{min-width:3.2em}
+/* 4 · Vermilion only for position, the main action and danger. */
+body.sk2 .cs-tour-k{color:var(--k-color-muted)!important}
+body.sk2 .cs-ctx-it[style*="--err"],body.sk2 .cs-ctx-it:last-child span:first-child{color:inherit}
+/* 5 · Motion that means something. */
+@keyframes sk2Slide{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+body.sk2 #sk2-stage-h.sk2-in{animation:sk2Slide .18s var(--k-motion-easing)}
+body.sk2 #sk2-rail-mk{position:absolute;left:2px;top:0;width:8px;height:8px;background:var(--k-color-accent-a);transition:transform .18s var(--k-motion-easing),opacity .12s;pointer-events:none;z-index:3}
+body.sk2 #fx-toolrail{position:relative}
+body.sk2 #fx-toolrail.sk2-mk .fx-rail-btn.on::after{content:none!important}
+@media (prefers-reduced-motion:reduce){body.sk2 #sk2-stage-h.sk2-in{animation:none}body.sk2 #sk2-rail-mk{transition:none}}
+/* 6 · Pop-ups: flat panel, big title, numbered margin. */
+body.sk2 .cs-modal{background:var(--sur)!important;border:1px solid var(--bdr-panel)!important;border-radius:var(--r)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:32px 32px 28px!important;box-shadow:var(--lift-2)!important}
+body.sk2 .cs-modal h2{font-size:var(--sk-t2)!important;font-weight:400;letter-spacing:-.045em;line-height:.95}
+/* The wordmark never breaks across lines; on a phone the title shrinks to fit instead. */
+.cs-modal h2 .cs-nowrap{white-space:nowrap}
+body.sk2.mobile-fx .cs-modal h2{font-size:min(var(--sk-t2),10.5vw)!important}
+body.sk2 .cs-tour-step{position:relative;padding-left:48px;margin-bottom:22px!important}
+body.sk2 .cs-tour-step::before{content:attr(data-n);position:absolute;left:0;top:-4px;font-size:30px;letter-spacing:-.04em;color:var(--k-color-muted);font-variant-numeric:tabular-nums}
+body.sk2 .cs-tour-k{display:none}
+body.sk2 .cs-tour-step>div:nth-child(2){font-size:15px!important;font-weight:500!important}
+/* 8 · Gallery/studio slab no taller than the words. */
+body.sk2 #cs-brand-tog{--k-two-tone-slab-a-top:4px;--k-two-tone-slab-a-bottom:0px;--k-two-tone-slab-b-top:9px;--k-two-tone-slab-b-bottom:3px}
+/* 9 · Search: sentence case, underline only. */
+body.sk2 #lib-overlay .lib-search-wrap{background:transparent!important;border:0!important;border-bottom:1px solid var(--bdr)!important;border-radius:0!important;box-shadow:none!important}
+body.sk2 #lib-overlay .lib-search-wrap:focus-within{border-bottom-color:var(--k-color-ink)!important}
+body.sk2 #lib-overlay #lib-search{text-transform:none!important;letter-spacing:0!important;font-size:var(--sk-t4)!important;background:transparent!important}
+body.sk2 #lib-overlay #lib-search::placeholder{text-transform:none;letter-spacing:0;color:var(--k-color-muted)}
+/* 10 · Title sits higher (no duplicate count above it). */
+body.sk2 #lib-overlay #lib-grid-title{padding-top:20px!important;margin-bottom:16px!important}
+body.sk2 #lib-overlay #lib-grid-title .lgt-k:empty{display:none}
+/* 11 · Tile badges become a caption line under the print. */
+body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-card{padding-bottom:22px}
+body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-raw-badge,body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-video-badge{top:auto!important;bottom:-20px!important;left:0!important;background:none!important;color:var(--k-color-muted)!important;border:0!important;box-shadow:none!important;width:auto!important;height:auto!important;font-size:var(--sk-t5)!important;font-weight:400!important;padding:0!important;border-radius:0!important}
+body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-raw-badge::after{content:'AW';letter-spacing:.02em}
+body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-video-badge{left:auto!important;right:0!important}
+/* 12 · Sidebar lists places; housekeeping collapses into "Manage". */
+body.sk2 #lib-overlay .sk2-manage{display:none!important}
+body.sk2 #lib-overlay .sk2-manage-open .sk2-manage{display:flex!important}
+body.sk2 #lib-overlay .sk2-manage-btn{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;padding:6px 20px 6px 32px;box-sizing:border-box;font:inherit;font-size:var(--sk-t4);color:var(--k-color-muted);cursor:pointer}
+body.sk2 #lib-overlay .sk2-manage-btn:hover{color:var(--k-color-ink)}
+body.sk2 #lib-overlay .sk2-manage-btn::after{content:'+'}
+body.sk2 #lib-overlay .sk2-manage-open .sk2-manage-btn::after{content:'–'}
+/* Touch / Android WebView: a 20px backdrop blur behind a popover is a per-frame GPU cost for no visible gain (--glass-bg is
+   already an opaque colour). Popovers keep a SOLID background; the blur is dropped. */
+@media (hover:none),(pointer:coarse){
+  .msk-more-menu,#fx-toast,[style*="var(--glass-bg"][style*="backdrop-filter"]{background:var(--glass-bg,var(--k-color-bg))!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}
+/* 13 · Selection bar: big count, three words, More. */
+body.sk2 #lib-batchbar{background:var(--k-color-bg)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border:1px solid var(--bdr)!important;border-radius:0!important;box-shadow:0 12px 32px rgba(0,0,0,.22)!important;gap:18px!important;padding:6px 18px 6px 14px!important}
+body.sk2 .sk2-bb-n{font-size:30px;letter-spacing:-.04em;line-height:1;color:var(--k-color-ink)}
+body.sk2 .sk2-bb-n small{font-size:var(--sk-t5);letter-spacing:0;color:var(--k-color-muted);margin-left:4px}
+body.sk2 .sk2-bb-more{display:inline-flex;gap:18px}
+body.sk2 .sk2-bb-more[hidden]{display:none}
+/* 14 · Tiles still developing: paper tone with a hairline, not black. */
+body.sk2 #lib-overlay .lib-thumb-wrap:not(:has(img.loaded)){background:color-mix(in srgb,var(--k-color-ink) 4%,var(--k-color-bg))!important;box-shadow:inset 0 0 0 1px var(--bdr)}
+body.sk2 #lib-overlay .lib-thumb-wrap>img:not(.loaded){opacity:0}
+/* 15 · In a stage with sub-tabs, the card title's words are the sub-tab's; the row keeps chevron, toggle, reset. */
+body.sk2 .sk2-dup-title>.fx-ctrl-title>.sk2-long{display:none}
+/* Small text actions ("Reset") keep their look but get a >=28px hit area. */
+.fx-toggle-lb{position:relative}.fx-toggle-lb::before{content:'';position:absolute;inset:-9px -6px}
+.fx-ctrl .fx-geom-reset{display:none}
+.fx-ctrl.fx-geom-changed>.fx-ctrl-title .fx-geom-reset{display:inline}
+body.sk2 #btn-crop{min-height:28px}
+/* Sidebar counts are information, not decoration: one size (11px) and >=4.5:1 contrast. */
+body.sk2 #lib-overlay :is(.lib-coll-count,.coll-count){font-size:11px!important;color:color-mix(in srgb,var(--k-color-ink) 72%,var(--k-color-bg))!important}
+body.sk2 .sk2-dup-title>.fx-ctrl-title{min-height:36px;padding-top:6px!important;padding-bottom:6px!important}
+body.sk2 .sk2-dup-title>.fx-ctrl-title::before{content:attr(data-sk2-name);font-size:17px;font-weight:500;letter-spacing:-.01em;color:var(--k-color-ink);order:1;margin-right:auto}
+body.sk2 .sk2-dup-title>.fx-ctrl-title{min-height:48px!important}
+/* Histogram reads as a tool header like its Light-stage siblings (chevron left, same size/ink). */
+body.sk2 details#sk2-hist{border-top:0;margin:0 -8px;padding-top:0;box-shadow:0 1px 0 var(--bdr)} /* same inset as the .fx-ctrl-title rows below it */
+body.sk2 details#sk2-hist>summary{justify-content:flex-start;gap:12px;font-size:17px;font-weight:500;letter-spacing:-.01em;color:var(--k-color-ink);min-height:48px;align-items:center}
+body.sk2 details#sk2-hist>summary::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);margin:0 0 0 2px;transition:transform .15s}
+body.sk2 details#sk2-hist[open]>summary::before{transform:rotate(45deg)}
+body.sk2 details#sk2-hist>summary::after{content:none}
+body.sk2 details.fx-info-part,body.sk2 details.sk2-more.fx-info-part{border-top:0;margin:0;padding-top:0;box-shadow:0 1px 0 var(--bdr)}
+body.sk2 details.fx-info-part>summary{justify-content:flex-start!important;text-align:left;gap:12px;font-size:17px;font-weight:500;letter-spacing:-.01em;color:var(--k-color-ink);min-height:48px;align-items:center}
+body.sk2 details.fx-info-part>summary::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);margin:0 0 0 2px;transition:transform .15s}
+body.sk2 details.fx-info-part[open]>summary::before{transform:rotate(45deg)}
+body.sk2 details.fx-info-part>summary::after,body.sk2 details.fx-info-part[open]>summary::after{content:none}
+body.sk2 details.fx-info-part[open]{padding-bottom:12px}
+/* Swiss v2 buttons are upright everywhere (the header's Export already was); only panel primaries were still italic. */
+body.sk2 .bpri,body.sk2 #lib-overlay .lib-btn.on,body.sk2 #lib-overlay .lib-btn.lib-btn-export{font-style:normal}
+body.sk2 .fx-info-part>summary{font-size:15px!important;color:var(--k-color-ink)!important;padding:6px 0}
+body.sk2 .fx-info-part:first-of-type{margin-top:0;border-top:0}
+body.sk2.deskx .fx-ctrl[data-fxsec=info]>.fx-ctrl-title{display:none} /* the stage header already says Info */
+body.sk2 .sk2-dup-title>.fx-ctrl-title>*{font-size:var(--sk-t4)}
+body.sk2 .sk2-dup-title>.fx-ctrl-title>.fx-ctrl-chev{order:0}
+body.sk2 .sk2-dup-title>.fx-ctrl-title>:not(.fx-ctrl-chev){order:2}
+/* 16 · Titles left, Reset beside them; ratios on a two-column grid. */
+body.sk2 .fx-ctrl-title{justify-content:flex-start!important;text-align:left!important}
+body.sk2 .fx-ctrl-title>.fx-title-right,body.sk2 .fx-ctrl-title>.fx-toggle{margin-left:auto}
+body.sk2 .fx-ctrl:not(.fx-sec-collapsed)>#crop-ar-chips{display:grid!important;grid-template-columns:1fr 1fr;gap:2px 16px!important}
+body.sk2 #crop-ar-chips>.btn{text-align:left;justify-self:start}
+/* 17 · Mixer bands as filled squares, the chosen one marked underneath. */
+body.sk2 .hsl-chip{background:var(--band-col)!important;border:0!important;border-radius:0!important;box-shadow:none!important;outline:0!important;height:22px!important;position:relative;opacity:.55}
+body.sk2 .hsl-chip.on,body.sk2 .hsl-chip.edited{opacity:1}
+body.sk2 .hsl-chip.on::after{content:'';position:absolute;left:50%;bottom:-10px;width:6px;height:6px;margin-left:-3px;background:var(--k-color-ink)}
+body.sk2 #hsl-chips{margin-bottom:14px!important}
+/* 18 · Wheels as large as the panel allows, one amount slider under each. */
+body.sk2 #ff-wheels canvas[id^=cv-wheel-]{max-width:none!important}
+/* 19 · Last boxed controls: word buttons with a hairline; Crop is the one filled action in its card. */
+body.sk2 .btn.bsec,body.sk2 #btn-ah-roi,body.sk2 .fx-hint-x>summary{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:inset 0 -1px 0 var(--bdr)!important;color:var(--k-color-ink)!important;text-transform:none!important;letter-spacing:0!important}
+body.sk2 .fx-hint-x{border:0!important;background:none!important}
+body.sk2 .fx-select{background-color:transparent!important;border:0!important;border-bottom:1px solid var(--bdr)!important;border-radius:0!important;box-shadow:none!important}
+body.sk2 .fx-select:focus{border-bottom-color:var(--k-color-ink)!important;outline:none}
+body.sk2 #btn-crop{background:var(--k-color-accent-a)!important;color:#fff!important;box-shadow:none!important;padding:0 18px!important}
+/* 20 · Filmstrip: smaller, quiet, the open photo marked, count at the foot. */
+body.sk2.deskx #lib-overlay:not(.full) .lib-card{opacity:.45;transition:opacity .12s}
+body.sk2.deskx #lib-overlay:not(.full) .lib-card:hover,body.sk2.deskx #lib-overlay:not(.full) .lib-card:is(.sel,.multi,.cur,.current,.editing){opacity:1}
+body.sk2.deskx #lib-overlay:not(.full) .lib-strip-info,body.sk2.deskx #lib-overlay:not(.full) .lib-name{display:none!important}
+body.sk2.deskx #lib-overlay:not(.full) .lib-raw-badge:not(.lib-stack-badge){display:none!important}
+/* CHR-137: the stack badge is the only way to expand a stack in the docked filmstrip, so it stays (compact, top-right). */
+body.sk2.deskx #lib-overlay:not(.full) .lib-stack-badge{top:2px;right:2px;bottom:auto;left:auto;font-size:10px;line-height:14px;height:14px;min-width:14px;padding:0 3px}
+/* Looks: the chosen look is marked by the square, not a kicked-out frame. */
+body.sk2 .look-cell:hover{transform:none;box-shadow:0 0 0 1px var(--bdr-panel)}
+body.sk2 .look-cell.sel{border-color:transparent;box-shadow:0 0 0 2px var(--k-color-accent-a);position:relative}
+body.sk2 .look-cell.sel::after{content:'';position:absolute;right:6px;top:6px;width:8px;height:8px;border-radius:var(--r-pill);background:var(--k-color-accent-a);box-shadow:0 0 0 2px var(--sur);z-index:3}
+body.sk2 #fx-add-btn{box-shadow:var(--lift-1);border-radius:var(--r-pill)}
+body.sk2 #fx-add-btn:hover{transform:none;box-shadow:var(--lift-2)}
+body.sk2 #fx-toast{border-radius:var(--r);background:var(--sur2);border:1px solid var(--bdr-panel);box-shadow:var(--lift-2)}
+@keyframes sk2In{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+body.sk2 .fx-ctrl{animation:sk2In .14s ease-out}
+body.sk2.fx-deskb .looks-grid{max-height:none;gap:20px 12px}
+body.sk2 .look-cell{border:0;padding:0;border-radius:var(--r-sm);overflow:hidden;transition:box-shadow var(--k-motion-hover),transform var(--k-motion-hover)}
+body.sk2 .look-nm{font-size:12px;text-transform:none;letter-spacing:0;padding:6px 2px 2px;background:none!important;color:var(--k-color-muted)}
+body.sk2 .look-cell.sel .look-nm{color:var(--k-color-ink);font-weight:500}
+body.sk2 .look-cell.sk2-peek{outline:1px solid var(--k-color-ink);outline-offset:2px}
+body.sk2.mobile-fx .look-cell.sk2-peek{outline:none}
+/* Secondary actions folded into one quiet "More" line. */
+body.sk2 details.sk2-more{margin-top:12px;border-top:1px solid var(--bdr);padding-top:8px}
+body.sk2 details.sk2-more>summary{cursor:pointer;color:var(--k-color-muted);font-size:12px;list-style:none;display:flex;justify-content:space-between}
+body.sk2 details.sk2-more>summary::-webkit-details-marker{display:none}
+body.sk2 details.sk2-more>summary::after{content:'+'}
+body.sk2 details.sk2-more[open]>summary::after{content:'–'}
+/* Metadata / Keywords / Tags / Versions & History already carry a chevron on the left, so no +/– on the right. */
+body.sk2 details.sk2-more.fx-info-part>summary::after{content:none}
+/* The histogram row opens a view, it doesn't add anything: chevron like every other collapsible
+   section, not the "+" that read as "add a histogram". */
+body.sk2 details.sk2-hist>summary::after{content:'';width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(-45deg);transition:transform .14s}
+body.sk2 details.sk2-hist[open]>summary::after{content:'';transform:rotate(45deg)}
+body.sk2 details.sk2-more>summary:hover{color:var(--k-color-ink)}
+/* Empty state: one big, calm drop target. */
+body.sk2 #fx-no-img{gap:14px}
+body.sk2 #fx-add-btn{width:72px;height:72px}
+body.sk2 .ni-add-lb{font-size:28px;font-weight:400;letter-spacing:-.03em;color:var(--k-color-ink);text-transform:none}
+body.sk2 .ni-hint{font-size:12px;color:var(--k-color-muted)}
+/* ── Swiss v2 review pass 2 (desktop review, 2026-09-28) ─────────────────────────────────── */
+/* Filmstrip: its own opaque column with a hairline edge; greyscale until the pointer is anywhere
+   on the strip, then the whole strip comes up in colour. The open photo is always in colour. */
+body.sk2.deskx #lib-overlay:not(.full){box-shadow:1px 0 0 var(--bdr);isolation:isolate;position:relative;z-index:6!important;background:var(--bg,var(--k-color-bg))!important}
+body.sk2.deskx #lib-overlay:not(.full) #lib-grid{background:var(--bg,var(--k-color-bg))}
+body.sk2.deskx #lib-overlay:not(.full) .lib-card{opacity:1!important}
+body.sk2.deskx #lib-overlay:not(.full) .lib-card:not(:is(.sel,.multi,.cur,.current,.editing)) img{filter:grayscale(1) brightness(.62)!important}
+body.sk2.deskx #lib-overlay:not(.full) .lib-card img{transition:filter .2s var(--k-motion-easing)!important}
+body.sk2.deskx #lib-overlay:not(.full):hover .lib-card img{filter:none!important}
+/* Gallery title: room for descenders (y, g, p) — it clipped at line-height .88 + overflow:hidden. */
+body.sk2 #lib-overlay #lib-grid-title .lgt-h{line-height:1.02!important;padding-bottom:.2em;margin-bottom:-.14em;padding-right:.08em}
+/* The title block keeps one height while scrolling: the small line above the title always holds its space. */
+body.sk2 #lib-overlay #lib-grid-title .lgt-k,body.sk2 #lib-overlay #lib-grid-title .lgt-k:empty{display:block!important;min-height:14px;line-height:14px}
+body.sk2 #lib-overlay .lgt-m #lib-count,body.sk2 #lib-overlay .lgt-m>span{color:var(--k-color-muted)!important}
+/* Tile flags on hover: icon only; a word appears only on the flag that is set. */
+body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-flag:not(.on)::after{content:none}
+body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-flag:not(.on){width:26px;height:26px;padding:0;justify-content:center}
+body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-flag:not(.on) svg{width:12px;height:12px}
+/* Tile caption: "RAW" for a raw file, "+n" for a stack — never run together as "+1AW". */
+body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-raw-badge.lib-stack-badge::after{content:none}
+body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-raw-badge.lib-stack-badge{cursor:pointer;letter-spacing:.02em}
+body.sk2 #lib-overlay #lib-grid:not(.list-view) .lib-video-badge{display:inline-flex!important;gap:4px;align-items:center}
+/* Selected person/place in the sidebar: dark text + the square, never white on paper. */
+body.sk2 #lib-overlay .lib-coll-row.on,body.sk2 #lib-overlay .lib-coll-row.on .lib-coll-lb{color:var(--k-color-ink)!important;font-weight:500;transform:none}
+body.sk2 #lib-overlay .lib-coll-row.on :is(.lib-coll-ic,.lib-coll-count){color:var(--k-color-muted)!important}
+/* Selected date/tree row: the base rule forces its spans to the (white) selection foreground, but Swiss v2 marks selection with the accent square, not a fill — keep the text ink. */
+body.sk2 #lib-overlay .lib-tree-row.on,body.sk2 #lib-overlay .lib-tree-row.on .coll-count,body.sk2 #lib-overlay .lib-tree-row.on .dayname,body.sk2 #lib-overlay .lib-tree-row.on span{color:var(--k-color-ink)!important;background-color:transparent}
+body.sk2 #lib-overlay .lib-tree-row.on .coll-count{color:var(--k-color-muted)!important}
+body.sk2 #lib-overlay .lib-coll-row::before{display:none!important}
+body.sk2 #lib-overlay .lib-people-scroll .lib-coll-row{min-height:30px}
+/* Selected print: hairline vermilion outline as well as the corner square. */
+body.sk2 #lib-overlay .lib-card:is(.sel,.multi) .lib-thumb-wrap{outline:2px solid var(--k-color-accent-a);outline-offset:2px}
+body.sk2.deskx #lib-overlay:not(.full) .lib-card:is(.sel,.multi) .lib-thumb-wrap{outline-width:1px;outline-offset:-1px}
+/* Selection bar docked as a flat strip along the bottom of the grid. */
+body.sk2 #lib-batchbar{box-shadow:none!important;border-width:1px 0 0!important}
+/* Tool rail: icon + word centred in the rail, the group centred in the window height. */
+body.sk2.deskx #fx-toolrail{justify-content:center!important;align-items:center!important;padding-top:0!important}
+body.sk2.deskx #fx-toolrail .fx-rail-btn{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;margin:0!important}
+body.sk2.deskx #fx-toolrail .fx-rail-lb{text-align:center}
+/* Rail states. Edited = grey bar that slides in from the rail's right edge behind icon + label.
+   Open tool = accent underline under its label (none while the tool panel is closed). */
+body.sk2.deskx #fx-toolrail{gap:18px!important}
+body.sk2.deskx #fx-toolrail .fx-rail-btn{padding:8px 3px!important}
+body.sk2 #fx-toolrail .fx-rail-btn::before,body.sk2 #fx-toolrail .fx-rail-btn.enabled::before{display:block!important;background:color-mix(in srgb,var(--k-color-ink) 12%,transparent)!important;border:0!important;outline:0!important;left:12px!important;right:-4px!important;top:2px!important;bottom:2px!important;clip-path:inset(0 0 0 100%);transition:clip-path .28s cubic-bezier(.2,.7,.2,1)}
+/* Edited tools: the icon turns accent (no grey plate). */
+body.sk2 #fx-toolrail .fx-rail-btn.edited .fx-rail-ic,body.sk2 #fx-toolrail .fx-rail-btn.edited .fx-rail-ic svg{color:var(--k-color-accent-a)}
+body.sk2 #fx-toolrail .fx-rail-btn.enabled:not(.edited){color:var(--k-color-muted)}
+body.sk2 #fx-toolrail .fx-rail-btn.enabled:not(.edited):hover{color:var(--k-color-ink)}
+body.sk2 #fx-toolrail .fx-rail-btn.enabled:not(.on) .fx-rail-lb::after{content:none!important}
+body.sk2 #fx-toolrail .fx-rail-btn.edited{color:var(--k-color-ink)}
+body.sk2 #fx-toolrail .fx-rail-btn.on::after{content:none!important}
+body.sk2 #sk2-rail-mk{display:none!important}
+body.sk2 #fx-toolrail .fx-rail-lb{position:relative}
+body.sk2 #fx-toolrail .fx-rail-lb::after,body.sk2 #fx-toolrail .fx-rail-lb[data-ab]::after{content:''!important;position:absolute;left:0;right:0;bottom:-4px;height:2px;background:var(--k-color-accent-a);transform:scaleX(0);transform-origin:left;transition:transform .2s;font-size:0!important;margin:0!important;width:auto!important;display:block!important}
+body.sk2:not(.panel-closed) #fx-toolrail .fx-rail-btn.on .fx-rail-lb::after,body.sk2:not(.panel-closed) #fx-toolrail .fx-rail-btn.on .fx-rail-lb[data-ab]::after{transform:scaleX(1)}
+/* Every-tool rail (Settings → View): many buttons, so stack from the top and scroll. */
+body.deskx.rail-flat #fx-toolrail{justify-content:flex-start!important;gap:4px!important;padding-top:12px!important;overflow-y:auto;scrollbar-width:thin}
+body.deskx.rail-flat #fx-toolrail .fx-rail-btn{flex:0 0 auto}
+body.deskx.rail-flat #fx-toolrail .fx-rail-sep{display:none}
+@media (prefers-reduced-motion:reduce){body.sk2 #fx-toolrail .fx-rail-btn::before,body.sk2 #fx-toolrail .fx-rail-lb::after{transition:none}}
+body.sk2 .fx-rail-btn{color:var(--k-color-muted)}
+body.sk2 .fx-rail-btn .fx-rail-ic{color:var(--k-color-ink)}
+/* Panel header: the stage title, sub-tabs and the current card title stay locked as one opaque
+   block; nothing scrolls visibly above or behind them. */
+body.sk2 #sk2-stage-h{position:sticky;top:0;z-index:30;background:var(--sur);padding:26px 0 16px!important}
+body.sk2 #sk2-sub{top:var(--sk2-h-h,0px)!important;z-index:29!important}
+body.sk2 .fx-ctrl-title{top:calc(var(--sk2-h-h,0px) + var(--sk2-sub-h,0px))!important}
+body.sk2 #sk2-tail{display:block}
+body.sk2.deskx #sk2-stage-h,body.sk2.deskx #sk2-sub{margin-left:calc(var(--sk-g)*-3)!important;margin-right:calc(var(--sk-g)*-3)!important;padding-left:calc(var(--sk-g)*3)!important;padding-right:calc(var(--sk-g)*3)!important}
+/* Tool hierarchy: section headings strongest, labels ink, values quieter; moved values full ink. */
+body.sk2 .fx-row .fx-label{color:var(--k-color-ink)}
+body.sk2 .fx-row:not(.fx-mod) .fx-val{color:var(--k-color-muted)}
+body.sk2 .fx-row.fx-mod .fx-label,body.sk2 .fx-row.fx-mod .fx-val{color:var(--k-color-ink)!important}
+/* ...but a rolling readout's own text must stay transparent (the strip draws the digits) — the rule above made edited values print twice, offset. */
+body.sk2 .fx-row.fx-mod .fx-val.k-roll:not(:focus){color:transparent!important}
+body.sk2 .fx-sub,body.sk2 .fx-fields>.fx-label:not(.fx-row .fx-label){color:var(--k-color-ink)!important;font-weight:500!important}
+body.sk2 .fx-ctrl-title{font-weight:500}
+body.sk2 .fx-slider::-webkit-slider-runnable-track{border-radius:var(--r-pill);background:linear-gradient(to right,color-mix(in srgb,var(--k-color-ink) 22%,transparent) 0 var(--fillA,0%),var(--k-color-accent-a) var(--fillA,0%) var(--fillB,0%),color-mix(in srgb,var(--k-color-ink) 22%,transparent) var(--fillB,0%) 100%)!important}
+body.sk2 .fx-slider::-webkit-slider-thumb{border-radius:var(--r-pill);border:2px solid var(--sur);background:color-mix(in srgb,var(--k-color-muted) 25%,var(--k-color-ink));box-shadow:0 1px 4px rgba(0,0,0,.4)}body.sk2 .fx-slider::-moz-range-thumb{border-radius:var(--r-pill);border:2px solid var(--sur);background:color-mix(in srgb,var(--k-color-muted) 25%,var(--k-color-ink));box-shadow:0 1px 4px rgba(0,0,0,.4)}
+/* Colour wheels: one size for all three, sized from the panel width. */
+body.sk2 #ff-wheels .sk2-wheels{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px!important}
+body.sk2 #ff-wheels .sk2-wheels>div{min-width:0!important}
+body.sk2 #ff-wheels canvas[id^=cv-wheel-]{width:100%!important;max-width:120px!important}
+/* Colour mixer: split swatches — left half the original band colour, right half what it became. */
+body.sk2 .hsl-chip{opacity:1;background:var(--band-col)!important}
+body.sk2 .hsl-chip.edited{background:linear-gradient(90deg,var(--band-before,var(--band-col)) 0 50%,var(--band-after,var(--band-col)) 50% 100%)!important}
+/* Option rows (segmented controls): plain words, the chosen one ink with a vermilion underline;
+   they wrap instead of clipping, and turn into one dropdown in a very narrow panel. */
+body.sk2 .fx-panel{container-type:inline-size;container-name:sk2panel}
+body.sk2 .fx-panel .seg,body.sk2 .fx-panel .msk-prevmode-seg{display:flex!important;flex-wrap:wrap;gap:2px 16px;width:auto!important;background:none!important;border:0!important;box-shadow:none!important;overflow:visible!important;padding:0!important;height:auto!important}
+body.sk2 .fx-panel .seg::before,body.sk2 .fx-panel .seg::after{display:none!important}
+body.sk2 .fx-panel .seg>button{flex:0 0 auto!important;min-width:0;width:auto!important;overflow:visible!important;text-overflow:clip!important;text-transform:none!important;letter-spacing:0!important;font-weight:400!important;font-size:var(--sk-t4)!important;color:var(--k-color-muted)!important;background:none!important;box-shadow:none!important;border:0!important;padding:3px 0!important;min-height:28px;height:auto!important}
+body.sk2 .fx-panel .seg>button:hover{color:var(--k-color-ink)!important}
+body.sk2 .fx-panel .seg>button.on{color:var(--k-color-ink)!important;box-shadow:inset 0 -2px 0 var(--k-color-accent-a)!important}
+body.sk2 .sk2-seg-sel{display:none;width:100%}
+@container sk2panel (max-width:250px){body.sk2 .fx-panel .seg.sk2-has-sel{display:none!important}body.sk2 .sk2-seg-sel{display:block}}
+body.sk2 .chip-tap>.btn.bgh.on,body.sk2 .chip-tap>.btn.bgh[aria-pressed=true]{box-shadow:inset 0 -2px 0 var(--k-color-accent-a)!important}
+/* Settings menu: two independent lists — the left one never re-flows when the right one grows. */
+body.sk2 #fx-settings-menu.on,body.sk2 .fx-settings-cats{align-items:flex-start}
+body.sk2 .fx-settings-cat{height:32px!important;padding:0 12px 0 22px!important;display:flex!important;align-items:center;font-weight:400!important;font-size:var(--sk-t4)!important;border-radius:0!important}
+body.sk2 .fx-settings-cat.active{font-weight:500!important}
+body.sk2 #fx-settings-cats,body.sk2 .fx-settings-cats{gap:0!important;align-self:stretch}
+/* Export: vermilion stays, text goes near-black for contrast (white on #ff3b1f was 3.6:1). */
+body.sk2 #btn-export-db,body.sk2 .fx-db-pri,body.sk2 .bpri,body.sk2 .sk2x-btn,body.sk2 #btn-crop{color:#111!important}
+body.sk2 #btn-export-db svg,body.sk2 #btn-export-db svg *{stroke:#111!important}
+/* Tap targets: at least 28px for the small photo controls and toggles. */
+body.sk2 #fx-zoom-ctrl button,body.sk2 #fx-deskbar-title button,body.sk2 .fx-db{min-width:28px;min-height:28px}
+body.sk2 .fx-toggle{position:relative}
+body.sk2 .fx-toggle::before{content:'';position:absolute;inset:-7px 0 -7px -4px} /* no right bleed: the toggle sits on the panel edge and a -4px right inset widened .fx-panel's scroll area */
+/* Loading: while a photo opens the empty-state prompt steps aside. */
+body.sk2.sk2-opening #fx-no-img>:not(.sk2-open){visibility:hidden}
+body.sk2 .sk2-open{display:none}
+body.sk2.sk2-opening #fx-photo-work-status{display:none!important}
+body.sk2.sk2-opening .sk2-open{display:flex;flex-direction:column;align-items:center;gap:10px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:var(--sk-t4);color:var(--k-color-muted);visibility:visible}
+body.sk2 .sk2-open i{display:block;width:160px;height:1px;background:var(--bdr);position:relative;overflow:hidden}
+body.sk2 .sk2-open i::after{content:'';position:absolute;inset:0;width:40%;background:var(--k-color-ink);animation:sk2Load 1.1s ease-in-out infinite}
+@keyframes sk2Load{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+/* Apply LUT: one line with a "+", like "More", not a dashed box. */
+body.sk2 #dz-fx-lut{border:0!important;border-top:1px solid var(--bdr)!important;background:none!important;min-height:0!important;padding:10px 0!important;flex-direction:row!important;justify-content:space-between!important;text-align:left!important;border-radius:0!important}
+body.sk2 #dz-fx-lut .dz-ic{display:none}
+body.sk2 #dz-fx-lut::after{content:'+';color:var(--k-color-muted)}
+body.sk2 #dz-fx-lut .dz-lb{font-size:var(--sk-t4)!important;color:var(--k-color-muted)!important;text-transform:none!important;letter-spacing:0!important}
+/* Presets still loading: quiet placeholder tiles instead of a lone "Original". */
+body.sk2 #fx-looks.sk2-loading::after{content:'';grid-column:1/-1;height:220px;background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--k-color-ink) 5%,transparent) 0 calc(50% - 6px),transparent calc(50% - 6px) 50%);background-size:100% 100px}
+/* Menus: one row height, one size. */
+body.sk2 #lib-overlay .lib-menu .opt,body.sk2 #lib-overlay .lib-menu button.opt-action,body.sk2 .fx-ovf-item,body.sk2 .cs-ctx-it{min-height:30px;display:flex;align-items:center;font-size:var(--sk-t4)!important}
+/* Desktop app: photos come from the gallery, so no "Drop image" card; the Look stage opens on presets. */
+body.sk2.sk2-native .fx-ctrl[data-fxsec="image"]{display:none!important}
+body.sk2.sk2-native #sk2-sub button[data-k="image"]{display:none!important}
+body.sk2.sk2-native #sk2-sub:has(button[data-k="image"]):not(:has(button:nth-child(3))){display:none!important}
+body.sk2.deskx #fx-deskbar #fx-deskbar-title{display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:center;gap:1px;max-width:100%!important;min-width:0;overflow:hidden!important;white-space:nowrap}
+body.sk2.deskx #fx-deskbar #fx-deskbar-title>*{min-width:0;max-width:100%;flex-shrink:1}
+body.sk2.deskx #fx-deskbar #fx-deskbar-title #db-title-name{display:inline!important}
+body.sk2.deskx #fx-deskbar #fx-deskbar-title #db-title-name{max-width:100%;font-size:12px;color:var(--k-color-ink)}
+body.sk2.deskx #fx-deskbar #fx-deskbar-title #db-title-status{max-width:100%;font-size:11px;color:var(--k-color-muted);font-variant-numeric:tabular-nums}
+body.sk2.deskx #fx-deskbar #fx-deskbar-title #cs-source-render-state{max-width:100%;margin-left:0}
+/* Top-bar declutter: these readouts/buttons are hidden on desktop (markup + JS kept intact).
+   A failed save stays visible (with its Retry), or the edit would be lost silently. */
+#fx-batch-scope,#cs-save-state:not(.err),#cs-source-render-state,#btn-second-display{display:none!important}
+body.sk2 .chip-tap>.btn.bgh,body.sk2 .fx-panel .seg>button,body.sk2 #sk2-sub button{min-width:28px!important;text-align:center}
+/* Light-stage histogram: folded by default, full panel width. */
+body.sk2 .sk2-hist{display:none;margin:4px 0 10px}
+body.sk2 .fx-panel:has(.fx-ctrl.sec-active[data-fxsec="adjust"]) .sk2-hist{display:block}
+body.sk2.sk2-hist-pin .fx-panel>.sk2-hist{display:block!important;position:sticky;top:0;z-index:5;background:var(--bg,#111);margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--bdr)}
+body.sk2.sk2-hist-pin .sk2-hist>summary{cursor:default}body.sk2.sk2-hist-pin .sk2-hist>summary::after{content:''}
+body.sk2 .sk2-hist canvas{touch-action:none}
+body.sk2 .sk2-hist .sk2h-box{position:relative;margin-top:8px}
+body.sk2 .sk2-hist canvas{display:block;width:100%;height:80px;cursor:crosshair}
+body.sk2 .sk2h-clip{position:absolute;top:0;width:28px;height:28px;padding:0;border:0;background:none;cursor:pointer;opacity:.35}
+body.sk2 .sk2h-clip::after{content:'';position:absolute;top:0;width:0;height:0;border:6px solid transparent}
+body.sk2 .sk2h-clip.lo{left:0}body.sk2 .sk2h-clip.lo::after{left:0;border-top-color:var(--k-color-muted);border-left-color:var(--k-color-muted)}
+body.sk2 .sk2h-clip.hi{right:0}body.sk2 .sk2h-clip.hi::after{right:0;border-top-color:var(--k-color-muted);border-right-color:var(--k-color-muted)}
+body.sk2 .sk2h-clip.on{opacity:1}body.sk2 .sk2h-clip.lo.on::after{border-top-color:#58f;border-left-color:#58f}body.sk2 .sk2h-clip.hi.on::after{border-top-color:#ff3b1f;border-right-color:#ff3b1f}
+body.sk2 .sk2h-clip.act::after{outline:1px solid var(--k-color-ink);outline-offset:2px}
+body.sk2 .sk2h-read{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:11px;color:var(--k-color-muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+/* Clean Studio/Gallery pill switcher, balanced hierarchy, quiet toolrail, + Open button, and empty-state hero card */
+body.sk2 #cs-brand-tog{display:inline-flex!important;align-items:center;gap:2px;padding:3px!important;border-radius:var(--r-pill,999px)!important;background:var(--sur2,#1d2027)!important;border:1px solid var(--bdr-panel,rgba(243,241,235,.09))!important;min-height:0!important;height:auto!important;width:auto!important;position:relative}
+body.sk2 #cs-brand-tog::before,body.sk2 #cs-brand-tog::after,body.sk2 #cs-brand-tog button+button::before{display:none!important;content:none!important}
+body.sk2 #cs-brand-tog button{min-height:28px!important;height:28px!important;width:auto!important;padding:0 12px!important;border:0!important;border-radius:var(--r-pill,999px)!important;background:transparent!important;color:var(--k-color-muted)!important;font:600 12px/1 var(--sans)!important;text-transform:none!important;letter-spacing:0!important;cursor:pointer;transition:background .15s,color .15s}
+body.sk2 #cs-brand-tog button:hover{color:var(--k-color-ink)!important}
+body.sk2 #cs-brand-tog button.on{background:var(--k-color-accent-a,#f05a28)!important;color:#111!important;font-weight:600!important}
+body.sk2 #cs-brand-name .cs-bn-t{text-transform:none!important;letter-spacing:-.02em!important;font-weight:700!important;font-size:15px!important}
+body.sk2 #sk2-stage-h{font-size:16px!important;font-weight:600!important;line-height:1.2!important;letter-spacing:-.015em!important;padding:12px 0 6px!important}
+body.sk2 .cs-modal h2{font-size:26px!important;line-height:1.15!important;letter-spacing:-.025em!important}
+body.sk2.mobile-fx .cs-modal h2{font-size:min(24px,7.5vw)!important}
+body.sk2.deskx #fx-toolrail .fx-rail-sep{display:none!important}
+body.sk2.deskx #btn-open-db{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px!important;color:var(--k-color-ink)!important;background:var(--sur2,#1d2027)!important;border:1px solid var(--bdr-panel,rgba(243,241,235,.12))!important;border-radius:var(--r-sm,6px)!important;white-space:nowrap}
+body.sk2.deskx #btn-open-db:hover{border-color:var(--k-color-accent-a,#f05a28)!important}
+body.sk2.deskx.fx-deskbar-tight1 #btn-open-db span,body.sk2.deskx.fx-deskbar-fold2 #btn-open-db span{display:none}
+body.sk2 .ni-card{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:420px;width:calc(100% - 32px);padding:28px 24px 24px;border-radius:16px;background:var(--sur,#16181d);border:1px solid var(--bdr-panel,rgba(243,241,235,.09));box-shadow:var(--lift-2,0 16px 40px rgba(0,0,0,.45));gap:12px}
+body.sk2 .ni-card #fx-add-btn{margin:0 auto 2px;width:64px;height:64px}
+body.sk2 .ni-card .ni-add-lb{font-size:22px;font-weight:600;letter-spacing:-.02em}
+body.sk2 .ni-card .ni-hint{max-width:34ch;line-height:1.45;font-size:13px;color:var(--k-color-muted)}
+body.sk2 .ni-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;width:100%;margin-top:4px}
+body.sk2 .ni-btn{min-height:40px;padding:0 14px;border-radius:var(--r-pill,999px);border:1px solid var(--bdr-panel,rgba(243,241,235,.14));background:var(--sur2,#1d2027);color:var(--k-color-ink);font:500 13px/1 var(--sans);cursor:pointer;transition:background .15s,border-color .15s}
+body.sk2 .ni-btn:hover{background:color-mix(in srgb,var(--k-color-ink) 8%,var(--sur2,#1d2027))}
+body.sk2 .ni-btn-pri{background:var(--k-color-accent-a,#f05a28);border-color:transparent;color:#111;font-weight:600}
+body.sk2 .ni-btn-pri:hover{background:color-mix(in srgb,var(--k-color-accent-a,#f05a28) 88%,#fff)}
+body.sk2 .ni-links{display:flex;align-items:center;justify-content:center;gap:10px;font-size:12px;color:var(--k-color-muted);margin-top:2px}
+body.sk2 .ni-links a{color:var(--k-color-muted)!important;text-decoration:none!important}
+body.sk2 .ni-links a:hover{color:var(--k-color-ink)!important;text-decoration:underline!important}
+body.sk2 .fx-ctrl[data-fxsec="image"].fx-sec-collapsed{display:none!important}
+#fx-zoom-slider{background:none!important}
+body.sk2 .look-cell.sel::after{display:none!important}
+.looks-wf{margin:6px 0 8px}
+body.sk2 .fx-ctrl.fx-sec-collapsed>.looks-wf{display:none!important}
+.looks-wf-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.looks-wf-btn{min-height:30px;padding:4px 8px;border-radius:var(--r-pill,999px);border:1px solid var(--bdr-panel,rgba(243,241,235,.14));background:transparent;color:var(--k-color-muted);font:500 12px/1.2 var(--sans);text-align:center;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.looks-wf-btn:hover{color:var(--k-color-ink);border-color:color-mix(in srgb,var(--k-color-ink) 38%,transparent);background:color-mix(in srgb,var(--k-color-ink) 6%,transparent)}
+body.sk2.deskx .fx-ctrl[data-fxsec="looks"]>.fx-ctrl-title{display:none!important}
+body.sk2.deskx #fx-looks-cats{flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none;background:transparent!important;padding:2px 0!important;gap:4px!important;margin-bottom:8px!important}
+body.sk2.deskx #fx-looks-cats::-webkit-scrollbar{display:none}
+body.sk2.deskx #fx-looks-cats>.btn.bgh{border:0!important;padding:4px 10px!important;border-radius:var(--r-pill,999px)!important;font-size:12px!important;white-space:nowrap}
+body.sk2.deskx #fx-looks-cats>.btn.bgh.on{background:color-mix(in srgb,var(--k-color-ink) 14%,transparent)!important;color:var(--k-color-ink)!important;box-shadow:none!important}
+body.sk2 .look-cell{border-radius:4px!important}
+body.sk2 .look-cell.sel{box-shadow:0 0 0 1.5px var(--k-color-ink)!important}
+body.sk2 .look-cell .look-nm{font-size:11px;padding:4px 5px}
+body.sk2.deskx #sk2-sub{margin-left:0!important;margin-right:0!important;padding:2px 0 8px!important;margin-bottom:4px!important}
+body.sk2.deskx .fx-panel{padding-left:14px!important;padding-right:14px!important}
+body.sk2.deskx #fx-deskbar .js-allfx,body.sk2.deskx #fx-deskbar .js-allfx-cfg{display:none!important}
+body.sk2.deskx #cs-focus-exit{border-radius:var(--r-pill,999px)}
+.look-empty-hint{grid-column:1/-1;font-size:12px;color:var(--k-color-muted);padding:10px 4px;line-height:1.4}
+.msk-quickbar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 8px}
+body.mobile-fx #msk-quickbar{display:none!important}
+/* Splash: dark behind the card, no white window frame. */
+html.cs-boot-tauri,html.cs-boot-tauri body{background:#0e0f12}
+
+/* Phone Looks panel: everything (title, search, categories, thumbnails, Strength) fits the sheet
+   with no vertical scroll. Smaller section titles, a one-line Strength row, and the thumbnail /
+   category strips scroll sideways only. */
+body.sk2.mobile-fx .fx-ctrl-title{font-size:15px;line-height:1.2;padding-top:8px;padding-bottom:6px;margin-bottom:6px}
+body.sk2.mobile-fx .sk2-dup-title>.fx-ctrl-title{min-height:0!important}
+body.mobile-fx #fx-looks-cats,body.mobile-fx #fx-looks{overflow-y:hidden!important;touch-action:pan-x}
+/* The sk2 segmented-control rule forces overflow:visible!important on every .chip-tap row; the phone
+   Looks category row must stay a horizontal scroller or it pushes the sheet ~300px wide. */
+body.sk2.mobile-fx .fx-panel #fx-looks-cats{overflow-x:auto!important;overflow-y:hidden!important}
+body.sk2.mobile-fx #row-lut-mix{position:static;flex-wrap:nowrap;align-items:center;gap:10px;margin:8px 0 0!important;padding:2px 0;box-shadow:none}
+body.sk2.mobile-fx #row-lut-mix>.fx-label{order:1;flex:0 0 auto;margin:0}
+body.sk2.mobile-fx #row-lut-mix>.fx-slider{order:2;flex:1 1 auto;min-width:0;height:32px;margin:0}
+body.sk2.mobile-fx #row-lut-mix>.fx-val{order:3;flex:0 0 auto;min-width:28px;text-align:right}
+/* thumb centred on the track: the base rule centres with --ctl-slider-thumb, so the phone size must set that, not a bare width */
+body.mobile-fx .fx-slider{--ctl-slider-thumb:24px}
+/* Phones: no keyboard-focus ring on look tiles (a tap left a white box around the cell). */
+body.mobile-fx .look-cell.kbd-focus{outline:none!important;box-shadow:none!important}
+/* Looks sheet hugs its content (one row of tiles) instead of a fixed tall height — bigger photo. */
+body.mobile-fx.sheet-open:not(.sheet-full) .fx-panel:has(.fx-ctrl.sec-active[data-fxsec="looks"]){height:auto!important;padding-bottom:12px}
+/* Tools quick bar: no dead band under the icons. */
+body.mobile-fx #fx-quicknav{flex-basis:68px;padding-top:0;padding-bottom:0}
+/* Smaller visible square (14px), same 22px grab area: a transparent 4px border is part of the thumb's touch box but not painted. */
+body.mobile-fx .fx-slider::-webkit-slider-thumb{border:4px solid transparent!important;border-radius:50%!important;background-clip:padding-box!important;box-sizing:border-box}
+body.mobile-fx .fx-slider::-moz-range-thumb{border:4px solid transparent!important;border-radius:50%!important;background-clip:padding-box!important;box-sizing:border-box}
+/* quick bar scrolls sideways to reach every tool */
+body.mobile-fx #fx-quicknav{justify-content:flex-start;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+body.mobile-fx #fx-quicknav::-webkit-scrollbar{display:none}
+body.mobile-fx #fx-quicknav button{flex:0 0 auto;min-width:68px;height:100%;max-height:68px;padding:0 8px;white-space:nowrap}
+body.mobile-fx .fx-reordering{touch-action:none}
+body.mobile-fx .fx-dragging{opacity:.55;transform:scale(1.08);transition:transform .12s}
+body.mobile-fx #fx-quicknav button,body.mobile-fx #fx-tool-grid .fx-sec-btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Edited tools (prototype choice E-at-A): a small square accent marker at the icon's top-right,
+   replacing the earlier dot / grey tile. */
+body.mobile-fx #fx-quicknav [data-sec].edited{background:none}
+body.mobile-fx #fx-quicknav [data-sec].edited span::after,body.mobile-fx #fx-tool-grid .fx-sec-btn.edited .fx-sec-ic::after{content:''!important;position:absolute;top:-3px;right:-7px;width:6px;height:6px;border-radius:0;background:var(--k-color-accent-a)}
+body.mobile-fx #fx-tool-grid .fx-sec-btn .fx-sec-ic{position:relative}
+/* Sliders: a vertical swipe scrolls the sheet instead of grabbing the slider; sideways still drags it. */
+body.mobile-fx .fx-panel .fx-slider{touch-action:pan-y}
+/* User-sized tool sheet (drag the handle and let go anywhere). */
+body.mobile-fx.sheet-open.sheet-user .fx-panel{height:var(--sheet-user-h)!important;max-height:calc(var(--app-h,100svh)*.85)!important}
+/* Phone: each tool is its own sheet (named in the strip above), so the section header text and
+   collapse chevron go. The row keeps only its right-hand controls (Reset, on/off), compact. */
+body.sk2.mobile-fx .fx-ctrl>.fx-ctrl-title{font-size:0!important;min-height:0!important;padding:2px 0!important;margin:0 0 4px!important;box-shadow:none!important;position:static;justify-content:flex-end}
+body.sk2.mobile-fx .fx-ctrl>.fx-ctrl-title .fx-ctrl-chev{display:none}
+body.sk2.mobile-fx .fx-ctrl>.fx-ctrl-title>*{font-size:13px}
+body.sk2.mobile-fx .fx-ctrl>.fx-ctrl-title:not(:has(.fx-toggle)):not(:has(.fx-toggle-lb)) #fx-ctrl-title-reset[hidden]{display:none}
+.fx-label>.fx-lic{display:inline-flex;vertical-align:-2px;margin-right:7px;color:var(--k-color-muted,#8d8b85)}
+.fx-label>.fx-lic svg{width:14px;height:14px}
+.fx-row.fx-mod>.fx-label>.fx-lic{color:var(--k-color-ink,#f2f0ea)}
+body.sk2.mobile-fx .fx-ctrl>.fx-ctrl-title>.fx-toggle-lb{margin-left:auto}
+/* edited marker on the sheet's tool-name strip, same square as the tool bar */
+#fx-sheet-strip button.edited{position:relative}
+#fx-sheet-strip button.edited::after{content:'';position:absolute;top:5px;right:-7px;width:5px;height:5px;background:var(--k-color-accent-a)}
+/* Canvas aspect tiles (Swiss: flat, square, ink fill when picked) */
+#cv-ar-chips{display:flex!important;flex-wrap:nowrap!important;align-items:flex-end;gap:6px!important;overflow-x:auto;scrollbar-width:none;padding:2px 0 6px;touch-action:pan-x}
+#cv-ar-chips::-webkit-scrollbar{display:none}
+.cv-tile{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid var(--bdr);border-radius:0;background:transparent;color:var(--k-color-ink,#f2f0ea);font:12px var(--sans);padding:0;cursor:pointer}
+.cv-tile .cv-use{font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--k-color-muted,#8d8b85)}
+.cv-tile.on{background:var(--k-color-ink,#f2f0ea);color:var(--k-color-bg,#141414);border-color:var(--k-color-ink,#f2f0ea)}
+.cv-tile.on .cv-use{color:inherit;opacity:.7}
+/* Phone: Info is just Metadata — Keywords / Tags are a desktop Library thing */
+body.mobile-fx .fx-ctrl[data-fxsec="info"] .fx-info-part:not([open]){display:none!important}
+body.mobile-fx .fx-ctrl[data-fxsec="info"] .fx-info-part[open]>summary{display:none}
+.fx-vid-only{display:none}
+body.fx-cur-video .fx-vid-only{display:block}
+body.fx-cur-video .fx-still-only{display:none!important}
+.exp-plain{display:flex;flex-direction:column;gap:4px;margin:0 0 6px}
+.exp-plain-b{display:flex;align-items:baseline;gap:6px;text-align:left;border:1px solid var(--bdr);border-radius:0;background:none;color:var(--k-color-ink,#f2f0ea);font:13px var(--sans);padding:9px 10px;cursor:pointer}
+.exp-plain-b span{color:var(--k-color-muted,#8d8b85);font-size:12px}
+.exp-plain-b.on{border-color:var(--k-color-ink,#f2f0ea);box-shadow:inset 3px 0 0 var(--k-color-accent-a,#ff3b1f)}
+#fx-swipe-hud{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);z-index:60;background:rgba(0,0,0,.72);color:#fff;font:600 14px var(--sans);padding:8px 14px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:pre}#fx-swipe-hud.on{opacity:1}.fx-hist-row.on{box-shadow:inset 3px 0 0 var(--k-color-accent-a,#ff3b1f)}
+/* BUTTON-SYSTEM:START — tokens --bs-* from design/tokens.json */
+/* shared states */
+body.sk2 :is(.fx-db,.db-btn,.zc-ic,.fx-rail-btn,.fx-ctrl-chev,#sk2-sub button,.msk-group-eye,.msk-li-ctl,.fx-ctrl-title-reset,.fx-ctrl-title-reset-scoped,.btn,.fx-select,.seg>button,.fx-info-i,.msk-invert):focus-visible,body.sk2 #lib-overlay :is(.lib-btn,.lib-chip,.lib-status-chip,.lib-zoom-btn,.lib-seg>button):focus-visible{outline:2px solid var(--k-color-accent-a)!important;outline-offset:2px!important}
+/* 24 Disabled: same shape, 40% opacity */
+body.sk2 :is(.btn,.fx-db,.db-btn,.zc-ic,.seg>button,.fx-select,.msk-group-eye):disabled,body.sk2 #lib-overlay :is(.lib-btn,.lib-chip,.lib-zoom-btn):disabled,body.sk2 .btn[aria-disabled=true]{opacity:.4!important;cursor:not-allowed!important}
+/* 1 + 26 Icon-only buttons */
+body.sk2 :is(.fx-db-icon,.db-btn,.zc-ic,#lib-overlay .lib-btn-icon,#lib-overlay .lib-zoom-btn,#btn-msk-hideall,.crop-orient>.btn,.fx-panel .btn-row>.btn-icon,.sk2x-close){background:transparent!important;border:1px solid transparent!important;border-radius:var(--r-sm)!important;box-shadow:none!important;color:var(--k-color-muted)!important;min-width:var(--bs-hit);min-height:var(--bs-hit);cursor:pointer;transition:background var(--k-motion-hover,120ms),color var(--k-motion-hover,120ms)}
+body.sk2 :is(.fx-db-icon,.db-btn,.zc-ic,#lib-overlay .lib-btn-icon,#lib-overlay .lib-zoom-btn,#btn-msk-hideall,.crop-orient>.btn,.fx-panel .btn-row>.btn-icon,.sk2x-close) :is(.fx-db-ic,svg){color:inherit!important}
+body.sk2 :is(.fx-db-icon,.db-btn,.zc-ic,#lib-overlay .lib-btn-icon,#lib-overlay .lib-zoom-btn,#btn-msk-hideall,.crop-orient>.btn,.fx-panel .btn-row>.btn-icon,.sk2x-close):not(:disabled):hover{background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important}
+body.sk2 :is(.fx-db-icon,.db-btn,.zc-ic,#lib-overlay .lib-btn-icon,#lib-overlay .lib-zoom-btn,#btn-msk-hideall,.crop-orient>.btn,.fx-panel .btn-row>.btn-icon,.sk2x-close):not(:disabled):active{background:var(--bs-shade-3)!important}
+body.sk2 :is(.fx-db-icon,.db-btn,.zc-ic,#lib-overlay .lib-btn-icon,#lib-overlay .lib-zoom-btn,#btn-msk-hideall,.crop-orient>.btn,.fx-panel .btn-row>.btn-icon,.sk2x-close):is([aria-pressed=true],.on,.active,.bsec){background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important;box-shadow:inset 0 calc(var(--bs-rule)*-1) 0 var(--k-color-accent-a)!important}
+body.sk2 #lib-overlay .lib-zoom-btn{min-width:24px;min-height:24px}
+/* 2 Primary action (Export): filled accent */
+body.sk2 :is(#btn-export-db,.fx-db-pri,#lib-overlay .lib-btn-export){background:var(--k-color-accent-a)!important;border:1px solid var(--k-color-accent-a)!important;border-radius:var(--r-sm)!important;color:var(--bs-on-acc)!important;font-weight:600!important}
+body.sk2 :is(#btn-export-db,.fx-db-pri,#lib-overlay .lib-btn-export) :is(.fx-db-ic,svg,.fx-db-lb,.lbl){color:var(--bs-on-acc)!important}
+body.sk2 :is(#btn-export-db,.fx-db-pri,#lib-overlay .lib-btn-export):not(:disabled):hover{background:color-mix(in srgb,var(--k-color-accent-a) 84%,#fff)!important;border-color:color-mix(in srgb,var(--k-color-accent-a) 84%,#fff)!important}
+/* 25 Tool rail */
+body.sk2 #fx-toolrail .fx-rail-btn{background:transparent!important;border:0!important;border-radius:var(--r-sm)!important;min-height:var(--bs-hit);transition:background var(--k-motion-hover,120ms),color var(--k-motion-hover,120ms)}
+body.sk2 #fx-toolrail .fx-rail-btn::before{display:none!important}
+body.sk2 #fx-toolrail .fx-rail-btn::after,body.sk2 #fx-toolrail .fx-rail-btn.on::after,body.sk2 #fx-toolrail .fx-rail-btn .fx-rail-lb::after,body.sk2 #fx-toolrail .fx-rail-btn .fx-rail-lb[data-ab]::after{content:none!important;display:none!important}
+body.sk2 #fx-toolrail .fx-rail-btn:hover{background:var(--bs-shade)!important}
+body.sk2 #fx-toolrail .fx-rail-btn.on{background:color-mix(in srgb,var(--k-color-accent-a) 16%,var(--sur2))!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k-color-accent-a) 50%,transparent)!important;color:var(--k-color-ink)!important}
+body.sk2 #fx-toolrail .fx-rail-btn.enabled:not(.on):not(.edited) .fx-rail-lb{color:var(--k-color-ink)}
+/* 4 Library toolbar triggers */
+body.sk2 :is(#lib-overlay .lib-pill,.fx-db.js-allfx,.fx-db.js-allfx-cfg){background:transparent!important;border:1px solid transparent!important;border-radius:var(--r-sm)!important;box-shadow:none!important;color:var(--k-color-ink)!important;min-height:var(--bs-hit);cursor:pointer;transition:background var(--k-motion-hover,120ms)}
+body.sk2 :is(#lib-overlay .lib-pill,.fx-db.js-allfx,.fx-db.js-allfx-cfg):not(:disabled):hover{background:var(--bs-shade-2)!important}
+body.sk2 :is(#lib-overlay .lib-pill,.fx-db.js-allfx,.fx-db.js-allfx-cfg):is(.active,.on,[aria-expanded=true],[aria-pressed=true]){background:var(--bs-shade-2)!important;box-shadow:inset 0 calc(var(--bs-rule)*-1) 0 var(--k-color-accent-a)!important;color:var(--k-color-ink)!important}
+body.sk2 #lib-overlay .lib-pill :is(svg,.lbl){color:inherit!important}
+/* 5 Library search field */
+body.sk2 #lib-overlay .lib-search-wrap{border:1px solid var(--bs-hair)!important;border-radius:var(--r-sm)!important;background:transparent!important;box-shadow:none!important;min-height:30px;padding:0 10px}
+body.sk2 #lib-overlay .lib-search-wrap:hover{border-color:var(--bs-edge)!important}
+body.sk2 #lib-overlay .lib-search-wrap:focus-within{outline:2px solid var(--k-color-accent-a)!important;outline-offset:2px!important}
+body.sk2 #lib-overlay .lib-search-wrap input#lib-search{border:0!important;box-shadow:none!important;background:transparent!important;outline:0!important}
+/* 6 Library filter chips */
+body.sk2 #lib-overlay :is(.lib-chip,.lib-status-chip){background:transparent!important;border:1px solid transparent!important;border-radius:var(--r-sm)!important;box-shadow:none!important;color:var(--k-color-muted)!important;min-height:var(--bs-hit);height:var(--bs-hit);min-width:var(--bs-hit);padding:0 10px;font-weight:500!important;cursor:pointer;transition:background var(--k-motion-hover,120ms),color var(--k-motion-hover,120ms)}
+body.sk2 #lib-overlay :is(.lib-chip,.lib-status-chip,.lib-pill,.lib-btn-icon)::before,body.sk2 #lib-overlay :is(.lib-chip,.lib-status-chip,.lib-pill,.lib-btn-icon)::after{display:none!important}
+body.sk2 #lib-overlay .lib-chip.lib-iconchip{width:var(--bs-hit);padding:0}
+body.sk2 #lib-overlay :is(.lib-chip,.lib-status-chip):not(:disabled):hover{background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important}
+body.sk2 #lib-overlay :is(.lib-chip.lib-sel,.lib-status-chip.on,.lib-status-chip[aria-pressed=true]),body.sk2 #lib-overlay :is(.lib-chip.lib-sel,.lib-status-chip.on):hover{background:var(--bs-shade-3)!important;color:var(--k-color-ink)!important;box-shadow:inset 0 calc(var(--bs-rule)*-1) 0 var(--k-color-accent-a)!important}
+/* 7 View and size */
+body.sk2 #lib-overlay .lib-seg{display:inline-flex;gap:var(--bs-gap-tight);padding:2px;background:var(--bs-shade)!important;border:0!important;border-radius:var(--r-sm)!important;overflow:visible}
+body.sk2 #lib-overlay .lib-seg::before,body.sk2 #lib-overlay .lib-seg::after{display:none!important}
+body.sk2 #lib-overlay .lib-seg>button{background:transparent!important;border:0!important;border-radius:4px!important;color:var(--bs-muted)!important;min-width:var(--bs-hit);min-height:var(--bs-hit);box-shadow:none!important}
+body.sk2 #lib-overlay .lib-seg>button:not(.on):hover{background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important}
+body.sk2 #lib-overlay .lib-seg>button.on,body.sk2 #lib-overlay .lib-seg>button.on:hover,body.sk2 #lib-overlay .lib-seg>button.on:focus-visible{background:var(--k-color-ink)!important;color:var(--k-color-bg)!important}
+/* 8 Section header Reset + collapse chevron */
+body.sk2.fx-deskb:not(.mobile-fx) :is(.fx-ctrl-title-reset,.fx-ctrl-title-reset-scoped){display:inline-flex!important;align-items:center;justify-content:center;visibility:hidden;min-height:var(--bs-hit);padding:0 8px!important;font-size:var(--fs-1);color:var(--k-color-muted)!important;background:transparent!important;border:0!important;border-radius:var(--r-sm)!important;cursor:pointer;transition:background var(--k-motion-hover,120ms),color var(--k-motion-hover,120ms)}
+body.sk2.fx-deskb:not(.mobile-fx) .fx-ctrl-title-reset-sep{display:inline-block!important;visibility:hidden}
+body.sk2.fx-deskb:not(.mobile-fx) :is(.fx-ctrl:has(.fx-row.fx-mod),.fx-ctrl.fx-has-heal,.fx-ctrl.fx-has-hsledit,.fx-ctrl.fx-has-curveedit)>.fx-ctrl-title :is(.fx-ctrl-title-reset,.fx-ctrl-title-reset-scoped,.fx-ctrl-title-reset-sep){visibility:visible}
+body.sk2.fx-deskb:not(.mobile-fx) :is(.fx-ctrl-title-reset,.fx-ctrl-title-reset-scoped):hover{background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important}
+body.sk2.fx-deskb:not(.mobile-fx) .fx-ctrl[data-fxsec="curves"].fx-curve-param-mode :is(.fx-ctrl-title-reset-scoped,.fx-ctrl-title-reset-sep){display:none!important}
+body.sk2:not(.mobile-fx) .fx-ctrl-chev{min-width:var(--bs-hit);min-height:var(--bs-hit);border-radius:var(--r-sm);align-items:center;justify-content:center;margin:0 -4px 0 -6px;color:var(--k-color-muted);cursor:pointer;transition:background var(--k-motion-hover,120ms),color var(--k-motion-hover,120ms)}
+body.sk2:not(.mobile-fx) .fx-ctrl-chev:hover{background:var(--bs-shade-2);color:var(--k-color-ink)}
+/* 10 Secondary text actions */
+body.sk2 .fx-panel .btn-row:not(.chip-tap,#adj-scope-row,.sk2x-opts,.msk-compose-row,.msk-compose-ops,.msk-createbar,#local-list,#curve-chips,#curve-mode-chips,#cv-ar-chips,#cv-bg-swatches,.crop-orient,[aria-label="Brush mode"]):has(>.btn:is(.bgh,.bsec,.fx-btn-primary)){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--bs-gap-tight)!important}
+body.sk2 .fx-panel .btn-row:not(.chip-tap,#adj-scope-row,.sk2x-opts,.msk-compose-row,.msk-compose-ops,.msk-createbar,#local-list,#curve-chips,#curve-mode-chips,#cv-ar-chips,#cv-bg-swatches,.crop-orient,[aria-label="Brush mode"]):has(>.btn:is(.bgh,.bsec,.fx-btn-primary):only-child){grid-template-columns:minmax(0,1fr)}
+body.sk2 .fx-panel .btn-row:not(.chip-tap,#adj-scope-row,.sk2x-opts,.msk-compose-row,.msk-compose-ops,.msk-createbar,#local-list,#curve-chips,#curve-mode-chips,#cv-ar-chips,#cv-bg-swatches,.crop-orient,[aria-label="Brush mode"])>.btn:is(.bgh,.bsec){width:100%!important;justify-content:flex-start!important;min-height:var(--bs-hit)!important;height:auto!important;padding:4px 10px!important;background:var(--bs-shade)!important;border:0!important;border-radius:var(--r-sm)!important;box-shadow:none!important;color:var(--k-color-ink)!important;text-align:left;white-space:normal}
+body.sk2 .fx-panel .btn-row:not(.chip-tap,#adj-scope-row,.sk2x-opts,.msk-compose-row,.msk-compose-ops,.msk-createbar,#local-list,#curve-chips,#curve-mode-chips,#cv-ar-chips,#cv-bg-swatches,.crop-orient,[aria-label="Brush mode"])>.btn:is(.bgh,.bsec):not(:disabled):hover{background:var(--bs-shade-2)!important}
+body.sk2 .fx-panel .btn-row:not(.chip-tap,#adj-scope-row,.sk2x-opts,.msk-compose-row,.msk-compose-ops,.msk-createbar,#local-list,#curve-chips,#curve-mode-chips,#cv-ar-chips,#cv-bg-swatches,.crop-orient,[aria-label="Brush mode"])>.btn:is(.bgh,.bsec):not(:disabled):active{background:var(--bs-shade-3)!important}
+body.sk2 .fx-panel .btn-row:not(.chip-tap,#adj-scope-row,.sk2x-opts,.msk-compose-row,.msk-compose-ops,.msk-createbar,#local-list,#curve-chips,#curve-mode-chips,#cv-ar-chips,#cv-bg-swatches,.crop-orient,[aria-label="Brush mode"])>.btn:is(.bgh,.bsec):is(.on,[aria-pressed=true]){background:var(--bs-shade-3)!important;box-shadow:inset 0 calc(var(--bs-rule)*-1) 0 var(--k-color-accent-a)!important}
+/* 11 + 13 + 14 + 20 One-of-N groups */
+body.sk2 :is(.fx-panel .seg,.msk-prevmode-seg,.fx-panel .btn-row.chip-tap,.fx-panel #curve-chips,.fx-panel #curve-mode-chips,.msk-compose-ops,.fx-panel [aria-label="Brush mode"],.sk2x-opts,#fx-export-scope-row .btn-row,#adj-scope-row){background:var(--bs-shade)!important;padding:2px!important;gap:2px!important;border:0!important;border-radius:var(--r-sm)!important;box-shadow:none!important;overflow:visible!important}
+body.sk2 .fx-panel :is(.seg,.msk-prevmode-seg)::before,body.sk2 .fx-panel :is(.seg,.msk-prevmode-seg)::after{display:none!important}
+body.sk2 :is(.fx-panel .seg>button,.msk-prevmode-seg>button,.fx-panel .chip-tap>.btn,.fx-panel #curve-chips>.btn,.fx-panel #curve-mode-chips>.btn,.msk-compose-ops>.btn,.fx-panel [aria-label="Brush mode"]>.btn,.sk2x-opts>.btn,#fx-export-scope-row .btn-row>.btn,#adj-scope-row>.btn):not(#bs){background:transparent!important;border:0!important;border-radius:4px!important;box-shadow:none!important;color:var(--bs-muted)!important;min-height:var(--bs-hit)!important;height:auto!important;font-weight:400!important;padding:4px 10px!important;cursor:pointer;transition:background var(--k-motion-hover,120ms),color var(--k-motion-hover,120ms)}
+body.sk2 :is(.fx-panel .seg>button,.msk-prevmode-seg>button,.fx-panel .chip-tap>.btn,.fx-panel #curve-chips>.btn,.fx-panel #curve-mode-chips>.btn,.msk-compose-ops>.btn,.fx-panel [aria-label="Brush mode"]>.btn,.sk2x-opts>.btn,#fx-export-scope-row .btn-row>.btn,#adj-scope-row>.btn):not(#bs):not(:disabled):hover{background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important}
+body.sk2 :is(.fx-panel .seg>button,.msk-prevmode-seg>button,.fx-panel .chip-tap>.btn,.fx-panel #curve-chips>.btn,.fx-panel #curve-mode-chips>.btn,.msk-compose-ops>.btn,.fx-panel [aria-label="Brush mode"]>.btn,.sk2x-opts>.btn,#fx-export-scope-row .btn-row>.btn,#adj-scope-row>.btn):not(#bs):is(.on,[aria-pressed=true],.bsec),body.sk2 :is(.fx-panel .seg>button,.msk-prevmode-seg>button,.fx-panel .chip-tap>.btn,.fx-panel #curve-chips>.btn,.fx-panel #curve-mode-chips>.btn,.msk-compose-ops>.btn,.fx-panel [aria-label="Brush mode"]>.btn,.sk2x-opts>.btn,#fx-export-scope-row .btn-row>.btn,#adj-scope-row>.btn):not(#bs):is(.on,[aria-pressed=true],.bsec):hover{background:color-mix(in srgb,var(--k-color-accent-a) 18%,var(--sur2))!important;color:var(--k-color-ink)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k-color-accent-a) 55%,transparent)!important}
+body.sk2 .fx-panel :is(.seg,.msk-prevmode-seg){display:flex!important;flex-wrap:nowrap!important;width:100%!important}
+body.sk2 .fx-panel :is(.seg,.msk-prevmode-seg)>button{flex:1 1 0!important;width:auto!important;text-align:center}
+body.sk2 .fx-panel [aria-label="Brush mode"]{display:flex!important;flex-wrap:nowrap!important}
+body.sk2 .fx-panel [aria-label="Brush mode"]>.btn{flex:1 1 0!important;width:auto!important;justify-content:center}
+/* 21 Section tabs */
+body.sk2 #sk2-sub button{background:transparent!important;border:0!important;border-radius:var(--r-pill,999px)!important;padding:4px 12px!important;min-height:var(--bs-hit)!important;color:var(--k-color-muted)!important;box-shadow:none!important;transition:background var(--k-motion-hover,120ms),color var(--k-motion-hover,120ms)}
+body.sk2 #sk2-sub button:hover{background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important}
+body.sk2 #sk2-sub button.on,body.sk2 #sk2-sub button[aria-selected=true],body.sk2 #sk2-sub button.on:hover{background:color-mix(in srgb,var(--k-color-accent-a) 18%,var(--sur2))!important;color:var(--k-color-ink)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--k-color-accent-a) 55%,transparent)!important}
+body.sk2 #sk2-sub{gap:4px 6px!important}
+/* 22 Menu / select triggers */
+body.sk2 :is(select.fx-select,.fx-panel select){border:1px solid var(--bs-hair)!important;border-radius:var(--r-sm)!important;background-color:transparent!important;box-shadow:none!important;min-height:var(--bs-hit)}
+body.sk2 :is(select.fx-select,.fx-panel select):hover{border-color:var(--bs-edge)!important}
+body.sk2 #lib-overlay :is(.k-fsel>button,select){border:1px solid var(--bs-hair)!important;border-radius:var(--r-sm)!important;background-color:transparent!important;min-height:var(--bs-hit)}
+body.sk2 #lib-overlay :is(.k-fsel>button,select):hover{border-color:var(--bs-edge)!important}
+body.sk2 #lib-overlay #lib-filters-panel{gap:var(--bs-gap)!important}
+body.sk2 #lib-overlay #lib-subfolders-wrap{min-height:var(--bs-hit);display:flex;align-items:center;gap:8px}
+/* 23 Text links */
+body.sk2 :is(.msk-ai-update,.ni-guide,#cs-save-state button,.lib-lr-signout,.ni-hint a,.sk2x-proof-toggle){text-decoration:underline!important;text-underline-offset:3px;background:transparent!important;border:0!important;color:var(--k-color-ink)!important;cursor:pointer}
+body.sk2 .sk2x-proof-toggle{min-height:var(--bs-hit);padding:0 6px}
+/* 12 Create New Mask */
+body.sk2 #btn-msk-create{background:var(--bs-shade)!important;border:0!important;border-radius:var(--r-sm)!important;box-shadow:none!important;color:var(--k-color-ink)!important;justify-content:flex-start!important;gap:8px;min-height:var(--bs-hit);font-weight:500!important}
+body.sk2 #btn-msk-create:hover{background:var(--bs-shade-2)!important}
+body.sk2 #btn-msk-create[aria-expanded=true]{background:var(--bs-shade-3)!important;box-shadow:inset 0 calc(var(--bs-rule)*-1) 0 var(--k-color-accent-a)!important}
+body.sk2 #btn-msk-create .msk-create-chev{margin-left:auto}
+/* 15 Invert */
+body.sk2 .msk-compose-row{display:flex!important;align-items:center;gap:var(--bs-gap)!important;flex-wrap:wrap}
+body.sk2 .msk-compose-ops{display:flex!important;flex:1 1 auto;min-width:0}
+body.sk2 .msk-compose-ops>.btn{flex:1 1 auto}
+body.sk2 .msk-invert{background:transparent!important;border:0!important;border-radius:var(--r-sm)!important;box-shadow:none!important;color:var(--k-color-muted)!important;display:inline-flex!important;align-items:center;gap:8px;min-height:var(--bs-hit);padding:0 10px!important;cursor:pointer;width:auto!important;transition:background var(--k-motion-hover,120ms),color var(--k-motion-hover,120ms)}
+body.sk2 .msk-invert:hover{background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important}
+body.sk2 .msk-invert .msk-sq{width:12px;height:12px;flex:none;border-radius:3px;border:1px solid var(--bs-edge);background:transparent}
+body.sk2 .msk-invert[aria-pressed=true]{color:var(--k-color-ink)!important;background:var(--bs-shade-2)!important;box-shadow:inset 0 calc(var(--bs-rule)*-1) 0 var(--k-color-accent-a)!important}
+body.sk2 .msk-invert[aria-pressed=true] .msk-sq{background:var(--k-color-ink);border-color:var(--k-color-ink);box-shadow:inset 0 0 0 2px var(--k-color-bg)}
+/* 16 Mask list rows */
+body.sk2 #local-list>.btn{background:transparent!important;border:0!important;border-radius:var(--r-sm)!important;box-shadow:none!important;min-height:44px;color:var(--k-color-ink)!important;cursor:pointer}
+body.sk2 #local-list>.btn:hover{background:var(--bs-shade)!important}
+body.sk2 #local-list>.btn.bsec{background:var(--bs-shade)!important;box-shadow:inset 2px 0 0 var(--k-color-accent-a)!important}
+body.sk2 .msk-li-ctl{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;padding:0 4px;border:0!important;border-radius:4px!important;background:transparent!important;color:var(--bs-muted);font-size:12px;cursor:pointer;transition:background var(--k-motion-hover,120ms),color var(--k-motion-hover,120ms),opacity var(--k-motion-hover,120ms)}
+body.sk2 .msk-li-ctl:hover,body.sk2 .msk-li-ctl:focus-visible{background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important}
+body.sk2 .msk-li-ctl.on{color:var(--k-color-ink)!important;background:var(--bs-shade-2)!important;box-shadow:inset 0 calc(var(--bs-rule)*-1) 0 var(--k-color-accent-a)!important}
+body.sk2 .msk-li-ctl.msk-li-mute.on{box-shadow:none!important}
+/* Compact (slider layout) */
+body.sk2 .btn.msk-layout-toggle{background:transparent!important;border:0!important;border-radius:var(--r-sm)!important;box-shadow:none!important;color:var(--k-color-muted)!important;min-height:var(--bs-hit);padding:0 10px!important;cursor:pointer;transition:background var(--k-motion-hover,120ms),color var(--k-motion-hover,120ms)}
+body.sk2 .btn.msk-layout-toggle:hover{background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important}
+body.sk2 .btn.msk-layout-toggle[aria-pressed=true]{background:var(--bs-shade-2)!important;color:var(--k-color-ink)!important;box-shadow:inset 0 calc(var(--bs-rule)*-1) 0 var(--k-color-accent-a)!important}
+body.sk2 #local-list>.btn:not(:hover):not(:focus-within):not(.bsec) .msk-li-ctl:not(.on){opacity:0}
+body.sk2 #local-list>.btn.msk-row-muted>:not(.msk-li-mute){opacity:.45}
+#local-list>.btn>span:first-of-type:not(.msk-li-ctl):not(.msk-tag):not(.msk-ai-dot){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#local-list>.btn>:is(.msk-li-ctl,.msk-tag,.msk-ai-dot){flex:none}
+body.sk2 .msk-group-eye{background:transparent!important;border:0!important;border-radius:var(--r-sm)!important;color:var(--bs-muted);min-width:var(--bs-hit);min-height:var(--bs-hit)}
+body.sk2 .msk-group-eye:hover{background:var(--bs-shade-2)!important;color:var(--k-color-ink)}
+body.sk2 .msk-group-eye.off{color:var(--k-color-ink);opacity:1;background:var(--bs-shade)!important}
+/* 17 Overlay switch + checkboxes: pill switch + soft 4px checkbox */
+body.sk2 input[type=checkbox][role=switch]{-webkit-appearance:none;appearance:none;position:relative;width:36px!important;height:20px!important;margin:0;padding:0;border:0!important;border-radius:var(--r-pill)!important;background:var(--bs-shade-2)!important;cursor:pointer;flex:none;transition:background var(--k-motion-hover,120ms)}
+body.sk2 input[type=checkbox][role=switch]::before{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--k-color-ink);transition:transform var(--k-motion-hover,120ms)}
+body.sk2 input[type=checkbox][role=switch]:checked{background:var(--k-color-accent-a)!important}
+body.sk2 input[type=checkbox][role=switch]:checked::before{transform:translateX(16px);background:#111}
+body.sk2 .fx-panel input[type=checkbox]:not([role=switch]){-webkit-appearance:none;appearance:none;position:relative;width:18px!important;height:18px!important;margin:0;padding:0;border:0!important;border-radius:4px!important;background:var(--bs-shade-2)!important;cursor:pointer;flex:none;transition:background var(--k-motion-hover,120ms)}
+body.sk2 .fx-panel input[type=checkbox]:not([role=switch]):checked{background:var(--k-color-accent-a)!important}
+body.sk2 .fx-panel input[type=checkbox]:not([role=switch]):checked::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #111;border-width:0 2px 2px 0;transform:rotate(40deg)}
+body.sk2 input[type=checkbox]:is([role=switch],.fx-panel *):hover:not(:disabled){outline:1px solid var(--bs-edge);outline-offset:0}
+body.sk2 input[type=checkbox]:focus-visible{outline:2px solid var(--k-color-accent-a)!important;outline-offset:2px!important}
+body.sk2 input[type=checkbox]:disabled{opacity:.4;cursor:not-allowed}
+/* 18 Dialog footers */
+body.sk2 dialog{border-radius:var(--r)!important;border:1px solid var(--bs-edge)!important;box-shadow:var(--lift-2)!important}
+body.sk2 :is(#fx-confirm-modal,#fx-ask-modal,dialog) :is(.btn.bgh,.btn:not(.bpri,.bsec,.bdng,.fx-btn-primary)){background:transparent!important;border:0!important;border-radius:var(--r-sm)!important;box-shadow:none!important;color:var(--k-color-ink)!important;min-height:var(--bs-hit);padding:0 14px!important;cursor:pointer}
+body.sk2 :is(#fx-confirm-modal,#fx-ask-modal,dialog) :is(.btn.bgh,.btn:not(.bpri,.bsec,.bdng,.fx-btn-primary)):not(:disabled):hover{background:var(--bs-shade-2)!important}
+body.sk2 :is(#fx-confirm-modal,#fx-ask-modal,dialog) :is(.btn.bpri,.btn.fx-btn-primary){background:var(--k-color-accent-a)!important;border:1px solid var(--k-color-accent-a)!important;border-radius:var(--r-sm)!important;box-shadow:none!important;color:var(--bs-on-acc)!important;min-height:var(--bs-hit);padding:0 14px!important}
+body.sk2 :is(#fx-confirm-modal,#fx-ask-modal,dialog) :is(.btn.bpri,.btn.fx-btn-primary):not(:disabled):hover{background:color-mix(in srgb,var(--k-color-accent-a) 84%,#fff)!important}
+/* 2b Primary buttons inside panels/dialogs */
+body.sk2 .btn.bpri:not(#btn-msk-create){background:var(--k-color-accent-a)!important;border-color:var(--k-color-accent-a)!important;border-radius:var(--r-sm)!important;color:var(--bs-on-acc)!important}
+/* 19 Destructive */
+body.sk2 .fx-panel .btn-row>.btn:is([onclick*="Delete" i],[onclick*="Clear" i],.bdng){background:transparent!important;color:var(--bs-danger)!important}
+body.sk2 .fx-panel .btn-row>.btn:is([onclick*="Delete" i],[onclick*="Clear" i],.bdng):not(:disabled):hover{background:color-mix(in srgb,var(--bs-danger) 14%,transparent)!important}
+body.sk2 dialog .btn.bdng:is(.bpri,#fx-confirm-ok){background:var(--bs-danger)!important;border-color:var(--bs-danger)!important;color:var(--k-color-bg)!important}
+/* touch builds: 44px hit areas */
+@media (pointer:coarse){body.sk2 :is(.fx-db-icon,.db-btn,.zc-ic,.fx-rail-btn,#sk2-sub button,.msk-group-eye,.msk-li-ctl,.fx-ctrl-chev,.fx-ctrl-title-reset,.fx-ctrl-title-reset-scoped,.seg>button,.chip-tap>.btn,.msk-compose-ops>.btn,.msk-invert,.btn.msk-layout-toggle,#btn-msk-create){min-width:var(--bs-hit-touch)!important;min-height:var(--bs-hit-touch)!important}body.sk2 .fx-panel .btn-row>.btn:is(.bgh,.bsec){min-height:var(--bs-hit-touch)!important}body.sk2 #lib-overlay :is(.lib-chip,.lib-pill,.lib-seg>button,.lib-btn-icon){min-height:var(--bs-hit-touch)!important}}
+body.sk2 .msk-viewbar>.fx-row .db-btn{width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important}
+/* keyboard-focus tooltip */
+#bs-tip{position:fixed;z-index:2147483000;background:var(--k-color-ink);color:var(--k-color-bg);border-radius:var(--r-sm);font:12px/1.3 var(--sans);padding:4px 8px;pointer-events:none;max-width:260px;white-space:normal}
+/* hit areas */
+body.sk2 :is(.sk2-more>summary,button.msk-adv-hd[id],.fx-hint-x>summary):not(#bs){min-height:var(--bs-hit);display:flex;align-items:center;color:var(--bs-muted)!important}
+body.sk2 .look-fav{min-width:var(--bs-hit);min-height:var(--bs-hit)}
+/* BUTTON-SYSTEM:END */

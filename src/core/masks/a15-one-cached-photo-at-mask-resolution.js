@@ -1,0 +1,345 @@
+// ── A15: one cached photo-at-mask-resolution decode ──────────────────────────────────────────
+// Four call sites (SAM encode, the guided-filter guide, Refine edges, the sky heuristic) each
+// created a canvas, drew the photo into it and called getImageData — the expensive part, since
+// getImageData forces a readback. Pressing "Refine edges" on a sky mask therefore decoded the
+// same photo at the same size three times over. Cached per (photo, w, h); the key includes the
+// image object itself so switching photos invalidates it without any explicit teardown.
+let _mskSrcCache=null;
+function mskSourceData(w,h,img){
+  img=img||((typeof curItem==='function'&&curItem()&&curItem().img)||fxWork||fxImg);
+  if(!img||!w||!h)return null;
+  // Three entries: AI work alternates between the model size (samInputDims) and the mask size (mskTexDims), and a
+  // single slot redrew + read back the photo on every switch (item 27).
+  const C=Array.isArray(_mskSrcCache)?_mskSrcCache:[];
+  const hit=C.find(e=>e.img===img&&e.w===w&&e.h===h);if(hit){if(C[0]!==hit){C.splice(C.indexOf(hit),1);C.unshift(hit);}return hit.data;}
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  const cx=cv.getContext('2d',{willReadFrequently:true});
+  cx.drawImage(img,0,0,w,h);
+  const data=cx.getImageData(0,0,w,h).data;
+  C.unshift({img,w,h,data});C.length=Math.min(C.length,3);_mskSrcCache=C;   // + the 512 px focus probe for Auto Subject
+  return data;
+}
+// Painting/refining changes the MASK, never the photo, so the cache only has to drop when the
+// photo itself does. Called from installFXImages/fxSelectImage via fxInvalidateMaskSource.
+function fxInvalidateMaskSource(){_mskSrcCache=null;}
+function mskTexDims(width,height){
+  const img=(typeof curItem==='function'&&curItem()&&curItem().img)||fxWork||fxImg;
+  const iw=width||(img&&(img.naturalWidth||img.width))||400,ih=height||(img&&(img.naturalHeight||img.height))||300;
+  const MAXD=2048,s=Math.min(1,MAXD/Math.max(iw,ih));
+  return{w:Math.max(2,Math.round(iw*s)),h:Math.max(2,Math.round(ih*s))};
+}
+// EdgeSAM/SAM2's own internal working resolution for the ENCODE/prompt step (unrelated to how
+// the resulting mask is stored — see mskTexDims above).
+function samInputDims(){
+  const img=(typeof curItem==='function'&&curItem()&&curItem().img)||fxWork||fxImg;
+  const iw=(img&&(img.naturalWidth||img.width))||400,ih=(img&&(img.naturalHeight||img.height))||300;
+  const MAXD=1024,s=Math.min(1,MAXD/Math.max(iw,ih));
+  return{w:Math.max(2,Math.round(iw*s)),h:Math.max(2,Math.round(ih*s))};
+}
+function mskEnsureDims(m,width,height){
+  const{w,h}=mskTexDims(width,height);
+  if(m.mtW===w&&m.mtH===h&&m.px&&m.px.length===w*h)return;
+  const nw=new Uint8ClampedArray(w*h);
+  if(m.px&&m.mtW&&m.mtH){for(let y=0;y<h;y++){const sy=Math.min(m.mtH-1,(y/h*m.mtH)|0);
+    for(let x=0;x<w;x++){const sx=Math.min(m.mtW-1,(x/w*m.mtW)|0);nw[y*w+x]=m.px[sy*m.mtW+sx];}}}
+  m.px=nw;m.mtW=w;m.mtH=h;
+}
+function _mskDepthSmoothstep(a,b,x){const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);}
+// Bake only the depth range into a photo-local coverage raster. Luminance/colour gates and
+// shapeless inversion still run later in the shared shader evaluator, preserving their order.
+function _mskDepthCoverageData(data,sw,sh,w,h,lo,hi){
+  if(!data||sw<1||sh<1||w<1||h<1||data.length!==sw*sh)return null;
+  const out=new Uint8ClampedArray(w*h),floor=Math.max(0,Math.min(1,Number(lo)||0)),ceil=Math.max(0,Math.min(1,hi==null?1:Number(hi)));
+  for(let y=0;y<h;y++){
+    const fy=Math.max(0,Math.min(sh-1,(y+0.5)*sh/h-0.5)),y0=Math.floor(fy),y1=Math.min(sh-1,y0+1),ty=fy-y0;
+    for(let x=0;x<w;x++){
+      const fx=Math.max(0,Math.min(sw-1,(x+0.5)*sw/w-0.5)),x0=Math.floor(fx),x1=Math.min(sw-1,x0+1),tx=fx-x0;
+      const a=data[y0*sw+x0],b=data[y0*sw+x1],c=data[y1*sw+x0],d=data[y1*sw+x1];
+      const depth=((a+(b-a)*tx)*(1-ty)+(c+(d-c)*tx)*ty)/255;
+      const gate=_mskDepthSmoothstep(floor-0.06,floor+0.03,depth)*(1-_mskDepthSmoothstep(ceil-0.03,ceil+0.06,depth));
+      out[y*w+x]=Math.round(Math.max(0,Math.min(1,gate))*255);
+    }
+  }
+  return out;
+}
+function mskDepthCoverageSource(renderer,m,w,h){
+  if(!renderer||!m||m.type!=='none'||m.origin!=='depth'||!m.depOn)return null;
+  if(!(Number(m.refineFeather)||0)&&!(Number(m.refineEdge)||0))return null;
+  const snap=renderer._depthSnapshot;if(!snap||!snap.data||!snap.w||!snap.h||snap.data.length!==snap.w*snap.h)return null;
+  const lo=m.depLo!=null?Number(m.depLo):0,hi=m.depHi!=null?Number(m.depHi):1;
+  const version=snap.version||0,key=[version,snap.w,snap.h,w,h,lo,hi].join(':');
+  const entries=renderer._mskDepthCoverageCache||(renderer._mskDepthCoverageCache=new Map()),cached=entries.get(key);
+  if(cached&&cached.data===snap.data)return cached;
+  const source={px:_mskDepthCoverageData(snap.data,snap.w,snap.h,w,h,lo,hi),w,h,data:snap.data,version,key};
+  if(!source.px)return null;
+  entries.set(key,source);while(entries.size>32)entries.delete(entries.keys().next().value);
+  return source;
+}
+let _mskTexBufs=null;
+// Every render used to re-interleave and re-upload both mask textures (~2x11MB at 2048px), even
+// when nothing about the masks had changed: ~20-30ms per slider frame. Each renderer now keeps a
+// signature of what its textures hold and skips the rebuild when it still matches. m.px is only
+// mutated in place by mskPaintAt, which sets _mskTexDirty; that flag bumps a version every
+// renderer sees (it used to be cleared by whichever renderer happened to build first).
+// Brush dabs bump _mskPaintVer and grow _mskPaintRect instead; the live renderer (FX) then
+// re-uploads only that band of rows rather than both full textures on every pointermove.
+let _mskTexVer=0,_mskPxSeq=0,_mskPaintVer=0,_mskPaintRect=null;const _mskPxIds=new WeakMap();
+function _mskTexSig(renderer,masks,w,h){
+  if(_mskTexDirty){_mskTexVer++;_mskTexDirty=false;_mskPaintRect={bad:true};}
+  const id=o=>{if(!o||typeof o!=='object')return 0;let v=_mskPxIds.get(o);if(!v){v=++_mskPxSeq;_mskPxIds.set(o,v);}return v;};
+  const ds=renderer._depthSnapshot;
+  let s=w+'x'+h+'|'+_mskTexVer+'|'+id(ds&&ds.data)+':'+(ds&&ds.version||0);
+  for(const m of masks.slice(0,MSK_MAX))s+='|'+m.type+':'+id(m.px)+':'+(m.mtW|0)+'x'+(m.mtH|0)+':'+(Number(m.refineFeather)||0)+':'+(Number(m.refineEdge)||0)
+    +':'+(m.invert?1:0)+':'+(m.origin||'')+':'+(m.depOn?1:0)+':'+(m.depLo!=null?m.depLo:'')+':'+(m.depHi!=null?m.depHi:'');
+  return s;
+}
+function mskBuildTex(renderer=FX,masks=fxState.masks){
+  const ref=renderer._maskReferenceSize;
+  const{w,h}=mskTexDims(renderer===FX?undefined:(ref&&ref.w||renderer.imgW),renderer===FX?undefined:(ref&&ref.h||renderer.imgH));
+  const sig=_mskTexSig(renderer,masks,w,h);
+  if(renderer.maskTx&&renderer.maskTx2&&renderer._mskTexSig===sig){
+    if(renderer._mskPaintVer===_mskPaintVer)return;
+    if(renderer===FX&&_mskTexBufs&&_mskTexBufs.owner===FX&&_mskTexBufs.w===w&&_mskTexBufs.h===h&&_mskPaintBand(renderer,masks,w,h)){renderer._mskPaintVer=_mskPaintVer;_mskPaintRect=null;return;}
+  }
+  // Two w*h*4 staging buffers at 2048px are ~16MB each — reallocating both on every rebuild (a
+  // brush stroke rebuilds constantly) churned 32MB per stroke sample. Cache and reuse; only
+  // reallocate when the mask resolution itself changes, i.e. on a photo swap.
+  if(!_mskTexBufs||_mskTexBufs.w!==w||_mskTexBufs.h!==h){
+    _mskTexBufs={w,h,buf:new Uint8Array(w*h*4),buf2:new Uint8Array(w*h*4)};
+  }
+  const buf=_mskTexBufs.buf,buf2=_mskTexBufs.buf2;
+  buf.fill(0);buf2.fill(0);   // reused buffers must be cleared — a deleted mask's channel would otherwise persist
+  masks.slice(0,MSK_MAX).forEach((m,i)=>{
+    const depthSource=mskDepthCoverageSource(renderer,m,w,h);
+    if(m.type!=='brush'&&!depthSource)return;
+    if(m.type==='brush')mskEnsureDims(m,w,h);
+    const px=depthSource?mskRefinedPixels(m,depthSource):mskRefinedPixels(m),dst=i<4?buf:buf2,ch=i<4?i:i-4;
+    for(let j=0;j<w*h;j++)dst[j*4+ch]=px[j];
+  });
+  renderer.setMaskTex(buf,w,h);
+  renderer.setMaskTex2(buf2,w,h);
+  _mskTexDirty=false;
+  renderer._mskTexSig=_mskTexSig(renderer,masks,w,h); // after the build: mskEnsureDims may have swapped m.px
+  renderer._mskPaintVer=_mskPaintVer;_mskTexBufs.owner=renderer; // staging buffers now mirror THIS renderer's textures
+  if(renderer===FX)_mskPaintRect=null;
+}
+// Re-interleave and upload only the rows a brush stroke touched. Returns false (caller does a
+// full rebuild) unless exactly one unrefined brush mask was painted since FX's last upload.
+function _mskPaintBand(renderer,masks,w,h){
+  const R=_mskPaintRect;if(!R||R.bad)return false;
+  const i=masks.slice(0,MSK_MAX).indexOf(R.m);
+  if(i<0||R.m.px!==R.px||R.m.type!=='brush'||R.m.mtW!==w||R.m.mtH!==h)return false;
+  if((Number(R.m.refineFeather)||0)||(Number(R.m.refineEdge)||0))return false;
+  const y0=Math.max(0,R.y0),y1=Math.min(h-1,R.y1),x0=Math.max(0,R.x0),x1=Math.min(w-1,R.x1);if(y1<y0||x1<x0)return true;
+  const dst=i<4?_mskTexBufs.buf:_mskTexBufs.buf2,ch=i<4?i:i-4,px=R.px;
+  for(let y=y0;y<=y1;y++){const r=y*w;for(let x=x0;x<=x1;x++)dst[(r+x)*4+ch]=px[r+x];}
+  const gl=renderer.gl,bh=y1-y0+1;
+  gl.bindTexture(gl.TEXTURE_2D,i<4?renderer.maskTx:renderer.maskTx2);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true); // same flip as setMaskTex: image row y lands on texture row h-1-y
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,h-y0-bh,w,bh,gl.RGBA,gl.UNSIGNED_BYTE,dst.subarray(y0*w*4,(y1+1)*w*4));
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+  return true;
+}
+// The authored mask remains in m.px. Feather and Edge always derive a cached effective
+// selection from that source, so slider movement never compounds edge changes into the mask.
+// The cache is intentionally private and omitted from snapshots; all render paths use this
+// texture builder, including tiled exports.
+function _mskBoxExtrema(src,w,h,r,wantMax){
+  if(r<=0)return Uint8ClampedArray.from(src);
+  const tmp=new Uint8ClampedArray(src.length),out=new Uint8ClampedArray(src.length);
+  const pass=(input,output,length,count,stride)=>{
+    const line=new Int32Array(length*2+1);
+    for(let n=0;n<count;n++){
+      const base=n*stride;let head=0,tail=0,next=0;
+      for(let pos=0;pos<length;pos++){
+        const end=Math.min(length-1,pos+r);
+        while(next<=end){const val=input[base+next];while(tail>head&&(wantMax?input[base+line[tail-1]]<=val:input[base+line[tail-1]]>=val))tail--;line[tail++]=next++;}
+        const start=Math.max(0,pos-r);while(head<tail&&line[head]<start)head++;
+        output[base+pos]=input[base+line[head]];
+      }
+    }
+  };
+  // Sliding-window deque makes each separable pass linear regardless of radius.
+  pass(src,tmp,w,h,w);
+  // Columns are traversed with a strided accessor through a temporary transposed raster.
+  const transposed=new Uint8ClampedArray(src.length);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)transposed[x*h+y]=tmp[y*w+x];
+  pass(transposed,out,h,w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)tmp[y*w+x]=out[x*h+y];
+  out.set(tmp);
+  return out;
+}
+function _mskBlurCoverage(src,w,h,r){
+  if(r<=0)return Uint8ClampedArray.from(src);
+  const tmp=new Float32Array(src.length),out=new Uint8ClampedArray(src.length),diam=2*r+1;
+  for(let y=0;y<h;y++){
+    let sum=0;for(let k=0;k<=Math.min(w-1,r);k++)sum+=src[y*w+k];
+    for(let x=0;x<w;x++){const lo=Math.max(0,x-r),hi=Math.min(w-1,x+r);tmp[y*w+x]=sum/(hi-lo+1);const add=x+r+1,drop=x-r;if(add<w)sum+=src[y*w+add];if(drop>=0)sum-=src[y*w+drop];}
+  }
+  for(let x=0;x<w;x++){
+    let sum=0;for(let k=0;k<=Math.min(h-1,r);k++)sum+=tmp[k*w+x];
+    for(let y=0;y<h;y++){const lo=Math.max(0,y-r),hi=Math.min(h-1,y+r);out[y*w+x]=Math.round(sum/(hi-lo+1));const add=y+r+1,drop=y-r;if(add<h)sum+=tmp[add*w+x];if(drop>=0)sum-=tmp[drop*w+x];}
+  }
+  return out;
+}
+function mskRefinedPixels(m,source){
+  if(!source)mskEnsureDims(m);
+  const src=source?source.px:m.px,srcW=source?source.w:m.mtW,srcH=source?source.h:m.mtH,srcIdentity=source?source.px:m.px,sourceKey=source&&source.key;
+  if(!src||!srcW||!srcH)return new Uint8ClampedArray(0);
+  const feather=Math.max(0,Math.min(100,Number(m.refineFeather)||0));
+  const edgeSign=source&&m.invert?-1:1,edge=Math.max(-100,Math.min(100,(Number(m.refineEdge)||0)*edgeSign));
+  if(!feather&&!edge)return src;
+  const key=[srcW,srcH,feather,edge,srcIdentity,source&&source.version];
+  const c=m._refineCache;
+  if(c&&c.w===srcW&&c.h===srcH&&c.feather===feather&&c.edge===edge&&c.src===srcIdentity&&c.sourceKey===sourceKey&&c.version===(source&&source.version))return c.px;
+  const radius=Math.max(1,Math.round(Math.max(srcW,srcH)*0.018));
+  let px=src;
+  if(edge){const r=Math.max(1,Math.round(radius*Math.abs(edge)/100));px=_mskBoxExtrema(px,srcW,srcH,r,edge>0);}
+  if(feather){const r=Math.max(1,Math.round(radius*feather/100));px=_mskBlurCoverage(px,srcW,srcH,r);}
+  m._refineCache={w:srcW,h:srcH,feather,edge,src:srcIdentity,sourceKey,version:source&&source.version,px};
+  return px;
+}
+// Sky masks and ready Depth Range sources use the same non-destructive refinement path.
+function mskRefinementSupported(m){
+  if(!m)return false;
+  if(m.type==='brush'&&m.px&&m.px.length&&m.mtW>0&&m.mtH>0)return !!(mskIsAI(m)||m.origin==='sky');
+  return !!(m.type==='none'&&m.origin==='depth'&&m.depOn&&typeof FX!=='undefined'&&FX&&FX._depthSnapshot);
+}
+function mskRefinementSourceReset(m){if(!m)return;m.refineFeather=0;m.refineEdge=0;delete m._refineCache;}
+function mskRefineControls(m){
+  if(!mskRefinementSupported(m))return '';
+  const f=Math.max(0,Math.min(100,Number(m.refineFeather)||0));
+  const e=Math.max(-100,Math.min(100,Number(m.refineEdge)||0));
+  return '<div class="msk-refine-controls"><div class="fx-row"><div class="fx-label">Feather</div>'
+    +'<input class="fx-slider" type="range" min="0" max="100" step="1" value="'+f+'" oninput="mskRefinementSet(\'refineFeather\',this.value,this)"><div class="fx-val">'+f+'</div></div>'
+    +'<div class="fx-row"><div class="fx-label">Edge</div><input class="fx-slider" type="range" min="-100" max="100" step="1" value="'+e+'" oninput="mskRefinementSet(\'refineEdge\',this.value,this)"><div class="fx-val">'+e+'</div></div>'
+    +'<div class="btn-row"><button class="btn bgh" onclick="mskRefinementReset()">Reset refinement</button></div></div>';
+}
+// One-click fix-ups for AI/sky raster masks: the three corrections people reach for first, so they
+// aren't buried in the ⋯ menu or the Feather/Edge sliders. All route through existing machinery
+// (guided-filter edge snap, derived-raster Edge, the brush) and are one undo step each.
+function mskFixupBar(m){
+  if(!m||m.type!=='brush'||!mskRefinementSupported(m))return '';
+  return '<div class="btn-row msk-fixups" role="group" aria-label="Quick fix-ups">'
+    +'<button class="btn bgh" onclick="mskFixup(\'refine\')" title="Snap rough or soft edges to real edges in the photo">'+icon('refine',14)+' Refine edges</button>'
+    +'<button class="btn bgh" onclick="mskFixup(\'add\')" title="Paint in an area the selection missed">'+icon('brush',14)+' Add missed area</button>'
+    +'<button class="btn bgh" onclick="mskFixup(\'spill\')" title="Pull the selection edge in a little to drop background spill / halos">Trim spill</button></div>';
+}
+function mskFixup(kind){
+  const m=fxState.masks[mskSel];if(!m||!mskRefinementSupported(m))return;
+  if(kind==='refine'){fxHistoryPush();mskRefineEdges(m).then(ok=>{if(ok)fxUpdate();});return;}
+  if(kind==='spill'){fxHistoryPush();m.refineEdge=Math.max(-100,(Number(m.refineEdge)||0)-12);delete m._refineCache;_mskTexDirty=true;mskRebuild();fxUpdate();return;}
+  if(kind==='add'){mskPaintErase=false;mskPaintErase_sync();if(!mskPaintMode)mskPaintToggle();else mskRebuild();}
+}
+function mskRefinementSet(key,value,input){
+  const m=fxState.masks[mskSel];if(!mskRefinementSupported(m))return;
+  const n=Number(value);if(key!=='refineFeather'&&key!=='refineEdge')return;
+  m[key]=Number.isFinite(n)?Math.max(key==='refineEdge'?-100:0,Math.min(100,n)):0;
+  if(input&&input.nextElementSibling)input.nextElementSibling.textContent=String(m[key]);
+  delete m._refineCache;_mskTexDirty=true;
+  fxScheduleRender();
+  if(!mskRefinementSet._timer)fxHistoryPush();
+  clearTimeout(mskRefinementSet._timer);mskRefinementSet._timer=setTimeout(()=>{mskRefinementSet._timer=null;fxUpdate();},250);
+}
+function mskRefinementReset(){
+  const m=fxState.masks[mskSel];if(!mskRefinementSupported(m))return;
+  mskRefinementSourceReset(m);_mskTexDirty=true;
+  fxHistoryPush();mskRebuild();fxUpdate();
+}
+// The guided filter runs on the pixel worker (_cpuRun): six full-res box filters were ~0.8 s of
+// frozen UI per click. The result only lands if the mask was not edited while it ran.
+const _mskRefineJobs=new WeakMap();
+function mskRefineEdges(m){
+  if(!m||m.type!=='brush'||!m.px||!m.mtW||!m.mtH)return Promise.resolve(false);
+  if(_mskRefineJobs.has(m))return _mskRefineJobs.get(m);
+  const img=(typeof curItem==='function'&&curItem()&&curItem().img)||fxWork||fxImg;if(!img)return Promise.resolve(false);
+  mskEnsureDims(m);
+  const w=m.mtW,h=m.mtH,d=mskSourceData(w,h,img);if(!d)return Promise.resolve(false);
+  const srcPx=m.px,dc=new Uint8ClampedArray(d),pc=new Uint8ClampedArray(srcPx); // copies: the photo cache and the live mask stay readable here
+  const job=_cpuRun('_mskGuidedFilter',[dc,pc,w,h],[dc.buffer,pc.buffer]).then(out=>{
+    if(m.px!==srcPx||m.mtW!==w||m.mtH!==h)return false;
+    m.px=out;m.refineFeather=0;m.refineEdge=0;delete m._refineCache;_mskTexDirty=true;
+    if(typeof fxHistoryPush==='function')fxHistoryPush();
+    return true;
+  }).catch(e=>{console.warn('Refine edges failed',e);return false;}).finally(()=>_mskRefineJobs.delete(m));
+  _mskRefineJobs.set(m,job);
+  return job;
+}
+// Edge-aware refine (guided filter, He/Sun/Tang 2010): snaps a rough brush/sky/AI mask to real
+// luminance edges in the photo instead of its own soft/blocky boundary. Guide = the photo's own
+// greyscale at mskTexDims resolution (same downscale mskGenerateSky already uses); input = the
+// mask itself, both normalized to 0..1. Bakes the result straight into m.px, so preview, loupe and
+// every export tile agree automatically — no per-frame shader cost, no renderTiled halo needed.
+function _smoothstepJS(a,b,t){t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t);}
+// Pure sky score raster (0-255) from RGBA bytes: favours the upper frame and blue-ish or bright
+// (overcast) pixels. Only a rough prior: _skyBuild mattes its edge against the photo's colours.
+function _skyHeuristic(d,w,h){
+  const px=new Uint8ClampedArray(w*h);
+  for(let y=0;y<h;y++){
+    const rowW=1-_smoothstepJS(0.35,0.85,y/h); // strong at top, fades out by 85% down
+    for(let x=0;x<w;x++){
+      const i=(y*w+x)*4,r=d[i],g=d[i+1],b=d[i+2];
+      const lum=(0.2126*r+0.7152*g+0.0722*b)/255;
+      const blueness=Math.max(0,Math.min(1,((b-r)/255)*2));
+      let score=rowW*(0.5+0.5*blueness)*Math.min(1,lum*1.3);
+      if(rowW>0.5&&lum>0.75)score=Math.max(score,rowW*0.9); // bright overcast sky
+      px[y*w+x]=Math.max(0,Math.min(255,Math.round(score*255)));
+    }
+  }
+  return px;
+}
+// One-shot sky heuristic (no ML): weights the upper part of the frame, favouring blue-ish
+// and/or bright (overcast) pixels. A reasonable starting point the user then brush-refines —
+// there is no in-app subject/sky segmentation model, by design (kept fully offline/small).
+function mskGenerateSky(m){
+  // A re-detect replaces the authored source. Clear the old derived settings/cache before any
+  // early return or raster write so the newly generated source always starts at its own baseline.
+  m.aiProvenance=null;
+  mskRefinementSourceReset(m);
+  const img=(typeof curItem==='function'&&curItem()&&curItem().img)||fxWork||fxImg;
+  if(!img){m.px=new Uint8ClampedArray(0);m.mtW=0;m.mtH=0;return;}
+  const{w,h}=mskTexDims();
+  const d=mskSourceData(w,h,img);if(!d){m.px=new Uint8ClampedArray(0);m.mtW=0;m.mtH=0;return;}
+  const px=_skyHeuristic(d,w,h);
+  m.px=px;m.mtW=w;m.mtH=h;_mskTexDirty=true;_mskRecordAIProvenance(m,typeof curItem==='function'?curItem():null,null,true);
+}
+// One undo step per re-detect: the history entry is recorded once the edge clean-up has landed (or failed),
+// not once for the heuristic and again for the clean-up.
+function mskSkyRedetect(m){if(!m||m.origin!=='sky')return;mskGenerateSky(m);fxUpdate();
+  return Promise.resolve(mskSkyUpgrade(m,{noHistory:true})).catch(()=>false).then(ok=>{if(fxState.masks.includes(m))fxHistoryPush();return ok;});}
+// Finished sky raster for a photo: the desktop Landscape model's sky when installed, else the
+// heuristic, both edge-matted. Resolves to {px,w,h,backend} at mskTexDims, or null.
+async function _skyBuild(item){
+  const img=(item&&item.img)||fxWork||fxImg;if(!img)return null;
+  const{w,h}=samInputDims();
+  let prob=null,backend=null,band=0.025;
+  if(window.__TAURI__&&item&&await mskLandscapeProbe()){
+    try{
+      const lc=await _mskLandscapeResult(item,img),gi=lc.groups.indexOf('sky');
+      if(gi>=0&&lc.w===w&&lc.h===h){prob=lc.body.subarray(gi*w*h,(gi+1)*w*h);backend='landscape:sky';band=0.012;}
+    }catch(e){log('Sky: landscape model failed, using the colour heuristic — '+(e&&e.message||e),'warn');}
+  }
+  const d=mskSourceData(w,h,img);if(!d)return null;
+  if(!prob)prob=_skyHeuristic(d,w,h);
+  // matte the skyline band, drop windows/reflections and fill cloud pinholes, then snap to the full-res photo.
+  const matte=_skyMatte(prob,w,h,d,band);
+  return{..._mskFinishAiRaster(matte,w,h,{sky:true}),backend};
+}
+// Swaps a sky mask's instant heuristic raster for the finished one. Lands only if the mask was not
+// edited and the photo did not change meanwhile. detached: the caller handles render and history.
+const _skyJobs=new WeakMap();
+function mskSkyUpgrade(m,opt={}){
+  if(!m||m.origin!=='sky')return Promise.resolve(false);
+  if(_skyJobs.has(m))return _skyJobs.get(m);
+  const it=opt.item||(typeof curItem==='function'?curItem():null),srcPx=m.px;
+  const job=_skyBuild(it).then(r=>{
+    if(!r||m.px!==srcPx||(typeof curItem==='function'&&curItem()!==it))return false;
+    if(!opt.detached&&!fxState.masks.includes(m))return false;
+    m.px=r.px;m.mtW=r.w;m.mtH=r.h;delete m._refineCache;_mskTexDirty=true;
+    _mskRecordAIProvenance(m,it,r.backend,!r.backend);
+    if(!opt.detached){mskRebuild();fxUpdate();if(!opt.noHistory)fxHistoryPush();}
+    return true;
+  }).catch(e=>{log('Sky edge clean-up failed: '+(e&&e.message||e),'warn');return false;}).finally(()=>_skyJobs.delete(m));
+  _skyJobs.set(m,job);
+  return job;
+}

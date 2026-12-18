@@ -1,0 +1,333 @@
+// ── Panasonic RW2 (and other RAW) input via libraw-wasm (vendored) ──
+// LibRaw runs in a Web Worker. Its wasm uses SharedArrayBuffer → needs cross-origin
+// isolation, provided here by coi-serviceworker. NOTE: LibRaw's demosaic/white-balance/
+// colour rendering will NOT match Lightroom, and decode is CPU/RAM heavy (seconds).
+// Was RW2/RAW-only — silently dropped every other camera's RAW file at the loadFXImages
+// filter, since browsers have no image/* MIME for most RAW extensions. Native decode
+// (raw_decode.rs) is format-agnostic (rawler + PPG demosaic work for any Bayer sensor); only
+// the bundled DCP colour profile is Panasonic-specific, and main.rs downgrades gracefully
+// (falls back to linear16, logs a warning) for other makes.
+// LibRaw (this file's wasm decoder) has no ARRIRAW decoder, so the web/iOS build's accepted
+// RAW set excludes .ari — the desktop app's rawler-based decoder does support it.
+const FMT_RAW_WEB = FMT_RAW.filter(e=>e!=='ari');
+const RAW_FILE_EXT_RE=_fmtExtRe(window.__TAURI__?FMT_RAW:FMT_RAW_WEB);
+const IMG_EXT_RE=_fmtExtRe(FMT_STILL_NATIVE);
+// Desktop-only formats (decode_image_v1, see still_decode.rs) — never matched on web/iOS,
+// where loadFXImages instead shows unsupportedFormatMessage()'s named "opens in the desktop
+// app" text rather than silently dropping the file.
+const RUST_ONLY_RE=_fmtExtRe(FMT_STILL_RUST);
+function isRw2File(f){return RAW_FILE_EXT_RE.test(f.name)}
+// Content sniff for the "extension lies" case — confirmed via a Google Photos Picker import:
+// the Picker API can hand back a JPEG rendition under the original RAW filename (e.g.
+// "IMG_7029.DNG" whose bytes start ffd8ff / content-type image/jpeg) instead of true RAW
+// bytes, for iPhone ProRAW and some other RAW+JPEG-pair sources — a known Google Photos API
+// limitation, not something this app's decoder can work around. Real TIFF-based RAW/DNG always
+// starts with the TIFF byte-order marker; anything claiming a RAW extension that ISN'T one of
+// these is a JPEG/PNG (or something else) mislabeled, not a "no decoder" case.
+function sniffRealImageKind(bytes){
+  if(bytes.length>=3&&bytes[0]===0xFF&&bytes[1]===0xD8&&bytes[2]===0xFF)return'jpg';
+  if(bytes.length>=4&&bytes[0]===0x89&&bytes[1]===0x50&&bytes[2]===0x4E&&bytes[3]===0x47)return'png';
+  return null; // TIFF-based ("II*\0"/"MM\0*") or unrecognized — trust the extension as-is
+}
+// Stringify any thrown value readably — the libraw worker rejects with plain objects,
+// which would otherwise log as "[object Object]" (exactly what an iPhone user reported).
+function errStr(e){if(e&&e.message)return e.message;if(typeof e==='object'&&e!==null){try{return JSON.stringify(e)}catch(_){return String(e)}}return String(e)}
+let _LibRaw=null;
+async function getLibRaw(){if(!_LibRaw)_LibRaw=(await import(new URL('vendor/libraw/index.js',document.baseURI).href)).default;return _LibRaw;}
+// A failed libraw worker can leave open()/imageData() pending forever without posting an error.
+// Terminating the worker is essential: Promise.race alone leaves its wasm memory alive.
+async function withRawDecodeTimeout(raw, decode, ms=180000){ // generous: a real 48MP DNG decode takes 30s+ on a loaded Intel Mac; this only exists to catch a dead worker
+  if(window.__TAURI__)return decode(); // native decoding has its own lifecycle
+  let timer;
+  try{
+    return await Promise.race([
+      decode(),
+      new Promise((_,reject)=>{timer=setTimeout(()=>{
+        try{raw.worker.terminate()}catch(_){}
+        reject(new Error(`RAW decoder timed out after ${Math.round(ms/1000)} seconds. This file may be too large for the browser decoder; try the desktop app.`));
+      },ms)})
+    ]);
+  }finally{clearTimeout(timer)}
+}
+let _Mediabunny=null;
+async function getMediabunny(){if(!_Mediabunny)_Mediabunny=await import(new URL('vendor/mediabunny/mediabunny.min.mjs',document.baseURI).href);return _Mediabunny;}
+// videoSupported() gates every video affordance (accept attribute, drop handling, transport bar,
+// export format) — never show one you can't honour. Excludes Capacitor/iOS specifically (per
+// CLAUDE.md §12/the video plan: WKWebView memory limits + no streaming write there), NOT Tauri
+// desktop, which is feature-detected the same way the RAW/COI paths already are.
+function videoSupported(){return !!(window.VideoDecoder&&window.VideoEncoder&&window.VideoFrame)&&!capNative();}
+const VID_EXT_RE=/\.(mp4|mov|m4v)$/i;
+// Loads ONE video file via mediabunny and returns a fxImages-shaped entry whose `img` is a
+// rotation-corrected 2D canvas of the first frame — deliberately reusing the EXACT entry shape
+// a photo produces (img:canvas, name, ext, dpi, bytes:null, fileSize), so buildFilmstrip,
+// curItem(), updateWork()/geomCanvas() and the whole grading pipeline need ZERO changes to
+// treat this first frame like any other photo. Real per-frame playback/scrub (V1) later swaps
+// FX.setImage(canvas) for FX.setVideoFrame(rawFrame,w,h) on the SAME entry — see CLAUDE.md §12.
+// VideoSample.draw() applies the MP4 rotation metadata itself, so no srcXf handling is needed
+// for this still-frame poster path; srcXf/srcFlipY exist for the raw-VideoFrame GPU path (V1+).
+// Cheap (no-decode) VFR heuristic: EncodedPacketSink.packets() exposes presentation timestamps
+// straight from the container, so this costs nothing beyond reading ~30 packet headers. B-frame
+// reordering means these aren't perfectly monotonic in decode order — fine for a coefficient-of-
+// variation heuristic, not fine for anything that needs frame-exact timing (real playback/export
+// use the sample-level timestamps directly instead of trusting this flag).
+async function probeVfr(track){
+  // ⚠️ Verified against a real B-frame-coded HEVC iPhone clip (IMG_8015.MOV, genuinely CFR
+  // 29.97fps): reading exactly N packets in DECODE order and sorting by presentation timestamp
+  // produces one spurious large gap at the TAIL, every time, on any B-frame stream — the last
+  // few decode-order packets grabbed are B-frames whose presentation timestamps land in the
+  // MIDDLE of the range already collected, while the packets that would fill that gap haven't
+  // been read yet (they come later in decode order). Measured: 29 of 29 real deltas were exactly
+  // 0.0333s; only the 30th (boundary) delta was wrong (0.133s), which alone pushed the
+  // coefficient of variation from ~0 to 0.5 and flagged genuinely CFR footage as VFR. Fix:
+  // over-read by a B-frame-reorder margin and DISCARD the tail samples near the read cutoff —
+  // this is the cheap-heuristic equivalent of what ffprobe/mediainfo do by analyzing complete,
+  // fully-decoded presentation-order timelines instead of a truncated decode-order prefix.
+  const SAMPLE=30,MARGIN=16;
+  try{
+    const pktSink=new(await getMediabunny()).EncodedPacketSink(track);
+    const ts=[];
+    for await(const pkt of pktSink.packets(undefined,undefined,{metadataOnly:true})){
+      ts.push(pkt.timestamp);
+      if(ts.length>=SAMPLE+MARGIN)break;
+    }
+    if(ts.length<SAMPLE)return false; // short clip — not enough margin to trust the tail-safe window either way
+    ts.sort((a,b)=>a-b);
+    const safe=ts.slice(0,SAMPLE); // drop the MARGIN tail samples, which may still be missing reordered neighbours
+    const deltas=[];for(let i=1;i<safe.length;i++)deltas.push(safe[i]-safe[i-1]);
+    const mean=deltas.reduce((a,b)=>a+b,0)/deltas.length;
+    if(mean<=0)return false;
+    const variance=deltas.reduce((a,d)=>a+(d-mean)**2,0)/deltas.length;
+    return(Math.sqrt(variance)/mean)>0.15; // coefficient of variation — empirical threshold, not a spec value
+  }catch(e){return false;} // never let a probe failure block loading the clip
+}
+// HDR/wide-gamut detection: BT.2020 primaries or an HLG/PQ transfer function. Purely
+// informational (see fxUpdateClipInfoUI) — VERIFIED against a real HLG iPhone clip that the
+// browser's own VideoFrame->canvas draw already tone-maps this to SDR before any pixel reaches
+// this app, so no manual transform is needed OR wanted here; see CLAUDE.md §12.
+function isHdrColorSpace(cs){
+  if(!cs)return false;
+  return cs.primaries==='bt2020'||cs.transfer==='hlg'||cs.transfer==='pq';
+}
+let _fxAudioCtx=null;
+function fxAudioCtx(){return _fxAudioCtx||(_fxAudioCtx=new(window.AudioContext||window.webkitAudioContext)());}
+// ══ HDR CAPABILITY PROBE ═════════════════════════════════════════════════════════════════════
+// Answers ONE question: does this engine hand us the HDR signal, or only its own already
+// tone-mapped SDR output? Everything about how HLG footage can be handled follows from that.
+//
+// Measured in Chromium (the test harness and the browser build) against a real iPhone HLG clip:
+//   VideoFrame.format === null, allocationSize() throws, and an RGBA16F upload with
+//   UNPACK_COLORSPACE_CONVERSION_WEBGL=NONE read back through an RGBA32F FBO peaked at 0.9565
+//   with ZERO pixels above 1.0 — i.e. already clamped to SDR, no headroom to recover. There is
+//   also no rec2100-hlg canvas and no configureHighDynamicRange.
+//
+// ⚠️ The DESKTOP app is WKWebView, not Chromium, and WebKit's macOS HDR support is materially
+// different — so the same numbers cannot be assumed. This probe re-measures in whatever engine
+// is actually running. If headroom survives here, a real BT.2446/BT.2390 tone map becomes
+// possible and is the right thing to build; if it does not, the only honest option is a display
+// LUT applied on top of the engine's SDR conversion.
+//
+// Runs once per session, only for an HDR clip, and only when diagnostics are on or the Tauri
+// shell is present. Writes JSON next to the app's temp dir in the native shell so the result can
+// be read without screenshotting the UI.
+let _hdrProbeDone=false;
+async function fxHdrProbe(videoFrameOrSample,label){
+  if(_hdrProbeDone)return null;_hdrProbeDone=true;
+  const R={label:label||'',ua:navigator.userAgent,engine:(/AppleWebKit/.test(navigator.userAgent)&&!/Chrome/.test(navigator.userAgent))?'WebKit/WKWebView':'Chromium-family'};
+  let vf=videoFrameOrSample;
+  try{ if(vf&&typeof vf.toVideoFrame==='function')vf=vf.toVideoFrame(); }catch(e){}
+  try{
+    R.videoFrameFormat = vf ? String(vf.format) : '(none)';
+    R.colorSpace = (vf&&vf.colorSpace)?{primaries:vf.colorSpace.primaries,transfer:vf.colorSpace.transfer,matrix:vf.colorSpace.matrix,fullRange:vf.colorSpace.fullRange}:null;
+    try{ R.allocationSize=vf.allocationSize(); R.rawPlanesReadable=true; }
+    catch(e){ R.allocationSize=null; R.rawPlanesReadable=false; R.allocationError=e.message; }
+    // The decisive test: does any headroom above 1.0 survive a float upload?
+    const W=64,H=36;
+    const c=document.createElement('canvas');c.width=W;c.height=H;
+    const gl=c.getContext('webgl2');
+    if(gl&&vf){
+      gl.getExtension('EXT_color_buffer_float');
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+      const tx=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tx);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT,vf);
+      const ft=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,ft);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,W,H,0,gl.RGBA,gl.FLOAT,null);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ft,0);
+      const mk=(t,src)=>{const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);return sh;};
+      const pr=gl.createProgram();
+      gl.attachShader(pr,mk(gl.VERTEX_SHADER,"#version 300 es\nin vec2 p;out vec2 uv;void main(){uv=p*0.5+0.5;gl_Position=vec4(p,0,1);}"));
+      gl.attachShader(pr,mk(gl.FRAGMENT_SHADER,"#version 300 es\nprecision highp float;in vec2 uv;uniform sampler2D t;out vec4 o;void main(){o=texture(t,uv);}"));
+      gl.linkProgram(pr);gl.useProgram(pr);
+      const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+      const lo=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(lo);gl.vertexAttribPointer(lo,2,gl.FLOAT,false,0,0);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tx);gl.uniform1i(gl.getUniformLocation(pr,'t'),0);
+      gl.viewport(0,0,W,H);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      const px=new Float32Array(W*H*4);gl.readPixels(0,0,W,H,gl.RGBA,gl.FLOAT,px);
+      let mx=0,over=0;for(let i=0;i<px.length;i+=4){const m=Math.max(px[i],px[i+1],px[i+2]);if(m>mx)mx=m;if(m>1.0001)over++;}
+      R.floatReadback={maxChannel:+mx.toFixed(4),pixelsAbove1:over,total:W*H};
+      R.hdrHeadroomSurvives = over>0;
+    }
+    // Engine/display capability flags
+    R.rec2100hlgCanvas=(()=>{try{document.createElement('canvas').getContext('2d',{colorSpace:'rec2100-hlg'});return true;}catch(e){return false;}})();
+    R.displayP3Canvas=(()=>{try{const x=document.createElement('canvas').getContext('2d',{colorSpace:'display-p3'});return !!x;}catch(e){return false;}})();
+    R.configureHighDynamicRange=(typeof document.createElement('canvas').configureHighDynamicRange==='function');
+    R.dynamicRangeHigh=!!(window.matchMedia&&matchMedia('(dynamic-range: high)').matches);
+    R.videoDynamicRangeHigh=!!(window.matchMedia&&matchMedia('(video-dynamic-range: high)').matches);
+    R.colorGamutP3=!!(window.matchMedia&&matchMedia('(color-gamut: p3)').matches);
+    R.screen={w:screen.width,h:screen.height,dpr:devicePixelRatio,colorDepth:screen.colorDepth};
+    // What the SDR conversion actually produces, so it can be compared against the ColorSync
+    // anchor (Apple's own HLG->709 measured 255 / 132.2 / 141 on IMG_8015.MOV at t=2s).
+    if(vf){
+      const sc=document.createElement('canvas');sc.width=160;sc.height=90;
+      const sx=sc.getContext('2d',{willReadFrequently:true});sx.drawImage(vf,0,0,160,90);
+      const d=sx.getImageData(0,0,160,90).data;
+      let mx2=0,sum=0,n=0,satMax=0,satSum=0;
+      for(let i=0;i<d.length;i+=4){const Rr=d[i],G=d[i+1],B=d[i+2];
+        mx2=Math.max(mx2,Rr,G,B);sum+=(Rr+G+B)/3;n++;
+        const st=Math.max(Rr,G,B)-Math.min(Rr,G,B);satSum+=st;if(st>satMax)satMax=st;}
+      R.sdrStats={max:mx2,mean:+(sum/n).toFixed(1),meanSat:+(satSum/n).toFixed(1),maxSat:satMax};
+      // Frame 0 anchors, measured with ffmpeg + Apple ColorSync on the same downsample grid.
+      R.anchors={appleColorSync:{mean:124.1,meanSat:41.3,maxSat:141},
+                 naiveNoConversion:{mean:137.2,meanSat:29.6,maxSat:108}};
+      // Apply the shader's transform on the CPU so the probe reports what the fix will produce.
+      const A=0.17883277,Bc=0.28466892,C=0.55991073,REFW=203.0,LW=400.0;
+      const inv=(e)=>e<=0.5?(e*e)/3:(Math.exp((e-C)/A)+Bc)/12;
+      const g=1.2+0.42*Math.log10(LW/1000);
+      const s2l=(v)=>v<=0.0031308?v*12.92:1.055*Math.pow(Math.max(v,1e-6),1/2.4)-0.055;
+      let m3=0,su3=0,n3=0,sa3=0,sm3=0;
+      for(let i=0;i<d.length;i+=4){
+        let r=inv(d[i]/255),gg=inv(d[i+1]/255),b3=inv(d[i+2]/255);
+        const ys=0.2627*r+0.6780*gg+0.0593*b3, k=LW*Math.pow(Math.max(ys,1e-9),g-1)/REFW;
+        r*=k;gg*=k;b3*=k;
+        let R2=1.660491*r-0.587641*gg-0.072850*b3;
+        let G2=-0.124550*r+1.132900*gg-0.008349*b3;
+        let B2=-0.018151*r-0.100579*gg+1.118730*b3;
+        R2=s2l(Math.min(1,Math.max(0,R2)))*255;G2=s2l(Math.min(1,Math.max(0,G2)))*255;B2=s2l(Math.min(1,Math.max(0,B2)))*255;
+        m3=Math.max(m3,R2,G2,B2);su3+=(R2+G2+B2)/3;n3++;
+        const st=Math.max(R2,G2,B2)-Math.min(R2,G2,B2);sa3+=st;if(st>sm3)sm3=st;
+      }
+      R.afterHlgTransform={max:Math.round(m3),mean:+(su3/n3).toFixed(1),meanSat:+(sa3/n3).toFixed(1),maxSat:Math.round(sm3)};
+      R.trackColorSpace=window.__probeTrackCS||null;
+      R.needsHlgTransform=fxNeedsHlgTransform(R.trackColorSpace,vf);
+    }
+  }catch(e){ R.error=e.message; }
+  const json=JSON.stringify(R,null,2);
+  log('HDR probe: '+(R.hdrHeadroomSurvives?'HEADROOM SURVIVES — a real tone map is possible':'no headroom — engine hands us SDR only'),'info');
+  try{console.log('[HDR PROBE]\n'+json);}catch(e){}
+  window.__hdrProbe=R;
+  // Native shell: write it out so the result can be read without screenshotting the UI.
+  // ⚠️ Diagnostics only — this must not touch the filesystem during an ordinary clip load.
+  if(document.body.classList.contains('diag-on')&&window.__TAURI__&&window.__TAURI__.core){
+    try{
+      const b64=btoa(unescape(encodeURIComponent(json)));
+      await window.__TAURI__.core.invoke('write_file_bytes',{path:'/tmp/chromasmith_hdr_probe.json',dataB64:b64});
+      log('HDR probe written to /tmp/chromasmith_hdr_probe.json','ok');
+    }catch(e){ log('HDR probe write failed: '+e,'warn'); }
+  }
+  return R;
+}
+// Does THIS engine hand us HLG unconverted? Compare what the CONTAINER says the track is against
+// what the decoder says the delivered frame is. If the track is HLG/BT.2020 but the VideoFrame
+// claims bt709/sRGB, the engine relabelled without converting, and we must do it ourselves.
+//
+// Measured: WKWebView (the desktop app) reports the frame as I420 bt709/iec61966-2-1 for an HLG
+// track and its pixels match a naive no-conversion decode. Chromium reports bt2020/hlg and its
+// pixels match Apple's ColorSync conversion. So this test — not a UA sniff — is what decides it,
+// and it self-corrects if either engine changes.
+function fxNeedsHlgTransform(trackColorSpace,videoFrame){
+  if(!trackColorSpace||trackColorSpace.transfer!=='hlg')return false;   // only HLG for now
+  const fcs=videoFrame&&videoFrame.colorSpace;
+  if(!fcs)return false;                       // nothing to compare against — leave it alone
+  const framePrim=String(fcs.primaries||''),frameTrc=String(fcs.transfer||'');
+  // Engine converted (frame carries the source's own HLG/BT.2020 tags) -> do nothing.
+  if(frameTrc==='hlg'||framePrim==='bt2020')return false;
+  // Engine relabelled to SDR without converting -> we convert.
+  return framePrim==='bt709'||frameTrc==='iec61966-2-1'||frameTrc==='bt709';
+}
+async function loadFXVideoFile(file,opts){
+  const MB=await getMediabunny();
+  const input=new MB.Input({formats:MB.ALL_FORMATS,source:new MB.BlobSource(file)});
+  const track=await input.getPrimaryVideoTrack();
+  if(!track)throw new Error('No video track found (or an unsupported container — fragmented MP4/HLS/AVI/MKV are not supported)');
+  const canDecode=await track.canDecode();
+  if(!canDecode)throw new Error('This codec isn\'t supported by this browser\'s decoder');
+  const rotation=await track.getRotation();
+  const displayW=await track.getDisplayWidth(),displayH=await track.getDisplayHeight();
+  const colorSpace=await track.getColorSpace();
+  const codec=await track.getCodec().catch(()=>null);
+  const duration=await input.computeDuration();
+  const sink=new MB.VideoSampleSink(track);
+  // getSample(0) returns null on some real-world encodes (verified against a synthetic
+  // variable-frame-rate fixture: an irregular GOP/PTS pattern from an unusual frame-drop
+  // sequence made its exact-timestamp lookup fail even though the same file decodes fine
+  // through the async iterator). samples() is the robust way to grab "just the first frame".
+  let sample=null;
+  for await(const s of sink.samples()){sample=s;break;}
+  if(!sample)throw new Error('Could not decode the first frame');
+  const canvas=document.createElement('canvas');
+  canvas.width=displayW;canvas.height=displayH;
+  const ctx=canvas.getContext('2d');
+  sample.draw(ctx,0,0,displayW,displayH);
+  // Probe BEFORE closing the sample — fxHdrProbe needs a live VideoFrame. Once per session,
+  // HDR clips only, and it swallows its own errors so it can never block a load.
+  let needsHlg=false;
+  if(isHdrColorSpace(colorSpace)){
+    try{window.__probeTrackCS=colorSpace;await fxHdrProbe(sample,file&&file.name);}catch(e){}
+    try{needsHlg=fxNeedsHlgTransform(colorSpace,sample.toVideoFrame?sample.toVideoFrame():null);}catch(e){}
+  }
+  sample.close();
+  const packetStats=await track.computePacketStats(100).catch(()=>null); // sampled estimate, not exact — good enough for a fps readout
+  const isVfr=await probeVfr(track);
+  const isHdr=isHdrColorSpace(colorSpace);
+  const ext=(file.name.split('.').pop()||'mp4').toLowerCase();
+  const fps=packetStats?packetStats.averagePacketRate:30;
+  // Audio passthrough (V4): keep a reference to the track itself, not its packets — export reads
+  // them fresh via a NEW EncodedPacketSink so it isn't tied to whatever this load-time sink was
+  // doing. null when the clip has no audio track; codec compatibility is checked at export time.
+  const audioTrack=await input.getPrimaryAudioTrack().catch(()=>null);
+  // In-playback audio (V6): decode the WHOLE track up front into an AudioBuffer via the Web
+  // Audio API — separate from _mbAudioTrack (kept for the export remux, which needs the
+  // original ENCODED packets, not a decoded buffer). Fine for the short clips this app targets
+  // (browser export itself caps at 30s); a multi-minute clip would want streaming decode
+  // instead, but that's real scope beyond what playback needs today. Never let a decode failure
+  // block loading the clip — video-only playback with a "no audio" note is still useful.
+  let audioBuffer=null;
+  if(audioTrack&&!(opts&&opts.forExport)){ // export remuxes the encoded packets; the decoded buffer is for playback only
+    try{
+      const buf=await file.arrayBuffer();
+      audioBuffer=await fxAudioCtx().decodeAudioData(buf.slice(0));
+    }catch(e){audioBuffer=null;log('Audio playback unavailable for this clip (decode failed) — export audio is unaffected.','warn');}
+  }
+  return{
+    kind:'video',img:canvas,name:file.name.replace(/\.[^.]+$/,''),ext,dpi:72,bytes:null,
+    fileSize:file.size,videoFile:file,rotation,colorSpace,codec,isVfr,isHdr,needsHlg,
+    durationUs:Math.round(duration*1e6),fps:packetStats?packetStats.averagePacketRate:null,
+    _mbAudioTrack:audioTrack,_audioBuffer:audioBuffer,
+    // Cached decode context, reused by every later scrub seek (fxVideoSeekTo) so scrubbing
+    // doesn't re-parse the container on every frame. frameCount is an ESTIMATE from the
+    // sampled average fps — good enough for a scrub range's max, not for frame-exact export.
+    _mbSampleSink:sink,frameCount:Math.max(1,Math.round(duration*fps)),
+    trimInFrame:0,trimOutFrame:Math.max(0,Math.round(duration*fps)-1),
+    curFrame:0,clipSeed:fxClipSeed(file.name,file.size,Math.round(duration*1e6)),grainMotion:75,
+  };
+}
+// Seeks the CURRENT video entry to frameIndex and redraws it in place onto its own poster
+// canvas — reuses the exact same canvas object (it.img), so updateWork()/geomCanvas() upload
+// the new pixels through the ordinary photo path with no other change (see CLAUDE.md §12: a
+// video entry's img being "just a canvas" is what keeps every downstream function unmodified).
+// `_seekGen` is a per-item generation counter: scrubbing fires many overlapping async seeks, and
+// without it a slow EARLIER seek resolving after a later one would flash the wrong frame back.
+// ⚠️ VFR: this is ALREADY the industry-standard fix, not a gap — deliberately, not by accident.
+// Real editors (Shotcut/MLT, Kdenlive) don't edit VFR natively; they detect it and CONFORM to a
+// constant frame rate before editing, because their timelines are frame-indexed. This function
+// does the same conform, just lazily: frameIndex maps to a NOMINAL time on an assumed-CFR grid
+// (frameIndex/fps), and whichever REAL frame actually covers that moment is what samples(t)
+// returns — irregular real spacing is absorbed by seeking on TIME, never by assuming frame N
+// sits at a fixed byte/index offset. `it.frameCount` (duration*fps) is the conformed grid's
+// slot count for the scrub bar, exactly like a conformed timeline's frame count in those tools
+// — not the clip's real, possibly-irregular frame count. Verified against a real 29.97fps HEVC
+// iPhone clip and a genuinely irregular synthetic one; see probeVfr's own comment for the
+// separate bug (now fixed) in DETECTING variable spacing, which is orthogonal to this.
