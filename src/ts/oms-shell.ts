@@ -796,6 +796,8 @@ function ensureUnifiedHslBar(): void {
 }
 
 function openAdjustGroup(group: string): void {
+  activeTab = 'adjust';
+  syncNavActive();
   const w = W();
   if (group === 'light') {
     renderParamSubSheet('LIGHT', 'light', LIGHT_PARAMS, {
@@ -854,7 +856,8 @@ function setTab(tab: OmsRootTab): void {
     setSubsheetOpen(false);
     if (dockEl) dockEl.hidden = true;
     if (isMobile()) {
-      w.fxSection?.('looks');
+      w.fxSection?.('looks', true);
+      document.body.classList.add('sheet-open');
     }
     return;
   }
