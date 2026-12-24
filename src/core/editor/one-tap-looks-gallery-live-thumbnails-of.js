@@ -43,13 +43,23 @@ function _lookMatches(key){
 }
 function buildLookCatChips(){
   const host=document.getElementById('fx-looks-cats');if(!host)return;
-  const cats=['All',...(window.csLookSpecials?csLookSpecials():[]),...groupedLutKeys().map(([c])=>c)];
+  const dh=window.__omsDehancer;
+  const specials=window.csLookSpecials?csLookSpecials():[];
+  const baseCats=groupedLutKeys().map(([c])=>c);
+  const nonFavSpecials=specials.filter(c=>c!=='Favourites');
+  const hasFav=specials.includes('Favourites');
+  const cats=['All',...(dh?['Dehancer']:[]),...baseCats,...nonFavSpecials,...(hasFav?['Favourites']:[])];
   if(!cats.includes(fxLookCatFilter))fxLookCatFilter='All';
   host.innerHTML='';
-  const shown=cats; // phones scroll one row of chips instead of hiding most behind "More"
-  shown.forEach(c=>{
-    const b=document.createElement('button');b.className='btn bgh'+(c===fxLookCatFilter?' on':'');
-    b.textContent=c;
+  const heartSvg='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.4s-7.4-4.7-9.2-9C1.2 7.6 3.5 4 7.2 4c2 0 3.7 1.1 4.8 2.8C13.1 5.1 14.8 4 16.8 4c3.7 0 6 3.6 4.4 7.4-1.8 4.3-9.2 9-9.2 9z"/></svg>';
+  cats.forEach(c=>{
+    const b=document.createElement('button');
+    const isFav=c==='Favourites';
+    b.className='btn bgh oms-cat-tab'+(isFav?' oms-cat-heart':'')+(c===fxLookCatFilter?' on':'');
+    b.dataset.lookCat=c;
+    if(isFav){b.innerHTML=heartSvg;b.setAttribute('aria-label','Favourites');b.title='Favourites';}
+    else{b.textContent=c;}
+    b.setAttribute('aria-pressed',String(c===fxLookCatFilter));
     b.onclick=()=>{fxLookCatFilter=c;buildLookCatChips();buildLookGallery();};
     host.appendChild(b);
     if(c===fxLookCatFilter&&host.scrollWidth>host.clientWidth)requestAnimationFrame(()=>{host.scrollLeft=Math.max(0,b.offsetLeft-host.clientWidth/2+b.offsetWidth/2);});
@@ -80,15 +90,18 @@ function _buildLookGalleryNow(){
   let pxd;try{pxd=getPx(work,132);}catch(e){ctrl.style.display='none';return;}
   const{px,w,h}=pxd,cur=(document.getElementById('sel-lut')||{}).value||'',thumbs=_lookThumbs(px,w,h);
   // entries: mix of ['val','label'] cells and ['__hdr__','Category Name'] section dividers.
-  // 'All' interleaves a header before each category; a specific filter shows just that group
-  // (no headers needed, there's only one).
+  // 'All' explicitly excludes Dehancer keys so the 12 curated stocks live in their own folder
+  // (they still appear in Favourites when starred and in free-text search).
+  const dh=window.__omsDehancer;
+  const dhKeys=dh?.keys;
   const groups=groupedLutKeys();
   let entries=[['','Original']];
-  // A search always spans every category: a match filed under another chip used to look missing.
-  if(fxLookCatFilter==='All'||fxLookSearch){
+  if(fxLookCatFilter==='Dehancer'&&dh){
+    dh.looks.filter(l=>_lookMatches(l.key)).forEach(l=>entries.push(['p:'+l.key,l.shortName,l.stockSpec]));
+  }else if(fxLookCatFilter==='All'||fxLookSearch){
     groups.forEach(([cat,keys])=>{
-      const ks=keys.filter(_lookMatches);
-      if(!ks.length)return;                     // a search can empty a whole category — drop its header too
+      const ks=keys.filter(k=>_lookMatches(k)&&(fxLookSearch||!dhKeys||!dhKeys.has(k)));
+      if(!ks.length)return;
       entries.push(['__hdr__',cat]);
       ks.forEach(k=>entries.push(['p:'+k,prettyLUT(k)]));
     });
@@ -177,7 +190,7 @@ function _buildLookGalleryNow(){
     pumping=false;
   }
   let curCat=fxLookCatFilter==='All'?'':fxLookCatFilter;
-  entries.forEach(([val,label])=>{
+  entries.forEach(([val,label,stockSpec])=>{
     if(val==='__hdr__'){
       const hdr=document.createElement('div');hdr.className='look-cat-hdr';hdr.textContent=label;curCat=label;
       host.appendChild(hdr);return;
@@ -187,15 +200,20 @@ function _buildLookGalleryNow(){
       host.appendChild(hint);return;
     }
     const cell=document.createElement('div');cell.className='look-cell'+(val===cur?' sel':'')+(window.csIsFav&&csIsFav(val)?' fav':'');
+    if(val)cell.dataset.lookKey=val;
     const cv=document.createElement('canvas');cv.width=w;cv.height=h;
     cell.appendChild(cv);
     const nm=document.createElement('div');nm.className='look-nm';nm.textContent=label;cell.appendChild(nm);
+    if(stockSpec){const sp=document.createElement('div');sp.className='look-spec';sp.textContent=stockSpec;cell.appendChild(sp);}
     if(val){const st=document.createElement('button');st.type='button';st.className='look-fav';st.textContent='\u2605';st.title='Favourite';st.setAttribute('aria-label','Favourite '+label);
       st.onclick=e=>{e.stopPropagation();if(window.csToggleFav)csToggleFav(cell,val);};cell.appendChild(st);}
-    cell.title=label+(curCat&&val?' — '+curCat:'');
+    cell.title=label+(stockSpec?' ('+stockSpec+')':curCat&&val?' — '+curCat:'');
     cell.onclick=()=>{
-      // Tap the already-chosen look again: jump to its Strength slider (phone editors' convention).
-      if(val&&cell.classList.contains('sel')){const mx=document.getElementById('row-lut-mix');if(mx&&mx.style.display!=='none'){mx.scrollIntoView({block:'nearest',behavior:'smooth'});mx.classList.remove('lk-flash');void mx.offsetWidth;mx.classList.add('lk-flash');return;}}
+      // Tap the already-chosen look again: open Strength sub-sheet on mobile or jump to Strength slider.
+      if(val&&cell.classList.contains('sel')){
+        if(document.body.classList.contains('mobile-fx')&&typeof window.omsOpenLookStrength==='function'){window.omsOpenLookStrength(val,label);return;}
+        const mx=document.getElementById('row-lut-mix');if(mx&&mx.style.display!=='none'){mx.scrollIntoView({block:'nearest',behavior:'smooth'});mx.classList.remove('lk-flash');void mx.offsetWidth;mx.classList.add('lk-flash');return;}
+      }
       fxPickLookCell(cell,val);};
     host.appendChild(cell);
     cell._lookJob={val,cv};

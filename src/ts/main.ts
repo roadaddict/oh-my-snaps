@@ -1,3 +1,4 @@
+import '../styles/oms-redesign.css';
 import { detectCapabilities, formatRuntimeSummary, probeWebGpu } from './capabilities.ts';
 import { createOpfsBlobStore } from './opfs-store.ts';
 import { decodeHeicInWorker } from './heif-worker-client.ts';
@@ -6,8 +7,14 @@ import { generateThumbInWorker } from './thumb-worker-client.ts';
 import { createWebGpuScopeEngine } from './webgpu/scope-compute.ts';
 import { registerPwaServiceWorker } from './pwa-register.ts';
 import { installLegacyBridge } from './legacy-bridge.ts';
+import { installDehancerBridge } from './dehancer/dehancer-looks.ts';
+import { initOmsTheme } from './oms-theme.ts';
+import { initOmsShell } from './oms-shell.ts';
 
 installLegacyBridge();
+installDehancerBridge();
+initOmsTheme();
+initOmsShell();
 registerPwaServiceWorker();
 
 declare global {

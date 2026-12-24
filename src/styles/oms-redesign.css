@@ -1,0 +1,1227 @@
+/* ============================================================================
+ * Oh My Snaps — Redesign Design System (4 Darkroom Themes · 6 Toolbar Styles)
+ * Zero stack change · Zero WebGL2 overhead · Zero edits to frozen tokens.css
+ * ============================================================================ */
+
+:root {
+  --oms-accent: #7CC4FF;
+  --oms-accent-ink: #04101B;
+  --oms-bg: #030406;
+  --oms-surface: rgba(16, 19, 25, 0.72);
+  --oms-surface-strong: rgba(14, 17, 23, 0.90);
+  --oms-tonal: rgba(255, 255, 255, 0.06);
+  --oms-tonal-hi: rgba(255, 255, 255, 0.11);
+  --oms-ink: #F4F4F6;
+  --oms-muted: rgba(244, 244, 246, 0.56);
+  --oms-rim: rgba(255, 255, 255, 0.09);
+  --oms-blur: 28px;
+  --oms-radius: 10px;
+  --oms-font-display: 'Gramatika', system-ui, -apple-system, sans-serif;
+  --oms-font-mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+}
+
+/* ── 4 Live-Switchable Darkroom Themes ────────────────────────────────────── */
+html[data-theme="liquid-glass"] {
+  --oms-accent: #7CC4FF;
+  --oms-accent-ink: #04101B;
+  --oms-bg: #030406;
+  --oms-surface: rgba(16, 19, 25, 0.72);
+  --oms-surface-strong: rgba(12, 15, 21, 0.88);
+  --oms-blur: 28px;
+  --oms-radius: 10px;
+}
+
+html[data-theme="leica-crimson"] {
+  --oms-accent: #E0312B;
+  --oms-accent-ink: #FFFFFF;
+  --oms-bg: #08080A;
+  --oms-surface: rgba(16, 16, 19, 0.96);
+  --oms-surface-strong: #101013;
+  --oms-blur: 0px;
+  --oms-radius: 5px;
+}
+
+html[data-theme="material-expressive"] {
+  --oms-accent: #E6C78A;
+  --oms-accent-ink: #18130A;
+  --oms-bg: #0C0D11;
+  --oms-surface: rgba(21, 22, 28, 0.84);
+  --oms-surface-strong: rgba(18, 19, 24, 0.94);
+  --oms-blur: 18px;
+  --oms-radius: 13px;
+}
+
+html[data-theme="swiss-mono"] {
+  --oms-accent: #FAFAFA;
+  --oms-accent-ink: #050506;
+  --oms-bg: #050506;
+  --oms-surface: rgba(13, 13, 15, 0.82);
+  --oms-surface-strong: rgba(10, 10, 12, 0.94);
+  --oms-blur: 20px;
+  --oms-radius: 6px;
+}
+
+/* Flow theme tokens cleanly into existing darkroom surfaces without touching tokens.css */
+html[data-theme] body:not(.light) {
+  --bg: var(--oms-bg);
+  --sur: var(--oms-surface-strong);
+  --sur2: rgba(255, 255, 255, 0.06);
+  --acc: var(--oms-accent);
+  --k-color-bg: var(--oms-bg);
+  --k-color-surface: var(--oms-surface-strong);
+  --k-color-accent-a: var(--oms-accent);
+  --k-color-accent-a-ink: var(--oms-accent-ink);
+  background: var(--oms-bg);
+}
+
+.font-display {
+  font-family: var(--oms-font-display);
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Global Scrub-Fade (Photo fills viewport unobstructed) ────────────────── */
+.oms-fade-on-scrub {
+  transition: opacity 140ms ease;
+}
+
+html[data-scrubbing="true"] .oms-fade-on-scrub,
+html[data-scrubbing="true"] #fx-actionbar,
+html[data-scrubbing="true"] #fx-mobile-nav,
+html[data-scrubbing="true"] .oms-float-pill {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-scrubbing="true"] .oms-dock-scrub-clear {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+/* ── Retire Confusing 3-Way Duplicate Launchers on Mobile ─────────────────── */
+body.mobile-fx #fx-quicknav,
+body.mobile-fx #fx-sheet-strip,
+body.mobile-fx #fx-fab-export {
+  display: none !important;
+}
+
+/* Hide fixed top bar during focused sub-sheet editing on mobile */
+body.mobile-fx.oms-subsheet-open #fx-actionbar {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-8px);
+}
+
+/* ── Context-Aware Mobile Root Top Bar ────────────────────────────────────── */
+body.mobile-fx #fx-actionbar {
+  background: var(--oms-surface) !important;
+  backdrop-filter: blur(var(--oms-blur)) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--oms-blur)) saturate(1.4);
+  border-bottom: 1px solid var(--oms-rim) !important;
+  padding: 6px 10px !important;
+  gap: 6px !important;
+  min-height: 44px !important;
+  transition: opacity 160ms ease, transform 180ms ease;
+}
+
+body.mobile-fx #fx-actionbar .fx-act {
+  min-width: 34px !important;
+  min-height: 34px !important;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px !important;
+  border: none !important;
+  background: var(--oms-tonal) !important;
+  color: var(--oms-ink) !important;
+  padding: 0 !important;
+}
+
+body.mobile-fx #fx-actionbar .vtog {
+  border: none !important;
+  background: var(--oms-tonal) !important;
+  border-radius: 999px !important;
+  padding: 2px !important;
+}
+
+body.mobile-fx #fx-actionbar .vtog button {
+  border: none !important;
+  min-height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+}
+
+body.mobile-fx #fx-actionbar .vtog button.on {
+  background: var(--oms-accent) !important;
+  color: var(--oms-accent-ink) !important;
+}
+
+.oms-export-pill {
+  margin-left: auto;
+  height: 30px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 999px;
+  background: var(--oms-accent);
+  color: var(--oms-accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* ── Consistent Stray #cs-pagebar Cleanup (Color Copy / Match & Refine) ───── */
+#cs-pagebar {
+  background: var(--oms-surface-strong) !important;
+  border-bottom: 1px solid var(--oms-rim) !important;
+}
+
+#cs-pagebar button[aria-label*="theme" i],
+#cs-pagebar button[title*="theme" i],
+#cs-pagebar button[aria-label*="About" i],
+#cs-pagebar button[title*="About" i],
+#cs-pagebar button[aria-label*="Quick start" i],
+#cs-pagebar button[title*="Quick start" i],
+#cs-pagebar .pb-help,
+#cs-pagebar .pb-theme,
+#cs-pagebar .pb-about {
+  display: none !important;
+}
+
+/* ── Floating Corner Glass Pills (Focused Mobile Sub-Sheet Mode) ──────────── */
+#oms-float-controls[hidden] {
+  display: none !important;
+}
+
+#oms-float-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.oms-float-tl,
+.oms-float-tr {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  display: flex;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.oms-float-tl { left: 10px; }
+.oms-float-tr { right: 10px; }
+
+.oms-float-pill {
+  pointer-events: auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 12, 16, 0.62);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  color: #F4F4F6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.oms-float-pill.is-active,
+.oms-float-pill.oms-float-done {
+  background: var(--oms-accent);
+  color: var(--oms-accent-ink);
+  border-color: transparent;
+}
+
+/* ── Mobile Dock (#oms-dock) ──────────────────────────────────────────────── */
+.oms-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 6px;
+  background: var(--oms-surface);
+  backdrop-filter: blur(var(--oms-blur)) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--oms-blur)) saturate(1.4);
+  border-top: 1px solid var(--oms-rim);
+  z-index: 25;
+  transition: background 140ms ease;
+}
+
+.oms-dock[hidden] {
+  display: none !important;
+}
+
+body:not(.mobile-fx) #oms-dock {
+  display: none !important;
+}
+
+/* ── Borderless Single-Line ParamStrip ────────────────────────────────────── */
+.oms-param-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 2px 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.oms-param-strip::-webkit-scrollbar { display: none; }
+
+.oms-param-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  border: none;
+  background: transparent;
+  color: var(--oms-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 2px 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 120ms ease;
+}
+
+.oms-param-btn.is-active {
+  color: var(--oms-ink);
+}
+
+.oms-param-btn.is-mod .oms-param-val {
+  color: var(--oms-accent);
+  font-family: var(--oms-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.oms-param-dot {
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--oms-accent);
+  transform: translateX(-50%) scale(0);
+  transition: transform 140ms ease;
+}
+
+.oms-param-btn.is-active .oms-param-dot {
+  transform: translateX(-50%) scale(1);
+}
+
+/* ── Slim Fuji Vernier Dial (34px / 30px compact) ─────────────────────────── */
+.oms-vernier {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.oms-vernier-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  min-height: 16px;
+}
+
+.oms-vernier-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--oms-muted);
+}
+
+.oms-vernier-val {
+  border: none;
+  background: transparent;
+  color: var(--oms-ink);
+  font-family: var(--oms-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.oms-vernier.is-mod .oms-vernier-val {
+  color: var(--oms-accent);
+}
+
+.oms-vernier-track {
+  position: relative;
+  height: 34px;
+  border-radius: var(--oms-radius);
+  background: rgba(255, 255, 255, 0.045);
+  overflow: hidden;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.oms-vernier.is-compact .oms-vernier-track {
+  height: 30px;
+}
+
+.oms-vernier-spectrum {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 4px;
+  height: 2px;
+  border-radius: 2px;
+  opacity: 0.9;
+}
+
+.oms-vernier-ruler {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10%;
+  will-change: transform;
+}
+
+.oms-vernier-ruler i {
+  display: block;
+  width: 1px;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.24);
+  border-radius: 1px;
+}
+
+.oms-vernier-ruler i.is-major {
+  height: 15px;
+  background: rgba(255, 255, 255, 0.56);
+}
+
+.oms-vernier-needle {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--oms-accent);
+  transform: translateX(-50%);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+/* ── Adjust 8-Group Horizontal Icon-Badge Strip ───────────────────────────── */
+.oms-adjust-groups {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 2px 6px;
+}
+
+.oms-adjust-groups::-webkit-scrollbar { display: none; }
+
+.oms-adjust-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 52px;
+  border: none;
+  background: transparent;
+  color: var(--oms-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 2px;
+}
+
+.oms-adjust-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--oms-tonal);
+  color: var(--oms-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.oms-adjust-btn:active .oms-adjust-ic {
+  background: var(--oms-accent);
+  color: var(--oms-accent-ink);
+}
+
+.oms-adjust-lb {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--oms-muted);
+}
+
+/* ── Sheet Footer (Cancel | Title | Done/Apply) ───────────────────────────── */
+.oms-sheet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 2px;
+}
+
+.oms-footer-btn {
+  border: none;
+  background: transparent;
+  color: var(--oms-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.oms-footer-btn.is-accent {
+  color: var(--oms-accent);
+  font-weight: 700;
+}
+
+.oms-footer-btn.oms-footer-aux {
+  color: var(--oms-ink);
+  background: var(--oms-tonal);
+  padding: 5px 10px;
+  font-size: 11px;
+}
+
+.oms-footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.oms-footer-center {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.oms-footer-title {
+  font-family: var(--oms-font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--oms-ink);
+}
+
+.oms-footer-reset {
+  border: none;
+  background: transparent;
+  color: var(--oms-accent);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+/* ── Film Lab & Crop Sheet ────────────────────────────────────────────────── */
+.oms-film-top,
+.oms-crop-selects {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.oms-seg-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.oms-crop-xform {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.oms-xform-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  border: none;
+  border-radius: var(--oms-radius);
+  background: var(--oms-tonal);
+  color: var(--oms-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.oms-crop-ar-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+
+.oms-tonal-select {
+  height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--oms-radius);
+  background: var(--oms-tonal);
+  color: var(--oms-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+
+.oms-tonal-select option {
+  background: #12141a;
+  color: #f4f4f6;
+}
+
+.oms-icon-btn {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 999px;
+  background: var(--oms-tonal);
+  color: var(--oms-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.oms-icon-btn.is-active,
+.oms-icon-btn.is-fav {
+  background: var(--oms-accent);
+  color: var(--oms-accent-ink);
+}
+
+/* ── Look Strength Sub-Sheet ──────────────────────────────────────────────── */
+.oms-strength-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.oms-strength-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.oms-strength-title-row strong {
+  font-size: 14px;
+  color: var(--oms-ink);
+}
+
+.oms-stock-spec,
+.look-spec {
+  font-family: var(--oms-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  color: var(--oms-accent);
+  text-transform: uppercase;
+}
+
+.oms-strength-meta p {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--oms-muted);
+}
+
+/* ── Borderless Category Tabs (Looks + Film Print) ────────────────────────── */
+.oms-cat-tab,
+#fx-looks-cats .btn.bgh.oms-cat-tab {
+  position: relative;
+  border: none !important;
+  background: transparent !important;
+  color: var(--oms-muted) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 6px 4px 10px !important;
+  min-height: 32px !important;
+  white-space: nowrap;
+  border-radius: 0 !important;
+}
+
+.oms-cat-tab.on,
+.oms-cat-tab.is-active,
+#fx-looks-cats .btn.bgh.oms-cat-tab.on {
+  color: var(--oms-ink) !important;
+  background: transparent !important;
+}
+
+.oms-cat-tab.on::after,
+.oms-cat-tab.is-active::after,
+#fx-looks-cats .btn.bgh.oms-cat-tab.on::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--oms-accent);
+  transform: translateX(-50%);
+}
+
+.oms-cat-heart {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 6px 10px !important;
+}
+
+.oms-cat-heart.on svg {
+  fill: var(--oms-accent);
+  stroke: var(--oms-accent);
+}
+
+/* ── Unified HSL + Point Color Diagram ────────────────────────────────────── */
+.oms-hsl-hist-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.oms-hsl-hist-row #hsl-hist {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0 !important;
+}
+
+.oms-hsl-modes {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.oms-hsl-reset {
+  margin-left: auto;
+}
+
+.oms-pc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.oms-pc-chips[hidden] {
+  display: none !important;
+}
+
+.oms-pc-hint {
+  font-size: 11px;
+  color: var(--oms-muted);
+}
+
+body.mobile-fx #ff-hsl > .fx-row {
+  display: none !important;
+}
+
+/* ── 4-Tab Bottom Navigation & 6 Switchable Toolbar Styles ────────────────── */
+body.mobile-fx #fx-mobile-nav {
+  padding: 4px 8px max(6px, env(safe-area-inset-bottom)) !important;
+  background: transparent !important;
+  border-top: none !important;
+}
+
+.oms-nav-4 {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  width: 100%;
+  align-items: center;
+  gap: 4px;
+}
+
+.oms-nav-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: none;
+  background: transparent;
+  color: var(--oms-muted);
+  cursor: pointer;
+  min-height: 46px;
+  padding: 6px 4px;
+  transition: all 140ms ease;
+}
+
+.oms-nav-btn .oms-nav-dot {
+  display: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--oms-accent);
+}
+
+/* 1. bold-flat (Default) */
+html[data-toolbar="bold-flat"] body.mobile-fx #fx-mobile-nav {
+  background: #08090B !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+html[data-toolbar="bold-flat"] .oms-nav-btn {
+  border-radius: 6px;
+  font-weight: 900;
+  text-transform: uppercase;
+  font-size: 9.5px;
+  letter-spacing: 0.09em;
+}
+html[data-toolbar="bold-flat"] .oms-nav-btn.on {
+  background: var(--oms-accent);
+  color: var(--oms-accent-ink);
+}
+
+/* 2. swiss-type */
+html[data-toolbar="swiss-type"] body.mobile-fx #fx-mobile-nav {
+  background: var(--oms-bg) !important;
+  border-top: 1px solid var(--oms-rim) !important;
+}
+html[data-toolbar="swiss-type"] .oms-nav-btn .fx-nav-ic {
+  display: none;
+}
+html[data-toolbar="swiss-type"] .oms-nav-btn {
+  font-family: var(--oms-font-display);
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-top: 3px solid transparent;
+}
+html[data-toolbar="swiss-type"] .oms-nav-btn.on {
+  color: var(--oms-ink);
+  border-top-color: var(--oms-accent);
+}
+
+/* 3. fuji-tactile */
+html[data-toolbar="fuji-tactile"] .oms-nav-4 {
+  background: #101216;
+  border-radius: 10px;
+  padding: 4px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+html[data-toolbar="fuji-tactile"] .oms-nav-btn {
+  font-family: var(--oms-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-radius: 7px;
+}
+html[data-toolbar="fuji-tactile"] .oms-nav-btn.on {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--oms-ink);
+}
+html[data-toolbar="fuji-tactile"] .oms-nav-btn.on .oms-nav-dot {
+  display: block;
+  box-shadow: 0 0 6px var(--oms-accent);
+}
+
+/* 4. liquid-capsule */
+html[data-toolbar="liquid-capsule"] .oms-nav-4 {
+  background: var(--oms-surface);
+  backdrop-filter: blur(var(--oms-blur)) saturate(1.6);
+  -webkit-backdrop-filter: blur(var(--oms-blur)) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  padding: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+html[data-toolbar="liquid-capsule"] .oms-nav-btn {
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+html[data-toolbar="liquid-capsule"] .oms-nav-btn.on {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--oms-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* 5. expanding-pill */
+html[data-toolbar="expanding-pill"] .oms-nav-4 {
+  display: flex !important;
+  justify-content: space-around;
+}
+html[data-toolbar="expanding-pill"] .oms-nav-btn {
+  flex-direction: row;
+  border-radius: 999px;
+  padding: 8px 12px;
+  min-height: 38px;
+}
+html[data-toolbar="expanding-pill"] .oms-nav-btn:not(.on) .oms-nav-lb {
+  display: none;
+}
+html[data-toolbar="expanding-pill"] .oms-nav-btn.on {
+  background: #F4F3EE;
+  color: #090A0D;
+  font-size: 11.5px;
+  font-weight: 700;
+  gap: 6px;
+  padding: 8px 16px;
+}
+
+/* 6. pure-minimal */
+html[data-toolbar="pure-minimal"] body.mobile-fx #fx-mobile-nav {
+  background: var(--oms-bg) !important;
+}
+html[data-toolbar="pure-minimal"] .oms-nav-btn {
+  font-size: 10px;
+  font-weight: 600;
+}
+html[data-toolbar="pure-minimal"] .oms-nav-btn.on {
+  color: var(--oms-ink);
+}
+html[data-toolbar="pure-minimal"] .oms-nav-btn.on .oms-nav-dot {
+  display: block;
+}
+
+/* ── Modernized Borderless Gallery Contact Sheet (#mlib) ──────────────────── */
+#mlib .top.oms-gal-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--oms-surface);
+  backdrop-filter: blur(var(--oms-blur)) saturate(1.4);
+  -webkit-backdrop-filter: blur(var(--oms-blur)) saturate(1.4);
+  border-bottom: 1px solid var(--oms-rim);
+  overflow: hidden;
+}
+
+#mlib .top.oms-gal-top .wm {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+
+#mlib .top.oms-gal-top .vtog button {
+  padding: 0 8px;
+  font-size: 10.5px;
+  min-height: 28px;
+}
+
+#mlib .oms-count {
+  font-family: var(--oms-font-mono);
+  font-size: 10.5px;
+  color: var(--oms-muted);
+  margin-right: auto;
+  flex-shrink: 0;
+}
+
+@media (max-width: 400px) {
+  #mlib .top.oms-gal-top .wm {
+    font-size: 12px;
+  }
+  #mlib .top.oms-gal-top .vtog {
+    display: none;
+  }
+}
+
+#mlib .oms-gal-ic {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 999px;
+  border: none !important;
+  background: var(--oms-tonal) !important;
+  color: var(--oms-ink) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+  cursor: pointer;
+}
+
+#mlib .oms-gal-ic.is-on {
+  background: var(--oms-accent) !important;
+  color: var(--oms-accent-ink) !important;
+}
+
+#mlib .oms-gal-ic.is-on svg {
+  fill: currentColor;
+}
+
+#mlib .mh {
+  border-bottom: none !important;
+  padding: 6px 10px !important;
+}
+
+#mlib .mh button {
+  border: none !important;
+  border-radius: 999px !important;
+  background: var(--oms-tonal) !important;
+  min-height: 48px !important;
+  min-width: 48px !important;
+  padding: 0 16px !important;
+  font-size: 12px !important;
+}
+
+#mlib .mh button.pri {
+  background: var(--oms-accent) !important;
+  color: var(--oms-accent-ink) !important;
+}
+
+#mlib .grid {
+  gap: 2px !important;
+  padding: 2px !important;
+}
+
+.oms-add-tile {
+  aspect-ratio: 1;
+  border: none !important;
+  border-radius: 0 !important;
+  background: rgba(255, 255, 255, 0.045) !important;
+  color: var(--oms-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  width: 100%;
+  height: 100%;
+}
+
+.oms-add-tile svg {
+  color: var(--oms-accent);
+}
+
+/* ── Desktop Theme Palette Button ─────────────────────────────────────────── */
+.oms-desk-palette {
+  border: none !important;
+  background: var(--oms-tonal) !important;
+  border-radius: 999px !important;
+  color: var(--oms-ink) !important;
+}
+
+/* ── Interface & Toolbar Showcase Modal ───────────────────────────────────── */
+.oms-theme-modal-ov {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.68);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@media (min-width: 720px) {
+  .oms-theme-modal-ov { align-items: center; }
+}
+
+.oms-theme-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid var(--oms-rim);
+  background: #0D0F14;
+  color: #F4F4F6;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.oms-theme-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.oms-theme-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.oms-theme-head p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--oms-muted);
+}
+
+.oms-theme-section h3 {
+  margin: 0 0 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--oms-muted);
+}
+
+.oms-theme-grid,
+.oms-tb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .oms-theme-grid,
+  .oms-tb-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.oms-theme-card,
+.oms-tb-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: none;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.oms-theme-card.is-active,
+.oms-tb-card.is-active {
+  background: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 0 0 1px var(--oms-accent);
+}
+
+.oms-theme-swatch {
+  position: relative;
+  height: 44px;
+  overflow: hidden;
+  display: block;
+}
+
+.oms-theme-swatch-bar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 12px;
+}
+
+.oms-theme-swatch-dot {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.oms-theme-swatch-pill {
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  width: 28px;
+  height: 10px;
+  border-radius: 999px;
+}
+
+.oms-theme-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.oms-theme-meta strong {
+  font-size: 12.5px;
+}
+
+.oms-theme-meta small {
+  font-size: 10.5px;
+  color: var(--oms-muted);
+}
+
+.oms-active-dot {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--oms-accent);
+  opacity: 0;
+}
+
+.oms-theme-card.is-active .oms-active-dot,
+.oms-tb-card.is-active .oms-active-dot {
+  opacity: 1;
+}
+
+.oms-tb-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 6px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 8.5px;
+}
+
+.oms-tb-p-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  color: rgba(255, 255, 255, 0.48);
+  font-style: normal;
+}
+
+.oms-tb-p-item em {
+  font-style: normal;
+}
+
+.oms-tb-p-item i {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.oms-tb-p-item.is-on {
+  background: var(--oms-accent);
+  color: var(--oms-accent-ink);
+  font-weight: 700;
+}
+
+/* ── Unboxed Clean Dialogs ────────────────────────────────────────────────── */
+.phone-dialog button {
+  border: none !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  border-radius: var(--oms-radius) !important;
+}

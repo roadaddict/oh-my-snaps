@@ -365,6 +365,8 @@ function fxSection(name,noSheet){
   if(mob){
     document.getElementById('fx-nav-looks')?.classList.toggle('on',name==='looks');
     document.getElementById('fx-nav-crop')?.classList.toggle('on',name==='crop');
+    document.getElementById('fx-nav-adjust')?.classList.toggle('on',name!=='looks'&&name!=='crop'&&name!=='grain'&&name!=='hal'&&name!=='bloom'&&name!=='art');
+    document.getElementById('fx-nav-film')?.classList.toggle('on',name==='grain'||name==='hal'||name==='bloom'||name==='art');
     document.getElementById('fx-nav-tools')?.classList.toggle('on',name!=='looks'&&name!=='crop');
   }
   const isActive=cards.some(c=>c.classList.contains('sec-active'));
