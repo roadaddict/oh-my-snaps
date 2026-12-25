@@ -33,13 +33,13 @@ function csFirstEditCompareDemo(){
 function csFirstEditFinish(){if(csFirstEditStage()!=='export')return false;csFirstEditSetStage('complete');return true;}
 function tourMaybeShow(){
   if(window.__csCoiReloadExpected)return;
+  if(document.body.classList.contains('mobile-fx')||document.body.classList.contains('oms-unified')||window.innerWidth<=700||(window.MobileLibrary&&window.MobileLibrary.isOpen()))return;
   try{
     if(localStorage.getItem(_TOUR_KEY))return;
     if(typeof fxImages!=='undefined'&&fxImages&&fxImages.length)return; // already mid-session, not a new user
     localStorage.setItem(_TOUR_KEY,'1');localStorage.setItem('chromasmith-newuser-v2','1');
     document.body.classList.add('cs-adv-hidden');
   }catch(e){return;}
-  if(document.body.classList.contains('mobile-fx')||window.innerWidth<=700||(window.MobileLibrary&&window.MobileLibrary.isOpen()))return;
   _csModal('Welcome to <span class="cs-nowrap">Oh My Snaps</span>',tourHtml());
   tourBind();
 }

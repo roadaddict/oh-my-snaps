@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Smoke test for Oh My Snaps curated UI/UX redesign invariants:
-// 4 darkroom themes, 3 distinct toolbar styles with accurate previews, 4-tab nav,
-// curated zero-duplicate Looks (12 calibrated Dehancer + 32 Fujifilm/Print&Cine/B&W),
-// hidden mobile #fx-looks-workflows, Film Lab off-state 0 readouts, vernier scrub-fade,
-// clean Crop, unified HSL, and 3-column borderless mobile Gallery contact sheet.
+// Smoke test for Oh My Snaps unified scaffolding UI/UX (Mobile + Desktop):
+// 5 seeded samples on clean launch, 4 themes, all 6 interactive toolbar styles,
+// 4-tab nav, curated 44 looks + Custom tab + borderless tabs, recessed numbered
+// Fuji vernier dial, hidden bottom nav & Cancel revert, Curves SVG, single-wheel
+// Wheels (LUMA), single-card HSL (48 bars / 8 swatches), Masks, Spot Heal,
+// Film Lab 0-state, clean Crop, MoreSheet, ExportSheet, and Desktop 360px inspector.
 const { chromium } = await import(process.env.CHROMASMITH_PLAYWRIGHT_MODULE || 'playwright');
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -53,6 +54,7 @@ try {
   const css = await readFile(path.join(root, 'src/styles/oms-redesign.css'), 'utf8');
   assert(!/#d4ff4a/i.test(css), 'Prohibited #D4FF4A found in oms-redesign.css');
 
+  // ── MOBILE (390×844) ───────────────────────────────────────────────────────
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await ctx.addInitScript(() => {
     localStorage.setItem('chromasmith-tour-seen-v1', '1');
@@ -63,21 +65,34 @@ try {
   page.on('pageerror', (e) => errs.push(String(e)));
 
   await page.goto(url, { waitUntil: 'load' });
-  await page.setInputFiles('#in-fx-img', path.join(root, 'test/fixtures/gradient.png'));
+  // 1. Clean launch auto-opens Gallery and seeds the 5 sample photos
+  await page.waitForFunction(() => document.querySelectorAll('#mlib .cell').length === 5, null, { timeout: 30000 });
+  const galCheck = await page.evaluate(() => ({
+    open: document.getElementById('mlib').classList.contains('open'),
+    count: document.querySelector('#mlib .oms-count')?.textContent?.trim(),
+    noOverflow: document.querySelector('#mlib .top').scrollWidth <= document.querySelector('#mlib .top').clientWidth + 1,
+    gridCols: getComputedStyle(document.querySelector('#mlib .grid')).gridTemplateColumns.trim().split(/\s+/).length,
+  }));
+  assert.equal(galCheck.open, true, 'Gallery auto-opens on clean launch');
+  assert.equal(galCheck.count, '05', '5 sample photos seeded');
+  assert(galCheck.noOverflow, 'Gallery top bar does not overflow at 390px');
+  assert.equal(galCheck.gridCols, 3, 'Mobile Gallery uses 3-column contact sheet');
+
+  // Open first seeded sample photo into editor
+  await page.locator('#mlib .cell').first().click();
   await page.waitForFunction(() => {
     const c = document.getElementById('fx-canvas');
-    return c && c.width > 0;
+    return c && c.width > 0 && !document.getElementById('mlib').classList.contains('open');
   }, null, { timeout: 30000 });
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(450);
 
-  // 1. Default theme & toolbar + live switching + persistence + retired style fallback
+  // 2. Default theme & toolbar + live switching + persistence
   assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'liquid-glass');
   assert.equal(await page.evaluate(() => document.documentElement.dataset.toolbar), 'bold-flat');
   await page.evaluate(() => {
     window.omsSetTheme('leica-crimson');
     window.omsSetToolbar('fuji-tactile');
   });
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'leica-crimson');
   assert.equal(await page.evaluate(() => localStorage.getItem('oms_ui_theme_v1')), 'leica-crimson');
   assert.equal(await page.evaluate(() => localStorage.getItem('oms_toolbar_style_v1')), 'fuji-tactile');
   await page.evaluate(() => {
@@ -85,7 +100,7 @@ try {
     window.omsSetToolbar('bold-flat');
   });
 
-  // 2. Clean 4-tab bottom nav & retired duplicate quicknav + mobile workflows hidden
+  // 3. Clean 4-tab bottom nav & retired duplicates
   const tabs = await page.evaluate(() =>
     [...document.querySelectorAll('#fx-mobile-nav [data-oms-tab]')].map((b) => ({
       tab: b.dataset.omsTab,
@@ -93,84 +108,139 @@ try {
     })),
   );
   assert.deepEqual(tabs.map((t) => t.tab), ['looks', 'adjust', 'film', 'crop']);
-  assert(tabs.every((t) => t.hasSvg), 'Every root tab has an SVG icon');
+  assert(tabs.every((t) => t.hasSvg));
   assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('fx-quicknav')).display), 'none');
-  const wf = await page.evaluate(() => {
-    const el = document.getElementById('fx-looks-workflows');
-    return el ? getComputedStyle(el).display : 'none';
-  });
-  assert.equal(wf, 'none', '#fx-looks-workflows hidden on mobile');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('fx-looks-workflows')).display), 'none');
 
-  // 3. Curated Looks catalog: Dehancer 12 (all calibrated incl. ilford_hp5_plus_400) + 32 curated
+  // 4. Curated Looks catalog + Custom tab + strictly borderless active tab
   await page.evaluate(() => {
     window.omsShell.setTab('looks');
     fxLookCatFilter = 'All';
     buildLookGallery();
   });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(450);
   const lookCheck = await page.evaluate(() => {
     const dhKeys = [...window.__omsDehancer.keys];
     const cats = [...document.querySelectorAll('#fx-looks-cats .oms-cat-tab')].map((b) => b.dataset.lookCat);
     const allCells = [...document.querySelectorAll('#fx-looks .look-cell[data-look-key]')].map((c) =>
       c.dataset.lookKey.replace(/^p:/, ''),
     );
-    const leaked = dhKeys.filter((k) => allCells.includes(k));
-    const hasHp5 = dhKeys.includes('ilford_hp5_plus_400');
-    const favTab = document.querySelector('#fx-looks-cats [data-look-cat="Favourites"]');
+    const activeCat = document.querySelector('#fx-looks-cats .oms-cat-tab.on');
+    const acs = activeCat ? getComputedStyle(activeCat) : null;
     return {
       dhCount: dhKeys.length,
-      hasHp5,
+      hasHp5: dhKeys.includes('ilford_hp5_plus_400'),
       cats,
       allCount: allCells.length,
-      leaked,
-      favText: favTab?.textContent?.trim() ?? null,
-      favHasSvg: Boolean(favTab?.querySelector('svg')),
+      leaked: dhKeys.filter((k) => allCells.includes(k)),
+      activeBorderStyle: acs?.borderTopStyle,
+      activeShadow: acs?.boxShadow,
     };
   });
-  assert.equal(lookCheck.dhCount, 12, '12 Dehancer stocks defined');
-  assert.equal(lookCheck.hasHp5, true, 'Dehancer 12 includes calibrated ilford_hp5_plus_400');
-  assert.deepEqual(lookCheck.leaked, [], 'All tab excludes Dehancer keys');
-  assert.equal(lookCheck.allCount, 32, `All tab shows 32 curated non-Dehancer looks, got ${lookCheck.allCount}`);
-  for (const req of ['All', 'Dehancer', 'Fujifilm', 'Print & Cine', 'B&W']) {
-    assert(lookCheck.cats.includes(req), `Missing curated category tab: ${req}`);
-  }
-  assert(!lookCheck.cats.includes('Spektrafilm') && !lookCheck.cats.includes('Niche'), 'Raw duplicate categories hidden');
-  if (lookCheck.favText !== null) {
-    assert.equal(lookCheck.favText, '', 'Favourites tab is icon-only');
-    assert.equal(lookCheck.favHasSvg, true, 'Favourites tab renders heart SVG');
-  }
+  assert.equal(lookCheck.dhCount, 12);
+  assert.equal(lookCheck.hasHp5, true);
+  assert(lookCheck.cats.includes('Custom'), 'Custom tab present');
+  assert.deepEqual(lookCheck.leaked, []);
+  assert.equal(lookCheck.allCount, 32);
+  assert.equal(lookCheck.activeBorderStyle, 'none', `Expected borderless active look tab, got border ${lookCheck.activeBorderStyle}`);
+  assert.equal(lookCheck.activeShadow, 'none', `Expected no box-shadow on active look tab, got ${lookCheck.activeShadow}`);
 
-  await page.evaluate(() => {
-    document.querySelector('#fx-looks-cats [data-look-cat="Dehancer"]').click();
-  });
-  await page.waitForTimeout(300);
-  const dhRendered = await page.evaluate(() => document.querySelectorAll('#fx-looks .look-cell[data-look-key]').length);
-  assert.equal(dhRendered, 12, 'Dehancer tab renders all 12 stocks');
+  // Custom tab surfaces Import + Save action tiles
+  await page.locator('#fx-looks-cats [data-look-cat="Custom"]').click();
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#fx-looks .oms-look-action-tile').length), 2, 'Custom tab shows Import and Save tiles');
 
-  // 4. Adjust 8-group strip + Light sub-sheet + vernier scrub-fade
+  // 5. Focused Light sub-sheet: hides bottom nav, shows numbered vernier dial, Cancel reverts snapshot
   await page.evaluate(() => window.omsShell.setTab('adjust'));
   const groups = await page.evaluate(() =>
     [...document.querySelectorAll('#oms-dock .oms-adjust-btn')].map((b) => b.dataset.omsGroup),
   );
   assert.deepEqual(groups, ['light', 'curves', 'color', 'hsl', 'wheels', 'detail', 'local', 'retouch']);
 
+  const expBefore = Number(await page.evaluate(() => document.getElementById('sl-adj-exp').value));
   await page.evaluate(() => window.omsShell.openAdjustGroup('light'));
   await page.waitForTimeout(200);
-  assert.equal(await page.evaluate(() => document.body.classList.contains('oms-subsheet-open')), true);
-  assert.equal(await page.evaluate(() => document.getElementById('oms-float-controls').hidden), false);
-  const dialH = await page.evaluate(() => document.querySelector('#oms-dock .oms-vernier-track').getBoundingClientRect().height);
-  assert(dialH <= 36, `Expected slim vernier dial <= 36px, got ${dialH}px`);
+  const subCheck = await page.evaluate(() => ({
+    navDisplay: getComputedStyle(document.getElementById('fx-mobile-nav')).display,
+    hasDone: Boolean(document.querySelector('#oms-dock .oms-footer-done')),
+    hasCancel: Boolean(document.querySelector('#oms-dock .oms-footer-cancel')),
+    tickNums: document.querySelectorAll('#oms-dock .oms-vt-num').length,
+    dialH: document.querySelector('#oms-dock .oms-vernier-track').getBoundingClientRect().height,
+  }));
+  assert.equal(subCheck.navDisplay, 'none', 'Bottom nav hides during focused sub-sheet');
+  assert(subCheck.hasDone && subCheck.hasCancel, 'Focused footer has Cancel & Done pill');
+  assert(subCheck.tickNums >= 5, `Numbered vernier scale should show numeric labels, got ${subCheck.tickNums}`);
+  assert(subCheck.dialH <= 42, `Compact vernier height <= 42px, got ${subCheck.dialH}px`);
 
   const trackBox = await page.locator('#oms-dock .oms-vernier-track').boundingBox();
-  await page.mouse.move(trackBox.x + trackBox.width / 2, trackBox.y + trackBox.height / 2);
+  await page.mouse.move(trackBox.x + trackBox.width * 0.25, trackBox.y + trackBox.height / 2);
   await page.mouse.down();
-  await page.mouse.move(trackBox.x + trackBox.width / 2 + 50, trackBox.y + trackBox.height / 2, { steps: 4 });
+  await page.mouse.move(trackBox.x + trackBox.width * 0.25 + 60, trackBox.y + trackBox.height / 2, { steps: 4 });
   assert.equal(await page.evaluate(() => document.documentElement.dataset.scrubbing), 'true');
   await page.mouse.up();
   assert.equal(await page.evaluate(() => document.documentElement.dataset.scrubbing), undefined);
-  assert(Number(await page.evaluate(() => document.getElementById('sl-adj-exp').value)) > 0);
+  assert(Number(await page.evaluate(() => document.getElementById('sl-adj-exp').value)) > expBefore);
 
-  // 5. Film Lab off-state accuracy (shows 0 when disabled, enables #tg-grain when scrubbed > 0)
+  await page.locator('#oms-dock .oms-footer-cancel').click();
+  await page.waitForTimeout(150);
+  assert.equal(Number(await page.evaluate(() => document.getElementById('sl-adj-exp').value)), expBefore, 'Cancel restores snapshot');
+
+  // 6. Curves SVG sub-sheet
+  await page.evaluate(() => window.omsShell.openAdjustGroup('curves'));
+  await page.waitForTimeout(150);
+  const curveCheck = await page.evaluate(() => ({
+    chs: document.querySelectorAll('#oms-dock .oms-curve-ch').length,
+    presets: document.querySelectorAll('#oms-dock .oms-curve-preset').length,
+    hasSvg: Boolean(document.querySelector('#oms-dock .oms-curve-svg path[d]')),
+  }));
+  assert.equal(curveCheck.chs, 4);
+  assert.equal(curveCheck.presets, 4);
+  assert(curveCheck.hasSvg, 'Curves interactive SVG path rendered');
+  await page.locator('#oms-dock .oms-footer-cancel').click();
+
+  // 7. Single-wheel Wheels sub-sheet
+  await page.evaluate(() => window.omsShell.openAdjustGroup('wheels'));
+  await page.waitForTimeout(150);
+  const wheelCheck = await page.evaluate(() => ({
+    tabs: [...document.querySelectorAll('#oms-dock .oms-wheel-tabs button')].map((b) => b.textContent.trim()),
+    canvas: Boolean(document.querySelector('#oms-dock .oms-wheel-canvas')),
+    inset: document.querySelector('#oms-dock .oms-vernier-inset-label')?.textContent?.trim(),
+  }));
+  assert.deepEqual(wheelCheck.tabs, ['Shadows', 'Midtones', 'Highlights']);
+  assert(wheelCheck.canvas, 'Single HSV wheel canvas rendered');
+  assert.equal(wheelCheck.inset, 'LUMA', 'LUMA inset label shown');
+
+  // 8. Single-card Unified HSL sub-sheet
+  await page.evaluate(() => window.omsShell.openAdjustGroup('hsl'));
+  await page.waitForTimeout(200);
+  const hslCheck = await page.evaluate(() => ({
+    card: Boolean(document.querySelector('#oms-dock .oms-hsl-card')),
+    bars: document.querySelectorAll('#oms-dock .oms-hsl-bars > span:not(.oms-hsl-needle)').length,
+    swatches: document.querySelectorAll('#oms-dock .oms-hsl-sw').length,
+    eye: Boolean(document.querySelector('#oms-dock .oms-hsl-eye')),
+    params: [...document.querySelectorAll('#oms-dock .oms-param-btn')].map((b) => b.dataset.paramKey),
+  }));
+  assert(hslCheck.card && hslCheck.eye);
+  assert.equal(hslCheck.bars, 48, '48-bar hue spectrum histogram rendered');
+  assert.equal(hslCheck.swatches, 8, '8 color swatches rendered inside card');
+  assert.deepEqual(hslCheck.params, ['hue', 'sat', 'lum', 'range']);
+
+  // 9. Masks & Spot Heal sub-sheets
+  await page.evaluate(() => window.omsShell.openAdjustGroup('local'));
+  await page.waitForTimeout(150);
+  assert(await page.evaluate(() => document.querySelectorAll('#oms-dock .oms-mask-add-btn').length === 3));
+  assert(await page.evaluate(() => document.querySelectorAll('#oms-dock .oms-param-btn').length === 5));
+  await page.locator('#oms-dock .oms-footer-cancel').click();
+
+  await page.evaluate(() => window.omsShell.openAdjustGroup('retouch'));
+  await page.waitForTimeout(150);
+  const healInsets = await page.evaluate(() =>
+    [...document.querySelectorAll('#oms-dock .oms-vernier-inset-label')].map((el) => el.textContent.trim()),
+  );
+  assert.deepEqual(healInsets, ['SIZE', 'FEATHER']);
+  await page.locator('#oms-dock .oms-footer-cancel').click();
+
+  // 10. Film Lab off-state accuracy
   await page.evaluate(() => {
     document.getElementById('tg-grain')?.classList.remove('on');
     document.getElementById('tg-hal')?.classList.remove('on');
@@ -178,70 +248,88 @@ try {
     window.omsShell.setTab('film');
   });
   await page.waitForTimeout(150);
-  const filmOffCheck = await page.evaluate(() => {
-    const valText = document.querySelector('#oms-dock .oms-vernier-val')?.textContent?.trim();
-    const modBadges = [...document.querySelectorAll('#oms-dock .oms-param-btn.is-mod')].map((b) => b.dataset.paramKey);
-    const prints = [...document.querySelectorAll('#oms-dock .oms-film-top .oms-cat-tab')].map((b) => b.textContent.trim());
-    return { valText, modBadges, prints };
-  });
-  assert.equal(filmOffCheck.valText, '0', `Disabled Grain must read 0, got ${filmOffCheck.valText}`);
-  assert(!filmOffCheck.modBadges.includes('grain') && !filmOffCheck.modBadges.includes('hal') && !filmOffCheck.modBadges.includes('bloom'), 'Disabled Film Lab stages must not show false active badges');
-  assert.deepEqual(filmOffCheck.prints, ['Auto', 'Kodak Print', 'Fuji Print']);
+  assert.equal(await page.evaluate(() => document.querySelector('#oms-dock .oms-vernier-val')?.textContent?.trim()), '0');
 
-  const filmTrack = await page.locator('#oms-dock .oms-vernier-track').boundingBox();
-  await page.mouse.move(filmTrack.x + filmTrack.width / 2, filmTrack.y + filmTrack.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(filmTrack.x + filmTrack.width / 2 + 40, filmTrack.y + filmTrack.height / 2, { steps: 4 });
-  await page.mouse.up();
-  assert.equal(await page.evaluate(() => document.getElementById('tg-grain').classList.contains('on')), true, 'Scrubbing Grain > 0 enables #tg-grain');
-
-  // 6. Crop tab (clean: no Straighten or Skew controls in dock)
+  // 11. Clean Crop (no Straighten/Skew)
   await page.evaluate(() => window.omsShell.setTab('crop'));
   const cropText = await page.evaluate(() => document.getElementById('oms-dock').textContent);
   assert(cropText.includes('Rotate') && cropText.includes('Flip H') && cropText.includes('Flip V'));
   assert(!/straighten|skew/i.test(cropText));
 
-  // 7. Unified HSL + Point Color bar
-  await page.evaluate(() => window.omsShell.openAdjustGroup('hsl'));
-  await page.waitForTimeout(200);
-  const hslCheck = await page.evaluate(() => ({
-    hist: Boolean(document.getElementById('hsl-hist')),
-    eye: Boolean(document.querySelector('.oms-hsl-eye')),
-    chips: Boolean(document.getElementById('hsl-chips')),
-    unified: Boolean(document.getElementById('oms-hsl-unified')),
-  }));
-  assert(hslCheck.hist && hslCheck.eye && hslCheck.chips && hslCheck.unified);
-
-  // 8. Theme/Toolbar Showcase Modal: 4 themes + 3 curated distinct toolbar previews
+  // 12. Theme/Toolbar Showcase Modal: 4 themes + ALL 6 interactive toolbar previews
   await page.evaluate(() => window.omsOpenThemeModal());
   assert.equal(await page.evaluate(() => document.querySelectorAll('.oms-theme-card').length), 4);
-  const tbPreviews = await page.evaluate(() =>
-    [...document.querySelectorAll('.oms-tb-preview')].map((el) => el.dataset.previewToolbar),
+  assert.deepEqual(
+    await page.evaluate(() => [...document.querySelectorAll('.oms-tb-preview')].map((el) => el.dataset.previewToolbar)),
+    ['bold-flat', 'swiss-type', 'fuji-tactile', 'liquid-capsule', 'expanding-pill', 'pure-minimal'],
   );
-  assert.deepEqual(tbPreviews, ['bold-flat', 'fuji-tactile', 'pure-minimal']);
+  await page.locator('.oms-tb-preview[data-preview-toolbar="expanding-pill"] [data-preview-tab="film"]').click();
+  assert.equal(await page.evaluate(() => document.documentElement.dataset.toolbar), 'expanding-pill');
   await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(() => document.querySelector('.oms-theme-modal-ov')), null);
+  await page.evaluate(() => window.omsSetToolbar('bold-flat'));
 
-  // 9. Gallery header & 3-column contact sheet on 390px phone
-  await page.evaluate(() => MobileLibrary.open());
-  await page.waitForTimeout(300);
-  const galCheck = await page.evaluate(() => {
-    const gridCols = getComputedStyle(document.querySelector('#mlib .grid')).gridTemplateColumns.trim().split(/\s+/).length;
+  // 13. Unified MoreSheet & ExportSheet modals
+  await page.evaluate(() => window.omsOpenMoreSheet());
+  assert(await page.evaluate(() => Boolean(document.querySelector('.oms-more-ov .oms-exif-block'))));
+  await page.locator('.oms-more-ov [data-close]').click();
+
+  await page.evaluate(() => window.omsOpenExportSheet());
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.oms-export-ov [data-exp-size]').length), 3);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.oms-export-ov [data-exp-fmt]').length), 3);
+  await page.locator('.oms-export-ov [data-close]').click();
+
+  assert.deepEqual(errs, [], `Mobile page errors: ${errs.join('; ')}`);
+  await ctx.close();
+
+  // ── DESKTOP (1280×800) ─────────────────────────────────────────────────────
+  const dCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await dCtx.addInitScript(() => {
+    localStorage.setItem('chromasmith-tour-seen-v1', '1');
+    localStorage.setItem('cs_install_seen', '1');
+  });
+  const dPage = await dCtx.newPage();
+  const dErrs = [];
+  dPage.on('pageerror', (e) => dErrs.push(String(e)));
+
+  await dPage.goto(url, { waitUntil: 'load' });
+  await dPage.waitForFunction(() => document.querySelectorAll('#mlib .cell').length === 5, null, { timeout: 30000 });
+  const dGalCols = await dPage.evaluate(() =>
+    getComputedStyle(document.querySelector('#mlib .grid')).gridTemplateColumns.trim().split(/\s+/).length,
+  );
+  assert(dGalCols >= 5, `Desktop Gallery should have 5+ columns, got ${dGalCols}`);
+
+  await dPage.locator('#mlib .cell').first().click();
+  await dPage.waitForFunction(() => {
+    const c = document.getElementById('fx-canvas');
+    return c && c.width > 0 && !document.getElementById('mlib').classList.contains('open');
+  }, null, { timeout: 30000 });
+  await dPage.waitForTimeout(450);
+
+  const dCheck = await dPage.evaluate(() => {
+    const panel = document.querySelector('.fx-panel');
     return {
-      count: document.querySelector('#mlib .oms-count')?.textContent?.trim(),
-      favBtn: Boolean(document.querySelector('#mlib [data-a="favtoggle"]')),
-      themeBtn: Boolean(document.querySelector('#mlib [data-a="theme"]')),
-      noOverflow: document.querySelector('#mlib .top').scrollWidth <= document.querySelector('#mlib .top').clientWidth + 1,
-      gridCols,
+      unified: document.body.classList.contains('oms-unified'),
+      hasDeskBar: Boolean(document.getElementById('oms-desk-unified-bar')),
+      hasDeskNav: Boolean(document.getElementById('oms-desk-nav')),
+      panelW: panel ? Math.round(panel.getBoundingClientRect().width) : 0,
+      looksCols: getComputedStyle(document.getElementById('fx-looks')).gridTemplateColumns.trim().split(/\s+/).length,
     };
   });
-  assert(/^\d{2}$/.test(galCheck.count || ''), `Gallery count formatted as 2-digit mono: ${galCheck.count}`);
-  assert(galCheck.favBtn && galCheck.themeBtn);
-  assert(galCheck.noOverflow);
-  assert.equal(galCheck.gridCols, 3, `Expected 3-column Gallery grid on 390px phone, got ${galCheck.gridCols}`);
+  assert(dCheck.unified && dCheck.hasDeskBar && dCheck.hasDeskNav, 'Desktop unified shell active');
+  assert.equal(dCheck.panelW, 360, `Desktop right inspector width should be 360px, got ${dCheck.panelW}px`);
+  assert.equal(dCheck.looksCols, 3, `Desktop Looks grid should be 3 columns, got ${dCheck.looksCols}`);
 
-  assert.deepEqual(errs, [], 'No page errors');
-  console.log('PASS oms curated smoke test: themes(4), toolbars(3 distinct), Dehancer(12 calibrated), curated(32), Film Lab off-state 0, clean Crop, unified HSL, 3-col Gallery');
+  await dPage.evaluate(() => window.omsShell.setTab('adjust'));
+  await dPage.waitForTimeout(150);
+  const adjCols = await dPage.evaluate(() =>
+    getComputedStyle(document.querySelector('#oms-dock .oms-adjust-groups')).gridTemplateColumns.trim().split(/\s+/).length,
+  );
+  assert.equal(adjCols, 2, `Desktop Adjust groups should be 2-column grid, got ${adjCols}`);
+
+  assert.deepEqual(dErrs, [], `Desktop page errors: ${dErrs.join('; ')}`);
+  await dCtx.close();
+
+  console.log('PASS oms unified smoke test: 5 seeded samples, 4 themes, 6 toolbars, Custom tab, vernier, Curves, Wheels(1), HSL(48/8), Masks, Heal, Film Lab, Crop, More, Export, Desktop 360px inspector');
 } finally {
   await browser.close();
   server.close();

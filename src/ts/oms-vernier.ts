@@ -1,5 +1,6 @@
 /**
- * Slim tactile Fuji-style vernier dial + borderless single-line ParamStrip.
+ * Slim tactile Fuji-style recessed numbered vernier dial + borderless single-line
+ * ParamStrip.
  *
  * Drives existing WebGL2 DOM sliders (`#sl-*`) directly with zero extra pixel
  * math or canvas readbacks, and toggles `document.documentElement.dataset.scrubbing`
@@ -20,13 +21,14 @@ export interface OmsParamSpec {
   readonly min?: number;
   readonly max?: number;
   readonly spectrum?: string;
+  readonly getValue?: () => number;
   readonly onInput?: (value: number) => void;
   readonly formatValue?: (value: number) => string;
 }
 
 export interface OmsVernierController {
   readonly el: HTMLElement;
-  setSpec: (spec: OmsParamSpec) => void;
+  setSpec: (spec: OmsParamSpec, insetLabel?: string) => void;
   sync: () => void;
 }
 
@@ -96,12 +98,12 @@ function readSliderBounds(spec: OmsParamSpec): {
   val: number;
   def: number;
 } {
-  const el = document.getElementById(spec.sliderId) as HTMLInputElement | null;
+  const el = spec.sliderId ? (document.getElementById(spec.sliderId) as HTMLInputElement | null) : null;
   const min = spec.min ?? (el ? parseFloat(el.min) || 0 : -100);
   const max = spec.max ?? (el ? parseFloat(el.max) || 100 : 100);
   const step = spec.step ?? (el && el.step ? parseFloat(el.step) || 1 : 1);
   const def = spec.toggleDriven ? 0 : (spec.defaultValue ?? (el ? parseFloat(el.defaultValue) || 0 : 0));
-  const rawVal = el ? parseFloat(el.value) || 0 : def;
+  const rawVal = spec.getValue ? spec.getValue() : (el ? parseFloat(el.value) || 0 : def);
   const val = spec.toggleDriven && !isStageEnabled(spec) ? 0 : rawVal;
   return { min, max, step, val, def };
 }
@@ -138,7 +140,7 @@ function disableStageIfIdle(spec: OmsParamSpec): void {
 
 export function formatParamValue(spec: OmsParamSpec, val: number): string {
   if (spec.formatValue) return spec.formatValue(val);
-  const rounded = Math.abs(spec.step ?? 1) < 1 ? val.toFixed(1) : String(Math.round(val));
+  const rounded = Math.abs(spec.step ?? 1) < 1 ? val.toFixed(2) : String(Math.round(val));
   const prefix = (spec.min ?? -100) < 0 && val > 0 ? '+' : '';
   return `${prefix}${rounded}${spec.unit ?? ''}`;
 }
@@ -269,29 +271,48 @@ export function createParamStrip(
   return { el, setParams, sync };
 }
 
+/**
+ * Compute crisp numbered scale ticks matching the reference recessed Fuji dial:
+ * major ticks with numeric labels every `majorStep`, plus 3 minor ticks between.
+ */
+function buildRulerScale(ruler: HTMLElement, min: number, max: number): { unitPx: number; ticks: number } {
+  ruler.innerHTML = '';
+  const span = Math.max(1, max - min);
+  const majorStep = span <= 25 ? 5 : span <= 60 ? 10 : 20;
+  const minorPerMajor = 4; // 3 minor ticks between each pair of major ticks
+  const minorStep = majorStep / minorPerMajor;
+  const totalSteps = Math.round(span / minorStep);
+  const unitPx = span <= 60 ? 14 : 9.5; // px per minor tick (comfortable physical feel)
+
+  for (let i = 0; i <= totalSteps; i++) {
+    const val = min + i * minorStep;
+    const isMajor = i % minorPerMajor === 0;
+    const tick = document.createElement('span');
+    tick.className = `oms-vt${isMajor ? ' is-major' : ''}`;
+    tick.style.left = `${i * unitPx}px`;
+    if (isMajor) {
+      const lb = document.createElement('em');
+      lb.className = 'oms-vt-num tabular-nums';
+      lb.textContent = String(Math.round(val));
+      tick.appendChild(lb);
+    }
+    ruler.appendChild(tick);
+  }
+  ruler.style.width = `${totalSteps * unitPx}px`;
+  return { unitPx, ticks: totalSteps };
+}
+
 export function createVernierDial(
   initialSpec: OmsParamSpec,
-  opts?: { compact?: boolean; onValueChange?: (val: number) => void },
+  opts?: { compact?: boolean; insetLabel?: string; inlineLabel?: boolean; onValueChange?: (val: number) => void },
 ): OmsVernierController {
   let spec = initialSpec;
+  let insetLabel = opts?.insetLabel ?? '';
 
   const el = document.createElement('div');
   el.className = `oms-vernier${opts?.compact ? ' is-compact' : ''}`;
   el.tabIndex = 0;
   el.setAttribute('role', 'slider');
-
-  const meta = document.createElement('div');
-  meta.className = 'oms-vernier-meta';
-
-  const labelEl = document.createElement('span');
-  labelEl.className = 'oms-vernier-label';
-  meta.appendChild(labelEl);
-
-  const valBtn = document.createElement('button');
-  valBtn.type = 'button';
-  valBtn.className = 'oms-vernier-val tabular-nums';
-  valBtn.title = 'Double-tap dial to reset';
-  meta.appendChild(valBtn);
 
   const track = document.createElement('div');
   track.className = 'oms-vernier-track';
@@ -300,42 +321,70 @@ export function createVernierDial(
   spectrumEl.className = 'oms-vernier-spectrum';
   track.appendChild(spectrumEl);
 
+  const scaleViewport = document.createElement('div');
+  scaleViewport.className = 'oms-vernier-viewport';
+
   const ruler = document.createElement('div');
   ruler.className = 'oms-vernier-ruler';
-  // Build 41 fine/major ticks once; shift ruler via GPU-friendly translateX.
-  for (let i = 0; i < 41; i++) {
-    const tick = document.createElement('i');
-    tick.className = i % 5 === 0 ? 'is-major' : '';
-    ruler.appendChild(tick);
-  }
-  track.appendChild(ruler);
+  scaleViewport.appendChild(ruler);
+  track.appendChild(scaleViewport);
 
-  const needle = document.createElement('span');
-  needle.className = 'oms-vernier-needle';
-  needle.setAttribute('aria-hidden', 'true');
-  track.appendChild(needle);
+  const insetEl = document.createElement('span');
+  insetEl.className = 'oms-vernier-inset-label';
+  insetEl.hidden = !insetLabel;
+  insetEl.textContent = insetLabel;
+  track.appendChild(insetEl);
 
-  el.appendChild(meta);
+  const center = document.createElement('div');
+  center.className = 'oms-vernier-center';
+
+  const topTick = document.createElement('i');
+  topTick.className = 'oms-vernier-cap is-top';
+  topTick.setAttribute('aria-hidden', 'true');
+
+  const valBtn = document.createElement('button');
+  valBtn.type = 'button';
+  valBtn.className = 'oms-vernier-val tabular-nums';
+  valBtn.title = 'Tap to enter value · double-tap dial to reset';
+
+  const botTick = document.createElement('i');
+  botTick.className = 'oms-vernier-cap is-bot';
+  botTick.setAttribute('aria-hidden', 'true');
+
+  center.append(topTick, valBtn, botTick);
+  track.appendChild(center);
   el.appendChild(track);
+
+  let builtMin = Number.NaN;
+  let builtMax = Number.NaN;
+  let rulerWidth = 0;
 
   const sync = () => {
     const { min, max, val, def } = readSliderBounds(spec);
+    if (min !== builtMin || max !== builtMax) {
+      builtMin = min;
+      builtMax = max;
+      const meta = buildRulerScale(ruler, min, max);
+      rulerWidth = meta.ticks * meta.unitPx;
+    }
+
     const span = max - min || 1;
     const norm = Math.max(0, Math.min(1, (val - min) / span));
     const isMod = Math.abs(val - def) > (spec.step ?? 1) * 0.1;
 
-    labelEl.textContent = spec.label;
     valBtn.textContent = formatParamValue(spec, val);
     el.classList.toggle('is-mod', isMod);
+    insetEl.textContent = insetLabel;
+    insetEl.hidden = !insetLabel;
 
     el.setAttribute('aria-label', spec.label);
     el.setAttribute('aria-valuemin', String(min));
     el.setAttribute('aria-valuemax', String(max));
     el.setAttribute('aria-valuenow', String(val));
 
-    // GPU-composited ruler shift (±40% around center).
-    const offsetPct = (0.5 - norm) * 80;
-    ruler.style.transform = `translate3d(${offsetPct}%, 0, 0)`;
+    // Align the current value mark directly under the fixed center readout.
+    const shiftX = -norm * rulerWidth;
+    ruler.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
 
     if (spec.spectrum) {
       spectrumEl.style.background = spec.spectrum;
@@ -358,6 +407,7 @@ export function createVernierDial(
   };
 
   track.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).closest('.oms-vernier-val')) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const now = Date.now();
     if (now - lastTap < 280) {
@@ -383,8 +433,10 @@ export function createVernierDial(
     if (!dragging) return;
     const { min, max } = readSliderBounds(spec);
     const span = max - min || 1;
-    const width = Math.max(180, track.clientWidth || 260);
-    const delta = ((e.clientX - startX) / width) * span;
+    const pxPerSpan = Math.max(200, rulerWidth || 320);
+    // Natural wheel/ruler drag: dragging right lowers value (scale moves right),
+    // dragging left raises value — matches physical Fuji camera dial feel.
+    const delta = ((e.clientX - startX) / pxPerSpan) * span;
     const updated = writeSliderValue(spec, startVal + delta, false);
     sync();
     opts?.onValueChange?.(updated);
@@ -412,7 +464,8 @@ export function createVernierDial(
   track.addEventListener('pointercancel', finishDrag);
   track.addEventListener('dblclick', resetToDefault);
 
-  valBtn.addEventListener('click', () => {
+  valBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
     const vl = document.getElementById(spec.sliderId.replace(/^sl-/, 'vl-'));
     if (vl && document.body.classList.contains('mobile-fx')) {
       vl.click();
@@ -436,13 +489,13 @@ export function createVernierDial(
   );
 
   el.addEventListener('keydown', (e) => {
-    const { val, step } = readSliderBounds(spec);
+    const { val, step, min, max, def } = readSliderBounds(spec);
     let next: number | null = null;
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = val + step * (e.shiftKey ? 5 : 1);
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = val - step * (e.shiftKey ? 5 : 1);
-    else if (e.key === 'Home') next = readSliderBounds(spec).min;
-    else if (e.key === 'End') next = readSliderBounds(spec).max;
-    else if (e.key === '0' || e.key === 'Backspace') next = readSliderBounds(spec).def;
+    else if (e.key === 'Home') next = min;
+    else if (e.key === 'End') next = max;
+    else if (e.key === '0' || e.key === 'Backspace') next = def;
     if (next === null) return;
     e.preventDefault();
     const updated = writeSliderValue(spec, next, true);
@@ -454,8 +507,9 @@ export function createVernierDial(
 
   return {
     el,
-    setSpec(nextSpec: OmsParamSpec) {
+    setSpec(nextSpec: OmsParamSpec, nextInsetLabel?: string) {
       spec = nextSpec;
+      if (nextInsetLabel !== undefined) insetLabel = nextInsetLabel;
       sync();
     },
     sync,

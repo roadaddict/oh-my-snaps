@@ -48,7 +48,7 @@ function buildLookCatChips(){
   const baseCats=dh?.curated?dh.curated.map(c=>c.name):groupedLutKeys().map(([c])=>c);
   const nonFavSpecials=specials.filter(c=>c!=='Favourites');
   const hasFav=specials.includes('Favourites');
-  const cats=['All',...(dh?['Dehancer']:[]),...baseCats,...nonFavSpecials,...(hasFav?['Favourites']:[])];
+  const cats=['All',...(dh?['Dehancer']:[]),...baseCats,...nonFavSpecials,'Custom',...(hasFav?['Favourites']:[])];
   if(!cats.includes(fxLookCatFilter))fxLookCatFilter='All';
   host.innerHTML='';
   const heartSvg='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.4s-7.4-4.7-9.2-9C1.2 7.6 3.5 4 7.2 4c2 0 3.7 1.1 4.8 2.8C13.1 5.1 14.8 4 16.8 4c3.7 0 6 3.6 4.4 7.4-1.8 4.3-9.2 9-9.2 9z"/></svg>';
@@ -115,6 +115,10 @@ function _buildLookGalleryNow(){
     if(legacy.length){entries.push(['__hdr__','Archive']);legacy.forEach(k=>entries.push(['p:'+k,prettyLUT(k)]));}
   }else if(fxLookCatFilter==='Dehancer'&&dh){
     dh.looks.forEach(l=>entries.push(['p:'+l.key,l.shortName,l.stockSpec]));
+  }else if(fxLookCatFilter==='Custom'){
+    entries=[['__act_import__','Import'],['__act_save__','Save'],['','Original']];
+    const usr=window.csLookSpecialKeys?csLookSpecialKeys('User Looks'):[];
+    (usr||[]).forEach(k=>entries.push(['p:'+k,displayName(k)]));
   }else if(fxLookCatFilter==='All'){
     if(curated){
       curated.forEach(cat=>{
@@ -229,19 +233,38 @@ function _buildLookGalleryNow(){
       const hint=document.createElement('div');hint.className='look-empty-hint';hint.textContent=label;
       host.appendChild(hint);return;
     }
+    if(val==='__act_import__'||val==='__act_save__'){
+      const btn=document.createElement('button');btn.type='button';btn.className='look-cell oms-look-action-tile';
+      const isImp=val==='__act_import__';
+      btn.setAttribute('aria-label',isImp?'Import .cube or .xmp preset':'Save current edits as a custom look');
+      btn.innerHTML='<span class="oms-look-act-box">'+(isImp?'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 12v6"/><path d="m15 15-3-3-3 3"/></svg><small>.CUBE/.XMP</small>':'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9" y1="10" x2="15" y2="10"/></svg><small>RECIPE</small>')+'</span><span class="look-nm">'+label+'</span>';
+      btn.onclick=()=>{
+        if(isImp){const f=document.getElementById('fx-lut-file');if(f)f.click();else if(typeof window.importCubeLut==='function')window.importCubeLut();}
+        else if(typeof window.fxUserLookSave==='function')window.fxUserLookSave();
+        else if(typeof window.presetSave==='function')window.presetSave();
+        else if(typeof window.fxMoreMenu==='function')window.fxMoreMenu();
+      };
+      host.appendChild(btn);return;
+    }
     const cell=document.createElement('div');cell.className='look-cell'+(val===cur?' sel':'')+(window.csIsFav&&csIsFav(val)?' fav':'');
     if(val)cell.dataset.lookKey=val;
     const cv=document.createElement('canvas');cv.width=w;cv.height=h;
     cell.appendChild(cv);
+    if(val){
+      const ov=document.createElement('span');ov.className='look-sel-overlay';ov.setAttribute('aria-hidden','true');
+      const mixVal=(document.getElementById('sl-lut-mix')||{}).value||'100';
+      ov.innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="11" y2="7"/><line x1="15" y1="7" x2="20" y2="7"/><circle cx="13" cy="7" r="2"/><line x1="4" y1="17" x2="7" y2="17"/><line x1="11" y1="17" x2="20" y2="17"/><circle cx="9" cy="17" r="2"/></svg><em class="look-sel-num">'+mixVal+'</em>';
+      cell.appendChild(ov);
+    }
     const nm=document.createElement('div');nm.className='look-nm';nm.textContent=label;cell.appendChild(nm);
     if(stockSpec){const sp=document.createElement('div');sp.className='look-spec';sp.textContent=stockSpec;cell.appendChild(sp);}
     if(val){const st=document.createElement('button');st.type='button';st.className='look-fav';st.textContent='\u2605';st.title='Favourite';st.setAttribute('aria-label','Favourite '+label);
       st.onclick=e=>{e.stopPropagation();if(window.csToggleFav)csToggleFav(cell,val);};cell.appendChild(st);}
     cell.title=label+(stockSpec?' ('+stockSpec+')':curCat&&val?' — '+curCat:'');
     cell.onclick=()=>{
-      // Tap the already-chosen look again: open Strength sub-sheet on mobile or jump to Strength slider.
+      // Tap the already-chosen look again: open Strength sub-sheet in unified shell or jump to Strength slider.
       if(val&&cell.classList.contains('sel')){
-        if(document.body.classList.contains('mobile-fx')&&typeof window.omsOpenLookStrength==='function'){window.omsOpenLookStrength(val,label);return;}
+        if((document.body.classList.contains('mobile-fx')||document.body.classList.contains('oms-unified'))&&typeof window.omsOpenLookStrength==='function'){window.omsOpenLookStrength(val,label);return;}
         const mx=document.getElementById('row-lut-mix');if(mx&&mx.style.display!=='none'){mx.scrollIntoView({block:'nearest',behavior:'smooth'});mx.classList.remove('lk-flash');void mx.offsetWidth;mx.classList.add('lk-flash');return;}
       }
       fxPickLookCell(cell,val);};
