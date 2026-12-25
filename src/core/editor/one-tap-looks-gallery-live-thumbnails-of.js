@@ -45,7 +45,7 @@ function buildLookCatChips(){
   const host=document.getElementById('fx-looks-cats');if(!host)return;
   const dh=window.__omsDehancer;
   const specials=window.csLookSpecials?csLookSpecials():[];
-  const baseCats=groupedLutKeys().map(([c])=>c);
+  const baseCats=dh?.curated?dh.curated.map(c=>c.name):groupedLutKeys().map(([c])=>c);
   const nonFavSpecials=specials.filter(c=>c!=='Favourites');
   const hasFav=specials.includes('Favourites');
   const cats=['All',...(dh?['Dehancer']:[]),...baseCats,...nonFavSpecials,...(hasFav?['Favourites']:[])];
@@ -89,27 +89,57 @@ function _buildLookGalleryNow(){
   buildLookCatChips();
   let pxd;try{pxd=getPx(work,132);}catch(e){ctrl.style.display='none';return;}
   const{px,w,h}=pxd,cur=(document.getElementById('sel-lut')||{}).value||'',thumbs=_lookThumbs(px,w,h);
-  // entries: mix of ['val','label'] cells and ['__hdr__','Category Name'] section dividers.
-  // 'All' explicitly excludes Dehancer keys so the 12 curated stocks live in their own folder
-  // (they still appear in Favourites when starred and in free-text search).
+  // entries: mix of ['val','label',optionalStockSpec] cells and ['__hdr__','Category Name'] dividers.
+  // Curated catalog removes 3x-5x duplicates & experimental clutter from the UI while leaving all
+  // LUT_META keys + vendor/luts/*.bin files untouched for legacy recipes and power-user search.
   const dh=window.__omsDehancer;
   const dhKeys=dh?.keys;
+  const curated=dh?.curated;
+  const displayName=k=>(dh?.displayName&&dh.displayName(k))||prettyLUT(k);
   const groups=groupedLutKeys();
   let entries=[['','Original']];
-  if(fxLookCatFilter==='Dehancer'&&dh){
-    dh.looks.filter(l=>_lookMatches(l.key)).forEach(l=>entries.push(['p:'+l.key,l.shortName,l.stockSpec]));
-  }else if(fxLookCatFilter==='All'||fxLookSearch){
-    groups.forEach(([cat,keys])=>{
-      const ks=keys.filter(k=>_lookMatches(k)&&(fxLookSearch||!dhKeys||!dhKeys.has(k)));
-      if(!ks.length)return;
-      entries.push(['__hdr__',cat]);
-      ks.forEach(k=>entries.push(['p:'+k,prettyLUT(k)]));
-    });
+  if(fxLookSearch){
+    const seen=new Set();
+    if(dh){
+      const dl=dh.looks.filter(l=>_lookMatches(l.key)||l.label.toLowerCase().includes(fxLookSearch));
+      if(dl.length){entries.push(['__hdr__','Dehancer']);dl.forEach(l=>{seen.add(l.key);entries.push(['p:'+l.key,l.shortName,l.stockSpec]);});}
+    }
+    if(curated){
+      curated.forEach(cat=>{
+        const ls=cat.looks.filter(l=>!seen.has(l.key)&&(_lookMatches(l.key)||l.label.toLowerCase().includes(fxLookSearch)));
+        if(ls.length){entries.push(['__hdr__',cat.name]);ls.forEach(l=>{seen.add(l.key);entries.push(['p:'+l.key,l.label]);});}
+      });
+    }
+    const legacy=[];
+    groups.forEach(([,keys])=>keys.forEach(k=>{if(!seen.has(k)&&_lookMatches(k)){seen.add(k);legacy.push(k);}}));
+    if(legacy.length){entries.push(['__hdr__','Archive']);legacy.forEach(k=>entries.push(['p:'+k,prettyLUT(k)]));}
+  }else if(fxLookCatFilter==='Dehancer'&&dh){
+    dh.looks.forEach(l=>entries.push(['p:'+l.key,l.shortName,l.stockSpec]));
+  }else if(fxLookCatFilter==='All'){
+    if(curated){
+      curated.forEach(cat=>{
+        if(!cat.looks.length)return;
+        entries.push(['__hdr__',cat.name]);
+        cat.looks.forEach(l=>entries.push(['p:'+l.key,l.label]));
+      });
+    }else{
+      groups.forEach(([cat,keys])=>{
+        const ks=keys.filter(k=>!dhKeys||!dhKeys.has(k));
+        if(!ks.length)return;
+        entries.push(['__hdr__',cat]);
+        ks.forEach(k=>entries.push(['p:'+k,displayName(k)]));
+      });
+    }
   }else{
-    const sp=window.csLookSpecialKeys?csLookSpecialKeys(fxLookCatFilter):null;
-    const grp=sp?[fxLookCatFilter,sp]:groups.find(([cat])=>cat===fxLookCatFilter);
-    (grp?grp[1]:[]).filter(_lookMatches).forEach(k=>entries.push(['p:'+k,prettyLUT(k)]));
-    if(fxLookCatFilter==='Favourites'&&entries.length===1)entries.push(['__hint__','Star any look to pin your favourites here.']);
+    const curCat=curated&&curated.find(c=>c.name===fxLookCatFilter);
+    if(curCat){
+      curCat.looks.forEach(l=>entries.push(['p:'+l.key,l.label]));
+    }else{
+      const sp=window.csLookSpecialKeys?csLookSpecialKeys(fxLookCatFilter):null;
+      const grp=sp?[fxLookCatFilter,sp]:groups.find(([cat])=>cat===fxLookCatFilter);
+      (grp?grp[1]:[]).forEach(k=>{const spec=dh?.get?.(k)?.stockSpec;entries.push(['p:'+k,displayName(k),spec]);});
+      if(fxLookCatFilter==='Favourites'&&entries.length===1)entries.push(['__hint__','Star any look to pin your favourites here.']);
+    }
   }
   // Cells are created immediately (so layout/click targets exist), but a cell only RENDERS once
   // it scrolls into view. This used to queue one requestAnimationFrame per entry unconditionally

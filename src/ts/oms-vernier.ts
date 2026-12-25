@@ -12,6 +12,8 @@ export interface OmsParamSpec {
   readonly sliderId: string;
   readonly toggleId?: string;
   readonly fieldsId?: string;
+  readonly toggleDriven?: boolean;
+  readonly siblingSliderIds?: readonly string[];
   readonly defaultValue?: number;
   readonly unit?: string;
   readonly step?: number;
@@ -81,6 +83,12 @@ export function installGlobalScrubFade(): void {
   window.addEventListener('blur', clearGlobalScrubbing, { passive: true });
 }
 
+function isStageEnabled(spec: OmsParamSpec): boolean {
+  if (!spec.toggleId) return true;
+  const tg = document.getElementById(spec.toggleId);
+  return tg ? tg.classList.contains('on') : true;
+}
+
 function readSliderBounds(spec: OmsParamSpec): {
   min: number;
   max: number;
@@ -92,8 +100,9 @@ function readSliderBounds(spec: OmsParamSpec): {
   const min = spec.min ?? (el ? parseFloat(el.min) || 0 : -100);
   const max = spec.max ?? (el ? parseFloat(el.max) || 100 : 100);
   const step = spec.step ?? (el && el.step ? parseFloat(el.step) || 1 : 1);
-  const def = spec.defaultValue ?? (el ? parseFloat(el.defaultValue) || 0 : 0);
-  const val = el ? parseFloat(el.value) || 0 : def;
+  const def = spec.toggleDriven ? 0 : (spec.defaultValue ?? (el ? parseFloat(el.defaultValue) || 0 : 0));
+  const rawVal = el ? parseFloat(el.value) || 0 : def;
+  const val = spec.toggleDriven && !isStageEnabled(spec) ? 0 : rawVal;
   return { min, max, step, val, def };
 }
 
@@ -110,6 +119,23 @@ function ensureStageEnabled(spec: OmsParamSpec): void {
   }
 }
 
+function disableStageIfIdle(spec: OmsParamSpec): void {
+  if (!spec.toggleId) return;
+  if (spec.siblingSliderIds?.length) {
+    const anyActive = spec.siblingSliderIds.some((id) => {
+      const sib = document.getElementById(id) as HTMLInputElement | null;
+      return sib ? (parseFloat(sib.value) || 0) > 0 : false;
+    });
+    if (anyActive) return;
+  }
+  const tg = document.getElementById(spec.toggleId);
+  if (tg && tg.classList.contains('on')) {
+    tg.classList.remove('on');
+    const ff = spec.fieldsId ? document.getElementById(spec.fieldsId) : null;
+    if (ff) ff.classList.add('ff-off');
+  }
+}
+
 export function formatParamValue(spec: OmsParamSpec, val: number): string {
   if (spec.formatValue) return spec.formatValue(val);
   const rounded = Math.abs(spec.step ?? 1) < 1 ? val.toFixed(1) : String(Math.round(val));
@@ -123,13 +149,19 @@ export function writeSliderValue(spec: OmsParamSpec, rawVal: number, commit = fa
   const snapped = Math.round(clamped / step) * step;
   const finalVal = Math.abs(step) < 1 ? Number(snapped.toFixed(2)) : Math.round(snapped);
 
-  if (finalVal !== (spec.defaultValue ?? 0) || commit) {
-    ensureStageEnabled(spec);
-  }
-
   const el = document.getElementById(spec.sliderId) as HTMLInputElement | null;
   if (el) {
     el.value = String(finalVal);
+  }
+
+  if (spec.toggleDriven && spec.toggleId) {
+    if (finalVal > 0) ensureStageEnabled(spec);
+    else disableStageIfIdle(spec);
+  } else if (finalVal !== (spec.defaultValue ?? 0) || commit) {
+    ensureStageEnabled(spec);
+  }
+
+  if (el) {
     if (spec.onInput) {
       spec.onInput(finalVal);
     } else {

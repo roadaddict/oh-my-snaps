@@ -1,10 +1,10 @@
 /**
- * Dedicated Dehancer photochemical film stock registry.
+ * Dedicated Dehancer photochemical film stock registry + curated zero-duplicate
+ * look catalog.
  *
- * All 12 stocks map directly to calibrated 33^3 binary LUTs already shipped in
- * `vendor/luts/<key>.bin` and rendered on the GPU by WebGL2 (`FXR`). Isolating
- * them in `src/ts/dehancer/` keeps them cleanly separated both in code and in
- * the UI (`Looks -> Dehancer`, excluded from `All`).
+ * All stocks map directly to calibrated 33^3 binary LUTs already shipped in
+ * `vendor/luts/<key>.bin` and rendered on the GPU by WebGL2 (`FXR`). Existing
+ * `.bin` files and `LUT_META` keys stay intact so legacy recipes always load.
  */
 
 export interface DehancerLookSpec {
@@ -13,6 +13,16 @@ export interface DehancerLookSpec {
   readonly shortName: string;
   readonly stockSpec: string;
   readonly description: string;
+}
+
+export interface CuratedLookEntry {
+  readonly key: string;
+  readonly label: string;
+}
+
+export interface CuratedLookCategory {
+  readonly name: string;
+  readonly looks: readonly CuratedLookEntry[];
 }
 
 export const DEHANCER_LOOKS: readonly DehancerLookSpec[] = [
@@ -94,11 +104,65 @@ export const DEHANCER_LOOKS: readonly DehancerLookSpec[] = [
     description: 'Classic monochrome motion picture negative with gritty silver.',
   },
   {
-    key: 'trix_400_polymax_grade_2',
-    label: 'Kodak Tri-X 400',
-    shortName: 'Tri-X 400',
+    key: 'ilford_hp5_plus_400',
+    label: 'Ilford HP5 Plus 400',
+    shortName: 'HP5 400',
     stockSpec: 'B&W Silver',
-    description: 'Iconic photojournalism silver gelatin curve with deep blacks.',
+    description: 'Classic British silver-gelatin monochrome with rich shadow grain.',
+  },
+];
+
+/**
+ * Curated non-Dehancer catalog (32 distinct looks, zero duplicates or novelty clutter).
+ * Combined with the isolated 12-stock Dehancer folder = 44 museum-grade looks total.
+ */
+export const CURATED_LOOK_CATEGORIES: readonly CuratedLookCategory[] = [
+  {
+    name: 'Fujifilm',
+    looks: [
+      { key: 'classic_chrome_composed', label: 'Classic Chrome' },
+      { key: 'classic_neg', label: 'Classic Neg' },
+      { key: 'nostalgic_neg_composed', label: 'Nostalgic Neg' },
+      { key: 'reala_ace_composed', label: 'Reala Ace' },
+      { key: 'astia', label: 'Astia' },
+      { key: 'provia_composed', label: 'Provia' },
+      { key: 'velvia', label: 'Velvia' },
+      { key: 'pro_neg_std_composed', label: 'Pro Neg Std' },
+      { key: 'eterna_cinema_composed', label: 'Eterna Cinema' },
+      { key: 'eterna_bleach_bypass_composed', label: 'Eterna Bleach' },
+    ],
+  },
+  {
+    name: 'Print & Cine',
+    looks: [
+      { key: 'spektra_kodak_portra_160_endura', label: 'Portra 160 · Endura' },
+      { key: 'spektra_kodak_portra_800_endura', label: 'Portra 800 · Endura' },
+      { key: 'spektra_kodak_portra_800_push1_endura', label: 'Portra 800 +1' },
+      { key: 'spektra_kodak_ultramax_400_endura', label: 'Ultramax 400' },
+      { key: 'spektra_kodak_vision3_50d_2383', label: 'Vision3 50D · 2383' },
+      { key: 'spektra_kodak_vision3_200t_2383', label: 'Vision3 200T · 2383' },
+      { key: 'spektra_kodak_verita_200d_2383', label: 'Verita 200D · 2383' },
+      { key: 'spektra_fuji_c200_ca', label: 'Fuji C200 · CA' },
+      { key: 'spektra_fuji_xtra_400_ca', label: 'Superia X-Tra 400' },
+      { key: 'spektra_fuji_provia_100f', label: 'Provia 100F' },
+      { key: 'spektra_kodak_ektachrome_100', label: 'Ektachrome 100' },
+      { key: 'fuji_natura_1600_ca_dpii', label: 'Natura 1600' },
+      { key: 'aerocolor_endura_premier', label: 'Aerocolor IV' },
+      { key: 'fp100c_fujiflex_new', label: 'FP-100C Instant' },
+      { key: 'instax_color_fujiflex_new', label: 'Instax Color' },
+      { key: 'cinestill_50d', label: 'CineStill 50D' },
+    ],
+  },
+  {
+    name: 'B&W',
+    looks: [
+      { key: 'fujifilm_neopan_acros_100', label: 'Neopan Acros 100' },
+      { key: 'trix_400_polymax_grade_2', label: 'Tri-X 400 · Grade 2' },
+      { key: 'trix_400_polymax_grade_3', label: 'Tri-X 400 · Grade 3' },
+      { key: 'agfa_scala_200x', label: 'Agfa Scala 200x' },
+      { key: 'ilford_xp2_super_400', label: 'Ilford XP2 400' },
+      { key: 'rollei_ortho_25', label: 'Rollei Ortho 25' },
+    ],
   },
 ];
 
@@ -106,21 +170,36 @@ export const DEHANCER_LOOK_KEYS: ReadonlySet<string> = new Set(DEHANCER_LOOKS.ma
 
 const DEHANCER_BY_KEY = new Map<string, DehancerLookSpec>(DEHANCER_LOOKS.map((l) => [l.key, l]));
 
+const DISPLAY_NAME_BY_KEY = new Map<string, string>();
+for (const l of DEHANCER_LOOKS) DISPLAY_NAME_BY_KEY.set(l.key, l.shortName);
+for (const cat of CURATED_LOOK_CATEGORIES) {
+  for (const l of cat.looks) DISPLAY_NAME_BY_KEY.set(l.key, l.label);
+}
+
 export function getDehancerLook(rawKey: string): DehancerLookSpec | undefined {
   const key = rawKey.startsWith('p:') ? rawKey.slice(2) : rawKey;
   return DEHANCER_BY_KEY.get(key);
 }
 
+export function getCuratedDisplayName(rawKey: string): string | undefined {
+  const key = rawKey.startsWith('p:') ? rawKey.slice(2) : rawKey;
+  return DISPLAY_NAME_BY_KEY.get(key);
+}
+
 export interface DehancerGlobalBridge {
   looks: readonly DehancerLookSpec[];
   keys: ReadonlySet<string>;
+  curated: readonly CuratedLookCategory[];
   get: (rawKey: string) => DehancerLookSpec | undefined;
+  displayName: (rawKey: string) => string | undefined;
 }
 
 export function installDehancerBridge(): void {
   (window as unknown as { __omsDehancer?: DehancerGlobalBridge }).__omsDehancer = {
     looks: DEHANCER_LOOKS,
     keys: DEHANCER_LOOK_KEYS,
+    curated: CURATED_LOOK_CATEGORIES,
     get: getDehancerLook,
+    displayName: getCuratedDisplayName,
   };
 }

@@ -7,13 +7,7 @@
  */
 
 export type OmsThemeId = 'liquid-glass' | 'leica-crimson' | 'material-expressive' | 'swiss-mono';
-export type OmsToolbarStyleId =
-  | 'bold-flat'
-  | 'swiss-type'
-  | 'fuji-tactile'
-  | 'liquid-capsule'
-  | 'expanding-pill'
-  | 'pure-minimal';
+export type OmsToolbarStyleId = 'bold-flat' | 'fuji-tactile' | 'pure-minimal';
 
 export interface OmsThemeSpec {
   readonly id: OmsThemeId;
@@ -82,12 +76,7 @@ export const TOOLBAR_STYLES: readonly OmsToolbarStyleSpec[] = [
   {
     id: 'bold-flat',
     name: 'Bold Flat',
-    subtitle: 'Solid accent active block · crisp uppercase',
-  },
-  {
-    id: 'swiss-type',
-    name: 'Swiss Type',
-    subtitle: 'Oversized type-only · top 3px accent bar',
+    subtitle: 'Solid accent block · uppercase precision',
   },
   {
     id: 'fuji-tactile',
@@ -95,19 +84,9 @@ export const TOOLBAR_STYLES: readonly OmsToolbarStyleSpec[] = [
     subtitle: 'Machined recessed rail · 4px LED dot',
   },
   {
-    id: 'liquid-capsule',
-    name: 'Liquid Capsule',
-    subtitle: 'Floating frosted pill · specular active tab',
-  },
-  {
-    id: 'expanding-pill',
-    name: 'Expanding Pill',
-    subtitle: 'Active tab expands to solid ivory pill',
-  },
-  {
     id: 'pure-minimal',
     name: 'Pure Minimal',
-    subtitle: 'Zero-box icons · 4px optical accent dot',
+    subtitle: 'Zero-box Leica/VSCO icons · 4px optical dot',
   },
 ];
 
@@ -275,15 +254,25 @@ export function openOmsThemeModal(): void {
     </button>`;
   }).join('');
 
+  const renderToolbarPreview = (id: OmsToolbarStyleId): string => {
+    const items: readonly [string, string][] = [
+      ['Looks', OMS_ICONS.aperture],
+      ['Adjust', OMS_ICONS.sliders],
+      ['Film', OMS_ICONS.filmRoll],
+      ['Crop', OMS_ICONS.crop],
+    ];
+    return `<span class="oms-tb-preview" data-preview-toolbar="${id}" aria-hidden="true">${items
+      .map(
+        ([label, svg], idx) =>
+          `<span class="oms-tb-p-item${idx === 0 ? ' is-on' : ''}"><span class="oms-tb-p-ic">${svg}</span><em>${label}</em><i class="oms-tb-p-dot"></i></span>`,
+      )
+      .join('')}</span>`;
+  };
+
   const toolbarCards = TOOLBAR_STYLES.map((tb) => {
     const active = tb.id === currentToolbar;
     return `<button type="button" class="oms-tb-card${active ? ' is-active' : ''}" data-oms-toolbar="${tb.id}" aria-pressed="${active}">
-      <span class="oms-tb-preview" data-preview-toolbar="${tb.id}" aria-hidden="true">
-        <span class="oms-tb-p-item is-on"><i></i><em>Looks</em></span>
-        <span class="oms-tb-p-item"><i></i><em>Adjust</em></span>
-        <span class="oms-tb-p-item"><i></i><em>Film</em></span>
-        <span class="oms-tb-p-item"><i></i><em>Crop</em></span>
-      </span>
+      ${renderToolbarPreview(tb.id)}
       <span class="oms-theme-meta">
         <strong>${tb.name}</strong>
         <small>${tb.subtitle}</small>

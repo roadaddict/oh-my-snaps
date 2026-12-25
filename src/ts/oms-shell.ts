@@ -111,16 +111,18 @@ const DETAIL_PARAMS: readonly OmsParamSpec[] = [
   { key: 'nrc', label: 'Denoise C', sliderId: 'sl-nr-col', toggleId: 'tg-nr', fieldsId: 'ff-nr', defaultValue: 0 },
 ];
 
+const ART_SLIDERS = ['sl-art-du', 'sl-art-sc', 'sl-art-lk'] as const;
+
 const FILM_PARAMS: readonly OmsParamSpec[] = [
-  { key: 'grain', label: 'Grain', sliderId: 'sl-grain-a', toggleId: 'tg-grain', fieldsId: 'ff-grain', defaultValue: 0 },
+  { key: 'grain', label: 'Grain', sliderId: 'sl-grain-a', toggleId: 'tg-grain', fieldsId: 'ff-grain', toggleDriven: true, defaultValue: 0 },
   { key: 'gsz', label: 'Size', sliderId: 'sl-grain-sz', toggleId: 'tg-grain', fieldsId: 'ff-grain', defaultValue: 3 },
-  { key: 'hal', label: 'Halation', sliderId: 'sl-hal-a', toggleId: 'tg-hal', fieldsId: 'ff-hal', defaultValue: 0 },
+  { key: 'hal', label: 'Halation', sliderId: 'sl-hal-a', toggleId: 'tg-hal', fieldsId: 'ff-hal', toggleDriven: true, defaultValue: 0 },
   { key: 'halr', label: 'Radius', sliderId: 'sl-hal-r', toggleId: 'tg-hal', fieldsId: 'ff-hal', defaultValue: 6 },
-  { key: 'bloom', label: 'Bloom', sliderId: 'sl-bloom-a', toggleId: 'tg-bloom', fieldsId: 'ff-bloom', defaultValue: 0 },
-  { key: 'dust', label: 'Dust', sliderId: 'sl-art-du', toggleId: 'tg-art', fieldsId: 'ff-art', defaultValue: 0 },
-  { key: 'scratch', label: 'Scratches', sliderId: 'sl-art-sc', toggleId: 'tg-art', fieldsId: 'ff-art', defaultValue: 0 },
-  { key: 'leak', label: 'Light Leak', sliderId: 'sl-art-lk', toggleId: 'tg-art', fieldsId: 'ff-art', defaultValue: 0 },
-  { key: 'vig', label: 'Vignette', sliderId: 'sl-vig', toggleId: 'tg-vig', fieldsId: 'ff-vig', defaultValue: 0 },
+  { key: 'bloom', label: 'Bloom', sliderId: 'sl-bloom-a', toggleId: 'tg-bloom', fieldsId: 'ff-bloom', toggleDriven: true, defaultValue: 0 },
+  { key: 'dust', label: 'Dust', sliderId: 'sl-art-du', toggleId: 'tg-art', fieldsId: 'ff-art', toggleDriven: true, siblingSliderIds: ART_SLIDERS, defaultValue: 0 },
+  { key: 'scratch', label: 'Scratches', sliderId: 'sl-art-sc', toggleId: 'tg-art', fieldsId: 'ff-art', toggleDriven: true, siblingSliderIds: ART_SLIDERS, defaultValue: 0 },
+  { key: 'leak', label: 'Light Leak', sliderId: 'sl-art-lk', toggleId: 'tg-art', fieldsId: 'ff-art', toggleDriven: true, siblingSliderIds: ART_SLIDERS, defaultValue: 0 },
+  { key: 'vig', label: 'Vignette', sliderId: 'sl-vig', toggleId: 'tg-vig', fieldsId: 'ff-vig', toggleDriven: true, defaultValue: 0 },
 ];
 
 const ADJUST_GROUPS: readonly { key: string; label: string; icon: string }[] = [
@@ -334,8 +336,8 @@ function renderFilmLab(): void {
   printGroup.className = 'oms-seg-row';
   const prints: readonly [string, string][] = [
     ['', 'Auto'],
-    ['kodak_print', '2383'],
-    ['fuji_print', '3513'],
+    ['kodak_print', 'Kodak Print'],
+    ['fuji_print', 'Fuji Print'],
   ];
   for (const [val, label] of prints) {
     const b = document.createElement('button');
