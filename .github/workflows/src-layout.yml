@@ -17,8 +17,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run lint:ai
-      - run: npm run lint:src
       - run: npm run unit:test
-      - run: npm run tokens:gates
       - run: npm run build

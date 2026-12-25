@@ -42,6 +42,10 @@ export interface PhotoCanvasHandle {
   getHueHistogram: () => number[];
   getOutputDimensions: () => { width: number; height: number };
   getEditedCanvas: () => HTMLCanvasElement;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  resetZoom: () => void;
+  setPeekOriginal: (on: boolean) => void;
   dispose: () => void;
 }
 
@@ -84,8 +88,14 @@ export function createPhotoCanvas(
   origPill.textContent = 'ORIGINAL';
   origPill.hidden = true;
 
-  frame.append(editedCanvas, origCanvas, splitLine, overlay, origPill);
-  el.append(frame, histWrap);
+  const zoomPill = document.createElement('button');
+  zoomPill.type = 'button';
+  zoomPill.className = 'oms-zoom-pill oms-fade-on-scrub';
+  zoomPill.hidden = true;
+  zoomPill.setAttribute('aria-label', 'Reset zoom to 1x');
+
+  frame.append(editedCanvas, origCanvas, splitLine, overlay);
+  el.append(frame, origPill, zoomPill, histWrap);
 
   let source: HTMLCanvasElement | ImageBitmap | null = null;
   let lastState: PhotoCanvasState = {
@@ -106,7 +116,71 @@ export function createPhotoCanvas(
   let splitPos = 0.5;
   let cachedHueHist: number[] = [];
   let cachedSourceSig = '';
+  let cachedOrigSig = '';
   let renderSeq = 0;
+
+  // Zoom & Pan state
+  let zoomScale = 1;
+  let panX = 0;
+  let panY = 0;
+  let peekingOrig = false;
+  let holdingOrig = false;
+  let holdTimer = 0;
+
+  const isInteractiveTool = () =>
+    lastState.isCropMode || lastState.isMaskMode || lastState.isRetouchMode || lastState.isPickingColor;
+
+  const clampPan = () => {
+    const fw = frame.offsetWidth || editedCanvas.clientWidth || 300;
+    const fh = frame.offsetHeight || editedCanvas.clientHeight || 300;
+    const maxX = Math.max(0, ((zoomScale - 1) * fw) / 2);
+    const maxY = Math.max(0, ((zoomScale - 1) * fh) / 2);
+    panX = clamp(panX, -maxX, maxX);
+    panY = clamp(panY, -maxY, maxY);
+  };
+
+  const applyZoomTransform = () => {
+    if (zoomScale <= 1.01) {
+      zoomScale = 1;
+      panX = 0;
+      panY = 0;
+      frame.style.transform = '';
+      frame.classList.remove('is-zoomed');
+      zoomPill.hidden = true;
+      return;
+    }
+    clampPan();
+    frame.style.transform = `translate3d(${panX.toFixed(1)}px, ${panY.toFixed(1)}px, 0) scale(${zoomScale.toFixed(3)})`;
+    frame.classList.add('is-zoomed');
+    zoomPill.textContent = `${zoomScale.toFixed(1)}× · Reset`;
+    zoomPill.hidden = false;
+  };
+
+  const setZoom = (nextScale: number, focusClientX?: number, focusClientY?: number) => {
+    const clamped = clamp(nextScale, 1, 5);
+    if (focusClientX !== undefined && focusClientY !== undefined && Math.abs(clamped - zoomScale) > 0.001) {
+      const stageRect = el.getBoundingClientRect();
+      const cx = stageRect.left + stageRect.width / 2;
+      const cy = stageRect.top + stageRect.height / 2;
+      const ratio = clamped / zoomScale;
+      panX = (focusClientX - cx) - ((focusClientX - cx) - panX) * ratio;
+      panY = (focusClientY - cy) - ((focusClientY - cy) - panY) * ratio;
+    }
+    zoomScale = clamped;
+    applyZoomTransform();
+  };
+
+  const resetZoom = () => {
+    zoomScale = 1;
+    panX = 0;
+    panY = 0;
+    applyZoomTransform();
+  };
+
+  zoomPill.addEventListener('click', (e) => {
+    e.stopPropagation();
+    resetZoom();
+  });
 
   const drawHistogram = (hist: HistogramData) => {
     const ctx = histWrap.getContext('2d');
@@ -154,10 +228,13 @@ export function createPhotoCanvas(
     if (!source) return;
     const edits = cb.getEdits();
     const { rotation, flipX, flipY, rect } = edits.crop;
+    const useCrop = !lastState.isCropMode;
+    const sig = `${source.width}x${source.height}|${rotation}|${flipX}|${flipY}|${useCrop ? `${rect.x.toFixed(4)},${rect.y.toFixed(4)},${rect.width.toFixed(4)},${rect.height.toFixed(4)}` : 'full'}`;
+    if (sig === cachedOrigSig && origCanvas.width > 0) return;
+
     const rot90 = rotation === 90 || rotation === 270;
     const ow = rot90 ? source.height : source.width;
     const oh = rot90 ? source.width : source.height;
-    const useCrop = !lastState.isCropMode;
     const cx = useCrop ? Math.round(rect.x * ow) : 0;
     const cy = useCrop ? Math.round(rect.y * oh) : 0;
     const cw = useCrop ? Math.max(1, Math.round(rect.width * ow)) : ow;
@@ -176,23 +253,45 @@ export function createPhotoCanvas(
     origCanvas.width = cw;
     origCanvas.height = ch;
     origCanvas.getContext('2d')?.drawImage(orient, cx, cy, cw, ch, 0, 0, cw, ch);
+    cachedOrigSig = sig;
   };
 
-  const syncSplitVisual = () => {
-    const showSplit = lastState.splitCompare && !lastState.isCropMode && !lastState.showOriginal;
+  const syncCompareVisual = () => {
+    const forceOrig = holdingOrig || peekingOrig || lastState.showOriginal;
+    zoomPill.style.visibility = forceOrig ? 'hidden' : '';
+    if (forceOrig) {
+      updateOriginalCanvas();
+      origCanvas.hidden = false;
+      origCanvas.style.clipPath = 'none';
+      splitLine.hidden = true;
+      origPill.hidden = false;
+      return;
+    }
+    origPill.hidden = true;
+    const showSplit = lastState.splitCompare && !lastState.isCropMode;
     origCanvas.hidden = !showSplit;
     splitLine.hidden = !showSplit;
     if (showSplit) {
+      updateOriginalCanvas();
       const pct = splitPos * 100;
       origCanvas.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
       splitLine.style.left = `${pct}%`;
     }
   };
 
+  const cancelHoldOriginal = () => {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    if (holdingOrig) {
+      holdingOrig = false;
+      syncCompareVisual();
+    }
+  };
+
   const renderOverlays = () => {
     overlay.innerHTML = '';
     const edits = cb.getEdits();
-    overlay.classList.toggle('is-interactive', lastState.isCropMode || lastState.isMaskMode || lastState.isRetouchMode || lastState.isPickingColor);
+    overlay.classList.toggle('is-interactive', isInteractiveTool());
     overlay.classList.toggle('is-crosshair', lastState.isPickingColor || lastState.isRetouchMode);
 
     if (lastState.isCropMode && source) {
@@ -435,36 +534,137 @@ export function createPhotoCanvas(
     const r = frame.getBoundingClientRect();
     if (r.width <= 0) return;
     splitPos = clamp((e.clientX - r.left) / r.width, 0.05, 0.95);
-    syncSplitVisual();
+    syncCompareVisual();
   });
   splitLine.addEventListener('pointerup', () => (dragSplit = false));
   splitLine.addEventListener('pointercancel', () => (dragSplit = false));
 
-  // Press-and-hold photo to preview Original when not in an interactive overlay mode
-  let holdTimer = 0;
-  let holdingOrig = false;
-  editedCanvas.addEventListener('pointerdown', () => {
-    if (lastState.isCropMode || lastState.isMaskMode || lastState.isRetouchMode || lastState.isPickingColor || lastState.splitCompare) return;
-    holdTimer = window.setTimeout(() => {
-      holdingOrig = true;
-      origPill.hidden = false;
-      if (source) void engine.render(editedCanvas, source, cb.getEdits(), cb.getUserLooks(), { isCropMode: false, showOriginal: true });
-    }, 180);
+  // Multi-touch Pinch-to-Zoom, Pan when zoomed, Double-Tap 2.5× Zoom, and 0ms Press-and-Hold Original
+  const pointers = new Map<number, { x: number; y: number }>();
+  let pinchStartDist = 0;
+  let pinchStartScale = 1;
+  let pinchStartMid = { x: 0, y: 0 };
+  let pinchStartPan = { x: 0, y: 0 };
+  let panStartPt = { x: 0, y: 0 };
+  let panStartOffset = { x: 0, y: 0 };
+  let singleDownPt: { x: number; y: number } | null = null;
+  let lastTapTs = 0;
+  let lastTouchZoomTs = 0;
+
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  el.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).closest('button, .oms-split-line, .oms-crop-box, .oms-mask-pin')) return;
+    if (lastState.isMaskMode || lastState.isRetouchMode || lastState.isPickingColor) return;
+
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 2) {
+      cancelHoldOriginal();
+      const [p1, p2] = Array.from(pointers.values());
+      pinchStartDist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      pinchStartScale = zoomScale;
+      pinchStartMid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      pinchStartPan = { x: panX, y: panY };
+      return;
+    }
+
+    if (pointers.size === 1 && (e.target === editedCanvas || e.target === frame || e.target === el)) {
+      singleDownPt = { x: e.clientX, y: e.clientY };
+      panStartPt = { x: e.clientX, y: e.clientY };
+      panStartOffset = { x: panX, y: panY };
+
+      if (!isInteractiveTool() && !lastState.splitCompare && (e.target === editedCanvas || e.target === frame)) {
+        clearTimeout(holdTimer);
+        holdTimer = window.setTimeout(() => {
+          if (pointers.size === 1 && singleDownPt) {
+            holdingOrig = true;
+            syncCompareVisual();
+          }
+        }, 110);
+      }
+    }
   });
-  const releaseHold = () => {
-    clearTimeout(holdTimer);
-    if (holdingOrig) {
-      holdingOrig = false;
-      origPill.hidden = true;
-      if (source) void engine.render(editedCanvas, source, cb.getEdits(), cb.getUserLooks(), { isCropMode: lastState.isCropMode, showOriginal: lastState.showOriginal });
+
+  el.addEventListener('pointermove', (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointers.size === 2) {
+      cancelHoldOriginal();
+      const [p1, p2] = Array.from(pointers.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      zoomScale = clamp(pinchStartScale * (dist / pinchStartDist), 1, 5);
+      panX = pinchStartPan.x + (mid.x - pinchStartMid.x);
+      panY = pinchStartPan.y + (mid.y - pinchStartMid.y);
+      applyZoomTransform();
+      return;
+    }
+
+    if (pointers.size === 1 && singleDownPt) {
+      const dist = Math.hypot(e.clientX - singleDownPt.x, e.clientY - singleDownPt.y);
+      if (dist > 6) {
+        cancelHoldOriginal();
+        if (zoomScale > 1.02 && !isInteractiveTool()) {
+          panX = panStartOffset.x + (e.clientX - panStartPt.x);
+          panY = panStartOffset.y + (e.clientY - panStartPt.y);
+          applyZoomTransform();
+        }
+      }
+    }
+  });
+
+  const onPointerRelease = (e: PointerEvent) => {
+    const hadOne = pointers.size === 1;
+    const wasTap = hadOne && singleDownPt && !holdingOrig && Math.hypot(e.clientX - singleDownPt.x, e.clientY - singleDownPt.y) <= 6;
+    pointers.delete(e.pointerId);
+    cancelHoldOriginal();
+    if (pointers.size === 0) singleDownPt = null;
+
+    if (wasTap && e.pointerType === 'touch' && !isInteractiveTool() && (e.target === editedCanvas || e.target === frame)) {
+      const now = Date.now();
+      if (now - lastTapTs < 280) {
+        lastTapTs = 0;
+        lastTouchZoomTs = now;
+        if (zoomScale > 1.05) resetZoom();
+        else setZoom(2.5, e.clientX, e.clientY);
+      } else {
+        lastTapTs = now;
+      }
     }
   };
-  editedCanvas.addEventListener('pointerup', releaseHold);
-  editedCanvas.addEventListener('pointercancel', releaseHold);
-  editedCanvas.addEventListener('pointerleave', releaseHold);
+
+  el.addEventListener('pointerup', onPointerRelease);
+  el.addEventListener('pointercancel', onPointerRelease);
+  el.addEventListener('pointerleave', () => {
+    if (pointers.size <= 1) cancelHoldOriginal();
+  });
+
+  // Desktop double-click toggles 1x <-> 2.5x zoom
+  frame.addEventListener('dblclick', (e) => {
+    if (Date.now() - lastTouchZoomTs < 450) return;
+    if (isInteractiveTool() || (e.target as HTMLElement).closest('.oms-split-line, .oms-crop-box, .oms-mask-pin')) return;
+    if (zoomScale > 1.05) resetZoom();
+    else setZoom(2.5, e.clientX, e.clientY);
+  });
+
+  // Trackpad pinch / Ctrl+Wheel zoom
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      if (!(e.ctrlKey || e.metaKey) || lastState.isCropMode) return;
+      e.preventDefault();
+      const factor = Math.exp(-e.deltaY * 0.008);
+      setZoom(zoomScale * factor, e.clientX, e.clientY);
+    },
+    { passive: false },
+  );
 
   const render = async (state: PhotoCanvasState) => {
+    const enteringCrop = state.isCropMode && !lastState.isCropMode;
     lastState = state;
+    if (enteringCrop) resetZoom();
     if (!source) return;
     const seq = ++renderSeq;
     const edits = cb.getEdits();
@@ -480,10 +680,9 @@ export function createPhotoCanvas(
     if (seq !== renderSeq) return;
     outDims = dims;
 
-    if (state.splitCompare && !state.isCropMode && !state.showOriginal) {
-      updateOriginalCanvas();
-    }
-    syncSplitVisual();
+    // Keep original canvas hot for instant 0ms press-and-hold Original peek
+    updateOriginalCanvas();
+    syncCompareVisual();
     renderOverlays();
 
     histWrap.hidden = !state.showHistogram;
@@ -507,6 +706,8 @@ export function createPhotoCanvas(
     setSource(next) {
       source = next;
       cachedSourceSig = '';
+      cachedOrigSig = '';
+      resetZoom();
       engine.invalidateSource();
       const px = samplePixelsFrom(next, 96);
       if (px) cachedHueHist = computeHueHistogram60(px);
@@ -515,8 +716,16 @@ export function createPhotoCanvas(
     getHueHistogram: () => cachedHueHist,
     getOutputDimensions: () => outDims,
     getEditedCanvas: () => editedCanvas,
+    zoomIn: () => setZoom(zoomScale * 1.35),
+    zoomOut: () => setZoom(zoomScale / 1.35),
+    resetZoom,
+    setPeekOriginal(on: boolean) {
+      if (peekingOrig === on) return;
+      peekingOrig = on;
+      syncCompareVisual();
+    },
     dispose() {
-      clearTimeout(holdTimer);
+      cancelHoldOriginal();
       engine.dispose();
     },
   };

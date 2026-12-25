@@ -472,3 +472,33 @@ export function computeColorCopyFromPixels(pixels: Uint8ClampedArray, sourceName
     saturationDelta: clamp((meanSat - 0.35) * 0.65, -0.3, 0.3),
   };
 }
+
+export function angularHueDistance(a: number, b: number): number {
+  const diff = Math.abs((((a - b) % 360) + 540) % 360 - 180);
+  return diff;
+}
+
+/** Lightweight CSS filter approximation for live Gallery contact-sheet previews. */
+export function buildCssFilterPreview(edits: EditState): string {
+  const filters: string[] = [];
+  const ev = edits.exposure + edits.pushPull * 0.65;
+  const brightness = clamp(Math.pow(2, ev * 0.65) + (edits.highlights + edits.shadows) * 0.001, 0.35, 2.2);
+  if (Math.abs(brightness - 1) > 0.01) filters.push(`brightness(${brightness.toFixed(3)})`);
+
+  const contrast = clamp(1 + edits.contrast / 140 + edits.filmDensity / 350, 0.45, 1.85);
+  if (Math.abs(contrast - 1) > 0.01) filters.push(`contrast(${contrast.toFixed(3)})`);
+
+  const sat = clamp(1 + (edits.saturation + edits.vibrance * 0.5) / 110, 0, 2);
+  if (Math.abs(sat - 1) > 0.01) filters.push(`saturate(${sat.toFixed(3)})`);
+
+  if (edits.temperature > 2) {
+    filters.push(`sepia(${clamp(edits.temperature / 260, 0, 0.45).toFixed(3)})`);
+  } else if (edits.temperature < -2) {
+    filters.push(`hue-rotate(${clamp(edits.temperature * 0.22, -24, 0).toFixed(1)}deg)`);
+  }
+  if (edits.lookId.includes('double-x') || edits.lookId.includes('trix') || edits.lookId.includes('acros') || edits.lookId.includes('hp5') || edits.lookId.includes('xp2') || edits.lookId.includes('ortho') || edits.lookId.includes('scala')) {
+    filters.push(`grayscale(${clamp(edits.lookStrength / 100, 0, 1).toFixed(2)})`);
+  }
+  return filters.length ? filters.join(' ') : 'none';
+}
+

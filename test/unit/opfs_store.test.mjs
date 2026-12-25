@@ -51,7 +51,7 @@ function makeMockOpfs() {
     async getRoot() {
       return {
         async getDirectoryHandle(dirName) {
-          assert.equal(dirName, 'chromasmith-blobs');
+          assert.equal(dirName, 'oms-blobs');
           return blobsDir;
         },
         getFileHandle: blobsDir.getFileHandle,

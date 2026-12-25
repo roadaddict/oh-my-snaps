@@ -1,3 +1,4 @@
+import { bakeDehancerLut33, type ChemicalPipelineOptions } from './dehancer/film-chemistry.ts';
 import { SZ } from './fxr-webgl.js';
 import type { FilmLook, PrintMediumId } from './types.ts';
 
@@ -143,7 +144,10 @@ export function getPrintLutKey(medium: PrintMediumId, look?: FilmLook): string |
   return null;
 }
 
-export async function loadLookLut(look: FilmLook): Promise<Float32Array | null> {
+export async function loadLookLut(look: FilmLook, chemOpts?: ChemicalPipelineOptions): Promise<Float32Array | null> {
+  if (look.chemistry) {
+    return bakeDehancerLut33(look.id, look.chemistry, chemOpts);
+  }
   if (look.customLutBytes && look.customLutBytes.length === LUT_BYTE_LEN) {
     const key = `user:${look.id}`;
     const hit = memCache.get(key);

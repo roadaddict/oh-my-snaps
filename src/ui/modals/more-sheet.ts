@@ -16,6 +16,8 @@ export interface MoreSheetCallbacks {
   onCopyEdits: () => void;
   onPasteEdits: () => void;
   onResetAll: () => void;
+  onExportBackup: () => void;
+  onRestoreBackup: () => void;
 }
 
 export function openMoreSheet(cb: MoreSheetCallbacks): void {
@@ -24,6 +26,7 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
   const tbName = TOOLBAR_STYLES.find((t) => t.id === getActiveToolbar())?.name ?? getActiveToolbar();
   const activeCount = countActiveEdits(cb.photo.edits);
   const exif = cb.photo.exif;
+  const cameraLine = [exif?.camera, exif?.lens].filter(Boolean).join(' · ');
   const exposureLine = [exif?.focalLength, exif?.aperture, exif?.shutter, exif?.iso].filter(Boolean).join(' · ');
 
   const ov = document.createElement('div');
@@ -33,9 +36,10 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
   ov.setAttribute('aria-label', 'Options');
 
   ov.innerHTML = `<div class="oms-modal-card">
+    <div class="oms-sheet-handle" aria-hidden="true"></div>
     <div class="oms-modal-head">
       <h2 class="font-display">Options</h2>
-      <button type="button" class="oms-icon-circle" data-close aria-label="Close options">${ICONS.x}</button>
+      <button type="button" class="oms-icon-ghost" data-close aria-label="Close options">${ICONS.x}</button>
     </div>
     <div class="oms-more-list">
       <button type="button" class="oms-more-row" data-act="fav">
@@ -50,8 +54,8 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
         <span class="oms-more-meta">LUT · XMP</span>
       </button>
       <button type="button" class="oms-more-row" data-act="colorcopy">
-        <span class="oms-more-row-l">${ICONS.colorMatch}<span>Color Match</span></span>
-        <span class="oms-more-meta">${cb.photo.edits.colorCopy.active ? cb.photo.edits.colorCopy.sourceName : ''}</span>
+        <span class="oms-more-row-l">${ICONS.pipette}<span>Color Match</span></span>
+        <span class="oms-more-meta">${cb.photo.edits.colorCopy.active ? 'Active' : ''}</span>
       </button>
       <button type="button" class="oms-more-row" data-act="history">
         <span class="oms-more-row-l">${ICONS.history}<span>Edit history</span></span>
@@ -71,10 +75,13 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
       <h3>Frame details</h3>
       <div class="oms-exif-row"><span>File</span><code>${cb.photo.name}</code></div>
       <div class="oms-exif-row"><span>Dimensions</span><code class="tabular-nums">${cb.dims.width} × ${cb.dims.height}</code></div>
-      ${exif?.camera ? `<div class="oms-exif-row"><span>Camera</span><code>${exif.camera}</code></div>` : ''}
-      ${exif?.lens ? `<div class="oms-exif-row"><span>Lens</span><code>${exif.lens}</code></div>` : ''}
+      ${cameraLine ? `<div class="oms-exif-row"><span>Camera</span><code>${cameraLine}</code></div>` : ''}
       ${exposureLine ? `<div class="oms-exif-row"><span>Exposure</span><code class="tabular-nums">${exposureLine}</code></div>` : ''}
       <div class="oms-exif-row"><span>Active edits</span><code class="tabular-nums">${activeCount}</code></div>
+    </div>
+    <div class="oms-more-backup">
+      <button type="button" class="oms-chip-btn" data-act="backup">${ICONS.download}<span>Backup ZIP</span></button>
+      <button type="button" class="oms-chip-btn" data-act="restore">${ICONS.fileUp}<span>Restore ZIP</span></button>
     </div>
   </div>`;
 
@@ -96,6 +103,8 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
       case 'copy': cb.onCopyEdits(); break;
       case 'paste': cb.onPasteEdits(); break;
       case 'reset': cb.onResetAll(); break;
+      case 'backup': cb.onExportBackup(); break;
+      case 'restore': cb.onRestoreBackup(); break;
     }
   });
   document.body.appendChild(ov);

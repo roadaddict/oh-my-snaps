@@ -4,15 +4,16 @@ import type { EditState, FilmLook } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
 import { createVernier } from '../vernier.ts';
 
+// Heart icon placed directly beside All per user request.
 const CAT_TABS: readonly { id: LookFilterTab; label: string; iconOnly?: boolean }[] = [
   { id: 'all', label: 'All' },
+  { id: 'favs', label: 'Favourites', iconOnly: true },
   { id: 'dehancer', label: 'Dehancer' },
   { id: 'film', label: 'Film' },
   { id: 'cine', label: 'Cine' },
   { id: 'color', label: 'Color' },
   { id: 'bw', label: 'B&W' },
   { id: 'custom', label: 'Custom' },
-  { id: 'favs', label: 'Favourites', iconOnly: true },
 ];
 
 export interface LooksPanelCallbacks {
@@ -23,7 +24,7 @@ export interface LooksPanelCallbacks {
   onSelectLook: (look: FilmLook) => void;
   onOpenStrength: (look: FilmLook) => void;
   onImportPreset: () => void;
-  onSaveRecipe: () => void;
+  onSaveRecipe: (name: string) => void;
   onToggleFavouriteLook: (id: string) => void;
 }
 
@@ -37,21 +38,45 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
   catsRow.className = 'oms-cat-row no-scrollbar';
   catsRow.setAttribute('role', 'tablist');
 
+  const saveForm = document.createElement('form');
+  saveForm.className = 'oms-save-look-form';
+  saveForm.hidden = true;
+  saveForm.innerHTML = `<input type="text" maxlength="24" placeholder="Name your preset…" aria-label="Preset name" />
+    <button type="submit" class="oms-save-look-btn" disabled>Save</button>`;
+  const saveInput = saveForm.querySelector('input')!;
+  const saveSubmit = saveForm.querySelector('button')!;
+  saveInput.addEventListener('input', () => {
+    saveSubmit.disabled = !saveInput.value.trim();
+  });
+  saveForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const trimmed = saveInput.value.trim();
+    if (!trimmed) return;
+    cb.onSaveRecipe(trimmed);
+    saveInput.value = '';
+    saveSubmit.disabled = true;
+    saveForm.hidden = true;
+    cachedCat = 'custom';
+    renderCats();
+    renderGrid();
+  });
+
   const grid = document.createElement('div');
   grid.className = 'oms-looks-grid no-scrollbar';
 
-  el.append(catsRow, grid);
+  el.append(catsRow, saveForm, grid);
 
   let thumbBase: { w: number; h: number; px: Uint8ClampedArray; sig: string } | null = null;
   const renderedCache = new Map<string, ImageData>();
   let renderGen = 0;
+  let observer: IntersectionObserver | null = null;
 
   const ensureThumbBase = () => {
     const src = cb.getThumbSource();
     if (!src) return null;
     const sig = `${src.width}x${src.height}`;
     if (thumbBase && thumbBase.sig === sig) return thumbBase;
-    const maxD = 128;
+    const maxD = 112;
     const sc = Math.min(1, maxD / Math.max(src.width, src.height));
     const w = Math.max(1, Math.round(src.width * sc));
     const h = Math.max(1, Math.round(src.height * sc));
@@ -84,6 +109,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
       }
       b.addEventListener('click', () => {
         cachedCat = tab.id;
+        saveForm.hidden = true;
         renderCats();
         renderGrid();
       });
@@ -91,8 +117,40 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
     }
   };
 
+  const renderThumbJob = async (
+    look: FilmLook,
+    cv: HTMLCanvasElement,
+    card: HTMLElement,
+    base: { w: number; h: number; px: Uint8ClampedArray },
+    gen: number,
+  ) => {
+    if (gen !== renderGen || card.classList.contains('is-ready')) return;
+    const cachedImg = renderedCache.get(look.id);
+    if (cachedImg) {
+      cv.getContext('2d')?.putImageData(cachedImg, 0, 0);
+      card.classList.add('is-ready');
+      return;
+    }
+    try {
+      const lut = await loadLookLut(look);
+      if (gen !== renderGen) return;
+      if (lut) {
+        const out = applyLutToThumbPixels(base.px, lut);
+        const imgData = new ImageData(new Uint8ClampedArray(out), base.w, base.h);
+        renderedCache.set(look.id, imgData);
+        cv.getContext('2d')?.putImageData(imgData, 0, 0);
+        card.classList.add('is-ready');
+      }
+    } catch {
+      // ignore missing/failed thumb render silently
+    }
+  };
+
   const renderGrid = () => {
     const gen = ++renderGen;
+    observer?.disconnect();
+    observer = null;
+
     const edits = cb.getEdits();
     const favs = new Set(cb.getFavouriteLookIds());
     const looks = filterLooks(cachedCat, cb.getUserLooks(), cb.getFavouriteLookIds());
@@ -111,14 +169,19 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
       save.type = 'button';
       save.className = 'oms-look-card oms-look-act';
       save.innerHTML = `<span class="oms-look-act-box">${ICONS.bookmarkPlus}<small>RECIPE</small></span><span class="oms-look-nm">Save</span>`;
-      save.addEventListener('click', cb.onSaveRecipe);
+      save.addEventListener('click', () => {
+        saveForm.hidden = !saveForm.hidden;
+        if (!saveForm.hidden) saveInput.focus();
+      });
 
       grid.append(imp, save);
     }
 
-    const jobs: { look: FilmLook; cv: HTMLCanvasElement; card: HTMLElement }[] = [];
+    const pending = new Map<Element, { look: FilmLook; cv: HTMLCanvasElement; card: HTMLElement }>();
+    const immediate: { look: FilmLook; cv: HTMLCanvasElement; card: HTMLElement }[] = [];
 
-    for (const look of looks) {
+    for (let idx = 0; idx < looks.length; idx++) {
+      const look = looks[idx];
       const isSel = edits.lookId === look.id;
       const isFav = favs.has(look.id);
       const card = document.createElement('div');
@@ -140,9 +203,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
         ov.className = 'oms-look-sel-ov tabular-nums';
         ov.innerHTML = `${ICONS.slidersTiny}<em>${Math.round(edits.lookStrength)}</em>`;
         thumb.appendChild(ov);
-      }
-
-      if (look.id !== 'original' && isFav) {
+      } else if (look.id !== 'original' && isFav) {
         const badge = document.createElement('span');
         badge.className = 'oms-look-fav-dot';
         badge.innerHTML = ICONS.heartFill;
@@ -179,8 +240,10 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
         } else if (cachedImg) {
           cv.getContext('2d')?.putImageData(cachedImg, 0, 0);
           card.classList.add('is-ready');
+        } else if (idx < 14) {
+          immediate.push({ look, cv, card });
         } else {
-          jobs.push({ look, cv, card });
+          pending.set(card, { look, cv, card });
         }
       }
     }
@@ -192,28 +255,35 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
       grid.appendChild(hint);
     }
 
-    // Async chunked thumbnail rendering (never blocks UI thread)
-    if (base && jobs.length > 0) {
-      const run = async () => {
-        for (const job of jobs) {
+    if (base && immediate.length > 0) {
+      void (async () => {
+        for (const job of immediate) {
           if (gen !== renderGen) return;
-          try {
-            const lut = await loadLookLut(job.look);
-            if (gen !== renderGen) return;
-            if (lut) {
-              const out = applyLutToThumbPixels(base.px, lut);
-              const imgData = new ImageData(new Uint8ClampedArray(out), base.w, base.h);
-              renderedCache.set(job.look.id, imgData);
-              job.cv.getContext('2d')?.putImageData(imgData, 0, 0);
-              job.card.classList.add('is-ready');
-            }
-          } catch {
-            // leave blank silently
-          }
+          await renderThumbJob(job.look, job.cv, job.card, base, gen);
           await new Promise((r) => requestAnimationFrame(r));
         }
-      };
-      void run();
+      })();
+    }
+
+    if (base && pending.size > 0 && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const job = pending.get(entry.target);
+            if (!job) continue;
+            pending.delete(entry.target);
+            observer?.unobserve(entry.target);
+            void renderThumbJob(job.look, job.cv, job.card, base, gen);
+          }
+        },
+        { rootMargin: '180px' },
+      );
+      for (const node of pending.keys()) observer.observe(node);
+    } else if (base && pending.size > 0) {
+      for (const job of pending.values()) {
+        void renderThumbJob(job.look, job.cv, job.card, base, gen);
+      }
     }
   };
 
@@ -236,6 +306,7 @@ export function createLookStrengthSheet(
   isFav: () => boolean,
   onInput: (val: number) => void,
   onToggleFav: () => void,
+  onDeleteUserLook: ((id: string) => void) | undefined,
   onCancel: () => void,
   onDone: () => void,
 ): HTMLElement {
@@ -245,11 +316,28 @@ export function createLookStrengthSheet(
   const head = document.createElement('div');
   head.className = 'oms-strength-head oms-fade-on-scrub';
   const info = document.createElement('div');
+  info.className = 'oms-strength-info';
   info.innerHTML = `<div class="oms-strength-title-row">
     <h3 class="font-display">${look.name}</h3>
-    ${look.stockSpec ? `<span class="oms-stock-badge">${look.stockSpec}</span>` : ''}
+    ${look.stockSpec ? `<span class="oms-stock-spec">${look.stockSpec}</span>` : ''}
   </div>
   <p class="oms-strength-desc">${look.description}</p>`;
+
+  const actions = document.createElement('div');
+  actions.className = 'oms-strength-acts';
+
+  if (look.isUser && onDeleteUserLook) {
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'oms-fav-squircle oms-danger';
+    delBtn.setAttribute('aria-label', `Delete custom look ${look.name}`);
+    delBtn.innerHTML = ICONS.trash;
+    delBtn.addEventListener('click', () => {
+      onDeleteUserLook(look.id);
+      onCancel();
+    });
+    actions.appendChild(delBtn);
+  }
 
   const favBtn = document.createElement('button');
   favBtn.type = 'button';
@@ -263,14 +351,15 @@ export function createLookStrengthSheet(
     favBtn.innerHTML = nowFav ? ICONS.heartFill : ICONS.heart;
   });
 
-  head.append(info, favBtn);
+  actions.appendChild(favBtn);
+  head.append(info, actions);
 
   const dial = createVernier({
     label: 'STRENGTH',
     min: 0,
     max: 100,
     step: 1,
-    defaultValue: 100,
+    defaultValue: 85,
     value: getStrength(),
     format: (v) => `${Math.round(v)}%`,
     onInput,

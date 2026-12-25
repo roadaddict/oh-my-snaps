@@ -1,10 +1,9 @@
-import { constrainCropRect, getAspectRatioValue, getOrientedDimensions } from '../../engine/edit-math.ts';
+import { constrainCropRect, getAspectRatioValue, getOrientedDimensions, isCropModified } from '../../engine/edit-math.ts';
 import type { AspectRatioId, CropState, EditState, GridType } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
 
 /**
- * Clean Crop sub-sheet — intentionally excludes Straighten & Skew sliders
- * per strict product invariant.
+ * Clean Crop sub-sheet matching CropPanel.tsx — intentionally excludes Straighten & Skew sliders.
  */
 export function createCropPanel(
   imgW: number,
@@ -27,30 +26,68 @@ export function createCropPanel(
   const selectsRow = document.createElement('div');
   selectsRow.className = 'oms-crop-selects oms-fade-on-scrub';
 
-  const c = getEdits().crop;
+  const c0 = getEdits().crop;
   selectsRow.innerHTML = `
-    <label class="oms-crop-field">
-      <span>Ratio</span>
-      <select class="oms-tonal-select" data-crop-ar aria-label="Aspect ratio">
-        <option value="as-shot"${c.aspectRatio === 'as-shot' ? ' selected' : ''}>As Shot</option>
-        <option value="free"${c.aspectRatio === 'free' ? ' selected' : ''}>Free</option>
-        <option value="1:1"${c.aspectRatio === '1:1' ? ' selected' : ''}>1:1</option>
-        <option value="4:5"${c.aspectRatio === '4:5' ? ' selected' : ''}>4:5</option>
-        <option value="3:2"${c.aspectRatio === '3:2' ? ' selected' : ''}>3:2</option>
-        <option value="4:3"${c.aspectRatio === '4:3' ? ' selected' : ''}>4:3</option>
-        <option value="16:9"${c.aspectRatio === '16:9' ? ' selected' : ''}>16:9</option>
-      </select>
-    </label>
-    <button type="button" class="oms-icon-circle-sm" data-ca="orient" title="Swap orientation" aria-label="Swap orientation">${ICONS.orientation}</button>
-    <label class="oms-crop-field">
-      <span>Grid</span>
-      <select class="oms-tonal-select" data-crop-grid aria-label="Crop grid">
-        <option value="thirds"${c.grid === 'thirds' ? ' selected' : ''}>Rule of thirds</option>
-        <option value="golden"${c.grid === 'golden' ? ' selected' : ''}>Golden ratio</option>
-        <option value="center"${c.grid === 'center' ? ' selected' : ''}>Center cross</option>
-        <option value="off"${c.grid === 'off' ? ' selected' : ''}>Grid off</option>
-      </select>
-    </label>`;
+    <div class="oms-crop-col">
+      <label class="oms-crop-lbl" for="oms-crop-ar">Aspect Ratio</label>
+      <div class="oms-crop-ar-row">
+        <div class="oms-sel-wrap">
+          <select id="oms-crop-ar" class="oms-tonal-select" data-crop-ar>
+            <option value="as-shot"${c0.aspectRatio === 'as-shot' ? ' selected' : ''}>As Shot</option>
+            <option value="free"${c0.aspectRatio === 'free' ? ' selected' : ''}>Free</option>
+            <option value="1:1"${c0.aspectRatio === '1:1' ? ' selected' : ''}>1:1</option>
+            <option value="4:5"${c0.aspectRatio === '4:5' ? ' selected' : ''}>4:5</option>
+            <option value="3:2"${c0.aspectRatio === '3:2' ? ' selected' : ''}>3:2</option>
+            <option value="4:3"${c0.aspectRatio === '4:3' ? ' selected' : ''}>4:3</option>
+            <option value="16:9"${c0.aspectRatio === '16:9' ? ' selected' : ''}>16:9</option>
+          </select>
+          <span class="oms-sel-chev" aria-hidden="true">${ICONS.chevronDown}</span>
+        </div>
+        <button type="button" class="oms-icon-circle" data-ca="orient" aria-label="Swap orientation"></button>
+      </div>
+    </div>
+    <div class="oms-crop-col">
+      <label class="oms-crop-lbl" for="oms-crop-grid">Grid</label>
+      <div class="oms-sel-wrap">
+        <select id="oms-crop-grid" class="oms-tonal-select" data-crop-grid>
+          <option value="thirds"${c0.grid === 'thirds' ? ' selected' : ''}>Rule of thirds</option>
+          <option value="golden"${c0.grid === 'golden' ? ' selected' : ''}>Golden ratio</option>
+          <option value="center"${c0.grid === 'center' ? ' selected' : ''}>Center cross</option>
+          <option value="off"${c0.grid === 'off' ? ' selected' : ''}>Grid off</option>
+        </select>
+        <span class="oms-sel-chev" aria-hidden="true">${ICONS.chevronDown}</span>
+      </div>
+    </div>`;
+
+  const footer = document.createElement('div');
+  footer.className = 'oms-sub-footer oms-fade-on-scrub';
+  footer.innerHTML = `
+    <button type="button" class="oms-foot-cancel" data-cancel>${ICONS.x} Cancel</button>
+    <span class="oms-foot-center">
+      <span class="oms-foot-title">CROP</span>
+      <button type="button" class="oms-foot-reset" data-reset aria-label="Reset crop" hidden>${ICONS.reset}</button>
+    </span>
+    <button type="button" class="oms-foot-done" data-done>${ICONS.check} Apply</button>`;
+
+  const orientBtn = selectsRow.querySelector<HTMLButtonElement>('[data-ca="orient"]')!;
+  const rotBtn = actions.querySelector<HTMLButtonElement>('[data-ca="rotate"]')!;
+  const flipXBtn = actions.querySelector<HTMLButtonElement>('[data-ca="flipX"]')!;
+  const flipYBtn = actions.querySelector<HTMLButtonElement>('[data-ca="flipY"]')!;
+  const resetBtn = footer.querySelector<HTMLButtonElement>('[data-reset]')!;
+
+  const syncUi = () => {
+    const c = getEdits().crop;
+    const rotSpan = rotBtn.querySelector('span')!;
+    rotSpan.textContent = c.rotation !== 0 ? `${c.rotation}°` : 'Rotate';
+    rotBtn.classList.toggle('is-on', c.rotation !== 0);
+    flipXBtn.classList.toggle('is-on', c.flipX);
+    flipYBtn.classList.toggle('is-on', c.flipY);
+    const canSwap = c.aspectRatio !== 'free' && c.aspectRatio !== '1:1';
+    orientBtn.disabled = !canSwap;
+    orientBtn.innerHTML = c.orientation === 'landscape' ? ICONS.rectH : ICONS.rectV;
+    orientBtn.title = c.orientation === 'landscape' ? 'Landscape' : 'Portrait';
+    resetBtn.hidden = !isCropModified(getEdits());
+  };
 
   const updateWithRatio = (patch: Partial<CropState>) => {
     const cur = getEdits().crop;
@@ -61,22 +98,25 @@ export function createCropPanel(
       next.rect = constrainCropRect({ x: 0, y: 0, width: 1, height: 1 }, ar, ow, oh);
     }
     onCropChange(next);
+    syncUi();
   };
 
-  actions.querySelector('[data-ca="rotate"]')?.addEventListener('click', () => {
+  rotBtn.addEventListener('click', () => {
     const cur = getEdits().crop;
-    const nextRot = (((cur.rotation + 90) % 360) as 0 | 90 | 180 | 270);
+    const nextRot = ((cur.rotation + 90) % 360) as 0 | 90 | 180 | 270;
     updateWithRatio({ rotation: nextRot, rect: { x: 0, y: 0, width: 1, height: 1 } });
   });
-  actions.querySelector('[data-ca="flipX"]')?.addEventListener('click', () => {
+  flipXBtn.addEventListener('click', () => {
     const cur = getEdits().crop;
     onCropChange({ ...cur, flipX: !cur.flipX });
+    syncUi();
   });
-  actions.querySelector('[data-ca="flipY"]')?.addEventListener('click', () => {
+  flipYBtn.addEventListener('click', () => {
     const cur = getEdits().crop;
     onCropChange({ ...cur, flipY: !cur.flipY });
+    syncUi();
   });
-  selectsRow.querySelector('[data-ca="orient"]')?.addEventListener('click', () => {
+  orientBtn.addEventListener('click', () => {
     const cur = getEdits().crop;
     updateWithRatio({ orientation: cur.orientation === 'landscape' ? 'portrait' : 'landscape' });
   });
@@ -86,37 +126,28 @@ export function createCropPanel(
   selectsRow.querySelector<HTMLSelectElement>('[data-crop-grid]')?.addEventListener('change', (e) => {
     const cur = getEdits().crop;
     onCropChange({ ...cur, grid: (e.target as HTMLSelectElement).value as GridType });
+    syncUi();
   });
-
-  const footer = document.createElement('div');
-  footer.className = 'oms-sub-footer oms-fade-on-scrub';
-  footer.innerHTML = `
-    <button type="button" class="oms-foot-cancel" data-cancel>${ICONS.x} Cancel</button>
-    <span class="oms-foot-center">
-      <span class="oms-foot-title">CROP</span>
-      <button type="button" class="oms-foot-reset" data-reset aria-label="Reset crop">${ICONS.reset}</button>
-    </span>
-    <button type="button" class="oms-foot-done" data-done>${ICONS.check} Apply</button>`;
 
   footer.querySelector('[data-cancel]')?.addEventListener('click', onCancel);
   footer.querySelector('[data-done]')?.addEventListener('click', onApply);
-  footer.querySelector('[data-reset]')?.addEventListener('click', () => {
+  resetBtn.addEventListener('click', () => {
     const orientation = imgW >= imgH ? 'landscape' : 'portrait';
     onCropChange({
       rect: { x: 0, y: 0, width: 1, height: 1 },
       aspectRatio: 'as-shot',
       orientation,
-      grid: 'thirds',
+      grid: getEdits().crop.grid,
       rotation: 0,
       flipX: false,
       flipY: false,
     });
     const arSel = selectsRow.querySelector<HTMLSelectElement>('[data-crop-ar]');
-    const gSel = selectsRow.querySelector<HTMLSelectElement>('[data-crop-grid]');
     if (arSel) arSel.value = 'as-shot';
-    if (gSel) gSel.value = 'thirds';
+    syncUi();
   });
 
+  syncUi();
   el.append(actions, selectsRow, footer);
   return el;
 }

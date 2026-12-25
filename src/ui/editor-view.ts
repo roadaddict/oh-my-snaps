@@ -49,9 +49,12 @@ export interface EditorCallbacks {
   onToggleFavouritePhoto: (photoId: string) => Promise<void>;
   onToggleFavouriteLook: (lookId: string) => void;
   onSaveUserLook: (look: FilmLook) => void;
+  onDeleteUserLook: (lookId: string) => void;
   onCopyEdits: (edits: EditState) => void;
   onPasteEdits: () => EditState | null;
   onMarkExported: (photoId: string) => Promise<void>;
+  onExportBackup: () => Promise<void>;
+  onRestoreBackup: (file: File) => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
@@ -231,7 +234,17 @@ export function mountEditorView(
     if (subSheet.kind === 'none' && activeTab === 'looks') renderDock();
   });
 
-  root.append(topBar, workspace, presetInput);
+  const backupInput = document.createElement('input');
+  backupInput.type = 'file';
+  backupInput.accept = '.zip,application/zip';
+  backupInput.hidden = true;
+  backupInput.addEventListener('change', async () => {
+    const file = backupInput.files?.[0];
+    backupInput.value = '';
+    if (file) await cb.onRestoreBackup(file);
+  });
+
+  root.append(topBar, workspace, presetInput, backupInput);
   container.innerHTML = '';
   container.appendChild(root);
 
@@ -269,6 +282,7 @@ export function mountEditorView(
 
   const syncChrome = () => {
     const isSub = subSheet.kind !== 'none';
+    const isCrop = subSheet.kind === 'crop';
     const canUndo = history.index > 0;
     const canRedo = history.index < history.entries.length - 1;
     root.classList.toggle('is-subsheet', isSub);
@@ -279,20 +293,19 @@ export function mountEditorView(
     const histBtn = topBar.querySelector<HTMLButtonElement>('[data-tb="hist"]');
     if (undoBtn) undoBtn.disabled = !canUndo;
     if (redoBtn) redoBtn.disabled = !canRedo;
-    splitBtn?.classList.toggle('is-on', splitCompare);
+    if (splitBtn) splitBtn.disabled = isCrop;
+    splitBtn?.classList.toggle('is-on', splitCompare && !isCrop);
     histBtn?.classList.toggle('is-on', showHistogram);
 
+    // Floating pills only visible on mobile sub-sheets (CSS hides .oms-float-corner >= 1024px)
     floatLeft.hidden = !isSub;
-    floatRight.hidden = !isSub;
+    floatRight.hidden = !isSub || isCrop;
     const flUndo = floatLeft.querySelector<HTMLButtonElement>('[data-fl="undo"]');
     const flRedo = floatLeft.querySelector<HTMLButtonElement>('[data-fl="redo"]');
     const flSplit = floatRight.querySelector<HTMLButtonElement>('[data-fl="split"]');
     if (flUndo) flUndo.disabled = !canUndo;
     if (flRedo) flRedo.hidden = !canRedo;
     flSplit?.classList.toggle('is-on', splitCompare);
-
-    // Hide root bottom nav when inside a focused sub-sheet
-    toolbarNav.el.hidden = isSub;
   };
 
   const openSubSheet = (next: SubSheetState) => {
@@ -362,6 +375,16 @@ export function mountEditorView(
             void renderStage(false);
           },
           () => cb.onToggleFavouriteLook(look.id),
+          look.isUser
+            ? (id) => {
+                cb.onDeleteUserLook(id);
+                if (workingEdits.lookId === id) {
+                  workingEdits = { ...workingEdits, lookId: 'original', lookStrength: 100 };
+                  commitEdits('Removed custom look', workingEdits);
+                }
+                cb.onNotify('Removed custom look');
+              }
+            : undefined,
           cancelSubSheet,
           () => doneSubSheet(`${look.shortName} ${Math.round(workingEdits.lookStrength)}%`),
         ),
@@ -494,13 +517,10 @@ export function mountEditorView(
         onSelectLook: (look) => {
           const patch: Partial<EditState> = {
             lookId: look.id,
-            lookStrength: look.id === 'original' ? 100 : workingEdits.lookId === 'original' ? 100 : workingEdits.lookStrength,
+            lookStrength: look.id === 'original' ? 100 : 85,
           };
           if (look.recipeEdits) {
             Object.assign(patch, look.recipeEdits);
-          }
-          if (look.defaultHalation && workingEdits.halation === 0) {
-            patch.halation = look.defaultHalation;
           }
           workingEdits = { ...workingEdits, ...patch };
           commitEdits(`Look: ${look.shortName}`, workingEdits);
@@ -508,9 +528,7 @@ export function mountEditorView(
         },
         onOpenStrength: (look) => openSubSheet({ kind: 'strength', look }),
         onImportPreset: () => presetInput.click(),
-        onSaveRecipe: () => {
-          const name = window.prompt('Name your custom look recipe:', `Recipe ${cb.getUserLooks().length + 1}`)?.trim();
-          if (!name) return;
+        onSaveRecipe: (name) => {
           const look: FilmLook = {
             id: `user-rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             name,
@@ -522,8 +540,7 @@ export function mountEditorView(
             recipeEdits: cloneEditState(workingEdits),
           };
           cb.onSaveUserLook(look);
-          cb.onNotify(`Saved "${name}"`);
-          renderDock();
+          cb.onNotify(`Saved custom look "${name}"`);
         },
         onToggleFavouriteLook: cb.onToggleFavouriteLook,
       });
@@ -532,7 +549,33 @@ export function mountEditorView(
       panelHost.appendChild(
         createAdjustRootPanel(
           () => workingEdits,
-          (group) => openSubSheet({ kind: 'adjust', group }),
+          (group) => {
+            if (group === 'masks' && workingEdits.masks.length === 0) {
+              const first = {
+                id: `mask-${Date.now()}`,
+                name: 'Radial 1',
+                type: 'radial' as const,
+                enabled: true,
+                inverted: false,
+                x: 0.5,
+                y: 0.5,
+                radiusX: 0.34,
+                radiusY: 0.34,
+                angle: 0,
+                feather: 65,
+                brushSize: 38,
+                exposure: 0.35,
+                contrast: 0,
+                temperature: 0,
+                saturation: 0,
+              };
+              workingEdits = { ...workingEdits, masks: [first] };
+              maskState = { selectedMaskId: first.id, showOverlay: false };
+            } else if (group === 'masks' && !maskState.selectedMaskId && workingEdits.masks.length > 0) {
+              maskState = { ...maskState, selectedMaskId: workingEdits.masks[0].id };
+            }
+            openSubSheet({ kind: 'adjust', group });
+          },
         ),
       );
     } else if (activeTab === 'film') {
@@ -609,7 +652,7 @@ export function mountEditorView(
         const pasted = cb.onPasteEdits();
         if (!pasted) return;
         const next = cloneEditState(pasted);
-        next.crop = cloneEditState(workingEdits).crop; // preserve target crop
+        next.crop = cloneEditState(workingEdits).crop;
         workingEdits = next;
         commitEdits('Paste edits', workingEdits);
         renderDock();
@@ -623,6 +666,8 @@ export function mountEditorView(
         void renderStage(false);
         cb.onNotify('Reset all edits');
       },
+      onExportBackup: () => void cb.onExportBackup(),
+      onRestoreBackup: () => backupInput.click(),
     });
   };
 
@@ -651,7 +696,6 @@ export function mountEditorView(
     );
   };
 
-  // Wire topbar & floating pills
   topBar.addEventListener('click', (e) => {
     const act = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tb]')?.dataset.tb;
     if (!act) return;
@@ -684,17 +728,34 @@ export function mountEditorView(
   });
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       if (e.shiftKey) applyRedo();
       else applyUndo();
+    } else if (mod && (e.key === '=' || e.key === '+')) {
+      e.preventDefault();
+      photoCanvas.zoomIn();
+    } else if (mod && e.key === '-') {
+      e.preventDefault();
+      photoCanvas.zoomOut();
+    } else if (mod && e.key === '0') {
+      e.preventDefault();
+      photoCanvas.resetZoom();
+    } else if (e.key === '\\') {
+      photoCanvas.setPeekOriginal(true);
     } else if (e.key === 'Escape') {
       const openModal = document.querySelector('.oms-modal-ov');
       if (openModal) openModal.remove();
       else if (subSheet.kind !== 'none') cancelSubSheet();
     }
   };
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.key === '\\') photoCanvas.setPeekOriginal(false);
+  };
   window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
 
   // Initial load of photo blob & WebGL2 preview
   renderDock();
@@ -716,6 +777,7 @@ export function mountEditorView(
     dispose() {
       clearTimeout(saveTimer);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
       photoCanvas.dispose();
       if (fullSource && 'close' in fullSource && typeof fullSource.close === 'function') {
         fullSource.close();

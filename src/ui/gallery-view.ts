@@ -1,5 +1,5 @@
 import { ACCEPTED_PHOTO_ACCEPT, isSupportedPhotoFile } from '../engine/decoder.ts';
-import { isEditModified } from '../engine/edit-math.ts';
+import { buildCssFilterPreview, isEditModified } from '../engine/edit-math.ts';
 import { getPhotoThumbUrl } from '../engine/library-store.ts';
 import type { PhotoRecord } from '../engine/types.ts';
 import { ICONS } from './icons.ts';
@@ -14,19 +14,13 @@ export interface GalleryCallbacks {
   onRestoreFromTrash: (ids: string[]) => Promise<void>;
   onDeletePermanently: (ids: string[]) => Promise<void>;
   onEmptyTrash: () => Promise<void>;
-  onExportBackup: () => Promise<void>;
-  onRestoreBackup: (file: File) => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
-type GalleryFilter = 'all' | 'fav' | 'edited' | 'trash';
+type GalleryViewMode = 'all' | 'fav' | 'trash';
 
 export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): { refresh: () => void } {
-  let favOnly = false;
-  let filterMode: GalleryFilter = 'all';
-  let searchText = '';
-  let sortMode: 'newest' | 'oldest' | 'name' = 'newest';
-  let showSearchBar = false;
+  let viewMode: GalleryViewMode = 'all';
   let selecting = false;
   const selected = new Set<string>();
 
@@ -44,22 +38,12 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
     if (files.length) await cb.onImportFiles(files);
   });
 
-  const backupInput = document.createElement('input');
-  backupInput.type = 'file';
-  backupInput.accept = '.zip,application/zip';
-  backupInput.hidden = true;
-  backupInput.addEventListener('change', async () => {
-    const file = backupInput.files?.[0];
-    backupInput.value = '';
-    if (file) await cb.onRestoreBackup(file);
-  });
-
   const header = document.createElement('div');
   header.className = 'oms-gal-header';
 
-  const filterBar = document.createElement('div');
-  filterBar.className = 'oms-gal-filterbar';
-  filterBar.hidden = true;
+  const trashBar = document.createElement('div');
+  trashBar.className = 'oms-gal-trashbar';
+  trashBar.hidden = true;
 
   const gridWrap = document.createElement('div');
   gridWrap.className = 'oms-gal-scroll';
@@ -72,7 +56,7 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
   selDock.className = 'oms-gal-seldock';
   selDock.hidden = true;
 
-  root.append(header, filterBar, gridWrap, selDock, fileInput, backupInput);
+  root.append(header, trashBar, gridWrap, selDock, fileInput);
   container.innerHTML = '';
   container.appendChild(root);
 
@@ -91,161 +75,87 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
     if (files.length) await cb.onImportFiles(files);
   });
 
-  const openOverflowMenu = () => {
-    document.querySelector('.oms-gal-menu-ov')?.remove();
-    const all = cb.getPhotos();
-    const trashCount = all.filter((p) => p.trashedAt).length;
-    const ov = document.createElement('div');
-    ov.className = 'oms-modal-ov oms-gal-menu-ov';
-    ov.setAttribute('role', 'dialog');
-    ov.setAttribute('aria-modal', 'true');
-    ov.innerHTML = `<div class="oms-modal-card">
-      <div class="oms-modal-head">
-        <h2 class="font-display">Gallery</h2>
-        <button type="button" class="oms-icon-circle" data-close aria-label="Close menu">${ICONS.x}</button>
-      </div>
-      <div class="oms-more-list">
-        <div class="oms-gal-chips">
-          <button type="button" class="oms-chip-btn${filterMode === 'all' ? ' is-on' : ''}" data-gf="all">All</button>
-          <button type="button" class="oms-chip-btn${filterMode === 'fav' ? ' is-on' : ''}" data-gf="fav">Favourites</button>
-          <button type="button" class="oms-chip-btn${filterMode === 'edited' ? ' is-on' : ''}" data-gf="edited">Edited</button>
-          <button type="button" class="oms-chip-btn${filterMode === 'trash' ? ' is-on' : ''}" data-gf="trash">Trash${trashCount ? ` (${trashCount})` : ''}</button>
-        </div>
-        <button type="button" class="oms-more-row" data-act="search">
-          <span class="oms-more-row-l">${ICONS.search}<span>Search &amp; sort</span></span>
-        </button>
-        <button type="button" class="oms-more-row" data-act="styles">
-          <span class="oms-more-row-l"><span class="oms-accent-ic">${ICONS.palette}</span><span>Interface &amp; toolbar style</span></span>
-        </button>
-        <button type="button" class="oms-more-row" data-act="backup">
-          <span class="oms-more-row-l">${ICONS.download}<span>Export library ZIP backup</span></span>
-        </button>
-        <button type="button" class="oms-more-row" data-act="restore">
-          <span class="oms-more-row-l">${ICONS.fileUp}<span>Restore from ZIP backup</span></span>
-        </button>
-        ${trashCount > 0 ? `<button type="button" class="oms-more-row oms-danger" data-act="empty-trash">
-          <span class="oms-more-row-l">${ICONS.trash}<span>Empty Trash (${trashCount})</span></span>
-        </button>` : ''}
-      </div>
-    </div>`;
-    ov.addEventListener('click', async (e) => {
-      const t = e.target as HTMLElement;
-      if (t === ov || t.closest('[data-close]')) {
-        ov.remove();
-        return;
-      }
-      const gf = t.closest<HTMLButtonElement>('[data-gf]')?.dataset.gf as GalleryFilter | undefined;
-      if (gf) {
-        filterMode = gf;
-        favOnly = gf === 'fav';
-        selecting = false;
-        selected.clear();
-        ov.remove();
-        render();
-        return;
-      }
-      const act = t.closest<HTMLButtonElement>('[data-act]')?.dataset.act;
-      if (!act) return;
-      ov.remove();
-      if (act === 'search') {
-        showSearchBar = !showSearchBar;
-        render();
-      } else if (act === 'styles') {
-        openThemeShowcaseModal();
-      } else if (act === 'backup') {
-        await cb.onExportBackup();
-      } else if (act === 'restore') {
-        backupInput.click();
-      } else if (act === 'empty-trash') {
-        await cb.onEmptyTrash();
-        filterMode = 'all';
-        render();
-      }
-    });
-    document.body.appendChild(ov);
-  };
-
   const render = () => {
     const all = cb.getPhotos();
     const nonTrash = all.filter((p) => !p.trashedAt);
-    const activeFilter: GalleryFilter = favOnly ? 'fav' : filterMode;
-    let visible = activeFilter === 'trash' ? all.filter((p) => p.trashedAt) : [...nonTrash];
-    if (activeFilter === 'fav') visible = visible.filter((p) => p.favourite);
-    if (activeFilter === 'edited') visible = visible.filter((p) => isEditModified(p.edits));
-    if (searchText.trim()) {
-      const q = searchText.trim().toLowerCase();
-      visible = visible.filter((p) => p.name.toLowerCase().includes(q));
-    }
-    if (sortMode === 'oldest') visible.sort((a, b) => a.createdAt - b.createdAt);
-    else if (sortMode === 'name') visible.sort((a, b) => a.name.localeCompare(b.name));
-    else visible.sort((a, b) => b.createdAt - a.createdAt);
+    const trashed = all.filter((p) => p.trashedAt);
+    if (viewMode === 'trash' && trashed.length === 0) viewMode = 'all';
 
+    let visible = viewMode === 'trash' ? [...trashed] : [...nonTrash];
+    if (viewMode === 'fav') visible = visible.filter((p) => p.favourite);
+    visible.sort((a, b) => b.createdAt - a.createdAt);
+
+    const favOnly = viewMode === 'fav';
     const totalPad = String(nonTrash.length).padStart(2, '0');
     const countLabel =
-      activeFilter === 'trash'
+      viewMode === 'trash'
         ? `Trash ${String(visible.length).padStart(2, '0')}`
-        : activeFilter !== 'all' || searchText.trim()
+        : favOnly
           ? `${String(visible.length).padStart(2, '0')}/${totalPad}`
           : totalPad;
 
+    // Exact 3-control header matching Screenshot 13.09.50 (Favs, Styles, Select)
     header.innerHTML = `<div class="oms-gal-inner">
       <div class="oms-gal-brand">
         <span class="oms-wordmark font-display">Oh My Snaps</span>
         <span class="oms-count tabular-nums">${countLabel}</span>
       </div>
       <div class="oms-gal-actions">
-        <button type="button" class="oms-gal-ic${favOnly ? ' is-on' : ''}" data-ga="fav" aria-label="Favourites" aria-pressed="${favOnly}">${ICONS.heart}</button>
-        <button type="button" class="oms-gal-ic" data-ga="styles" aria-label="Interface and toolbar styles">${ICONS.palette}</button>
-        <button type="button" class="oms-gal-ic" data-ga="menu" aria-label="Gallery menu">${ICONS.more}</button>
-        <button type="button" class="oms-gal-select-btn" data-ga="select" aria-pressed="${selecting}">${selecting ? 'Done' : 'Select'}</button>
+        ${selecting
+          ? `<span class="oms-sel-hdr-count tabular-nums">${selected.size} sel</span>
+             <button type="button" class="oms-gal-done-btn" data-ga="select">Done</button>`
+          : `<button type="button" class="oms-gal-ic${favOnly ? ' is-on' : ''}" data-ga="fav" aria-label="${favOnly ? 'Show all photos' : 'Show favourite photos'}" aria-pressed="${favOnly}">${ICONS.heart}</button>
+             <button type="button" class="oms-gal-ic" data-ga="styles" aria-label="Interface and toolbar styles">${ICONS.palette}</button>
+             <button type="button" class="oms-gal-select-btn" data-ga="select">Select</button>`}
       </div>
     </div>`;
 
     header.querySelector('[data-ga="fav"]')?.addEventListener('click', () => {
-      favOnly = !favOnly;
-      filterMode = favOnly ? 'fav' : 'all';
+      viewMode = viewMode === 'fav' ? 'all' : 'fav';
       render();
     });
     header.querySelector('[data-ga="styles"]')?.addEventListener('click', () => openThemeShowcaseModal());
-    header.querySelector('[data-ga="menu"]')?.addEventListener('click', openOverflowMenu);
     header.querySelector('[data-ga="select"]')?.addEventListener('click', () => {
       selecting = !selecting;
       selected.clear();
       render();
     });
 
-    filterBar.hidden = !showSearchBar && activeFilter !== 'trash';
-    if (!filterBar.hidden) {
-      filterBar.innerHTML = `<div class="oms-gal-filter-inner">
-        ${activeFilter === 'trash' ? `<button type="button" class="oms-chip-btn" data-exit-trash>← Back to Gallery</button>` : ''}
-        ${showSearchBar ? `
-          <input type="search" class="oms-gal-search" placeholder="Search frames…" value="${searchText.replace(/"/g, '&quot;')}" aria-label="Search photos" />
-          <select class="oms-tonal-select" aria-label="Sort photos">
-            <option value="newest"${sortMode === 'newest' ? ' selected' : ''}>Newest</option>
-            <option value="oldest"${sortMode === 'oldest' ? ' selected' : ''}>Oldest</option>
-            <option value="name"${sortMode === 'name' ? ' selected' : ''}>Name</option>
-          </select>` : ''}
-      </div>`;
-      filterBar.querySelector('[data-exit-trash]')?.addEventListener('click', () => {
-        filterMode = 'all';
+    // Discreet trash bar shown ONLY when trashed frames exist
+    trashBar.hidden = trashed.length === 0 && viewMode !== 'trash';
+    if (!trashBar.hidden) {
+      trashBar.innerHTML = viewMode === 'trash'
+        ? `<div class="oms-gal-trash-inner">
+            <button type="button" class="oms-chip-btn" data-tr="back">← Back to Gallery</button>
+            <button type="button" class="oms-chip-btn oms-danger" data-tr="empty">Empty Trash (${trashed.length})</button>
+           </div>`
+        : `<div class="oms-gal-trash-inner">
+            <span class="oms-trash-meta tabular-nums">${trashed.length} in Trash</span>
+            <button type="button" class="oms-chip-btn" data-tr="view">View Trash</button>
+           </div>`;
+      trashBar.querySelector('[data-tr="view"]')?.addEventListener('click', () => {
+        viewMode = 'trash';
         selecting = false;
         selected.clear();
         render();
       });
-      filterBar.querySelector<HTMLInputElement>('.oms-gal-search')?.addEventListener('input', (e) => {
-        searchText = (e.target as HTMLInputElement).value;
+      trashBar.querySelector('[data-tr="back"]')?.addEventListener('click', () => {
+        viewMode = 'all';
+        selecting = false;
+        selected.clear();
         render();
       });
-      filterBar.querySelector<HTMLSelectElement>('select')?.addEventListener('change', (e) => {
-        sortMode = (e.target as HTMLSelectElement).value as 'newest' | 'oldest' | 'name';
+      trashBar.querySelector('[data-tr="empty"]')?.addEventListener('click', async () => {
+        await cb.onEmptyTrash();
+        viewMode = 'all';
         render();
       });
     }
 
     grid.innerHTML = '';
 
-    // Clean first-tile "Add photo" squircle (no format clutter subtitles)
-    if (activeFilter !== 'trash' && !selecting) {
+    // Clean first-tile "Add photo" squircle (no format clutter)
+    if (viewMode !== 'trash' && !selecting) {
       const addTile = document.createElement('button');
       addTile.type = 'button';
       addTile.className = 'oms-gal-add';
@@ -269,6 +179,14 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
       img.alt = photo.name;
       img.loading = 'lazy';
       img.decoding = 'async';
+      const cssFilter = buildCssFilterPreview(photo.edits);
+      if (cssFilter !== 'none') img.style.filter = cssFilter;
+      const rot = photo.edits.crop.rotation;
+      const fx = photo.edits.crop.flipX ? -1 : 1;
+      const fy = photo.edits.crop.flipY ? -1 : 1;
+      if (rot !== 0 || fx !== 1 || fy !== 1) {
+        img.style.transform = `rotate(${rot}deg) scale(${fx}, ${fy})`;
+      }
       if (photo.isSample && photo.sampleUrl) {
         img.src = photo.sampleUrl;
       } else {
@@ -278,14 +196,14 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
       }
       btn.appendChild(img);
 
-      if (photo.isRaw || photo.isHeif) {
+      if ((photo.isRaw || photo.isHeif) && !selecting) {
         const badge = document.createElement('span');
         badge.className = 'oms-tile-badge';
         badge.textContent = photo.rawFormat || (photo.isRaw ? 'RAW' : 'HEIF');
         btn.appendChild(badge);
       }
 
-      if (isEditModified(photo.edits)) {
+      if (isEditModified(photo.edits) && !selecting) {
         const ed = document.createElement('span');
         ed.className = 'oms-tile-edited';
         ed.innerHTML = ICONS.slidersTiny;
@@ -306,7 +224,7 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
           render();
           return;
         }
-        if (activeFilter === 'trash') {
+        if (viewMode === 'trash') {
           void cb.onRestoreFromTrash([photo.id]).then(render);
           return;
         }
@@ -315,11 +233,11 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
 
       tile.appendChild(btn);
 
-      if (!selecting && activeFilter !== 'trash') {
+      if (!selecting && viewMode !== 'trash') {
         const heart = document.createElement('button');
         heart.type = 'button';
         heart.className = `oms-tile-fav${photo.favourite ? ' is-fav' : ''}`;
-        heart.setAttribute('aria-label', photo.favourite ? `Unfavourite ${photo.name}` : `Favourite ${photo.name}`);
+        heart.setAttribute('aria-label', photo.favourite ? `Remove ${photo.name} from favourites` : `Add ${photo.name} to favourites`);
         heart.setAttribute('aria-pressed', String(photo.favourite));
         heart.innerHTML = photo.favourite ? ICONS.heartFill : ICONS.heart;
         heart.addEventListener('click', (e) => {
@@ -332,24 +250,30 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
       grid.appendChild(tile);
     }
 
-    if (visible.length === 0 && activeFilter !== 'all') {
+    if (visible.length === 0 && viewMode === 'fav') {
       const empty = document.createElement('div');
       empty.className = 'oms-gal-empty';
-      empty.textContent = activeFilter === 'trash' ? 'Trash is empty.' : activeFilter === 'fav' ? 'No favourite frames yet.' : 'No matching frames.';
+      empty.innerHTML = `<p class="font-display oms-gal-empty-title">No favourite frames yet</p>
+        <p class="oms-gal-empty-sub">Tap the heart on any frame to keep it here.</p>
+        <button type="button" class="oms-chip-btn" data-show-all>Show all frames</button>`;
+      empty.querySelector('[data-show-all]')?.addEventListener('click', () => {
+        viewMode = 'all';
+        render();
+      });
       grid.appendChild(empty);
     }
 
     selDock.hidden = !selecting;
     if (selecting) {
       const count = selected.size;
-      const isTrash = activeFilter === 'trash';
+      const isTrash = viewMode === 'trash';
       selDock.innerHTML = isTrash
-        ? `<span class="oms-sel-count tabular-nums">${count} selected</span>
-           <button type="button" class="oms-sel-act" data-sa="restore"${count ? '' : ' disabled'}>Restore</button>
-           <button type="button" class="oms-sel-act is-danger" data-sa="delete"${count ? '' : ' disabled'}>Delete</button>`
-        : `<span class="oms-sel-count tabular-nums">${count} selected</span>
-           <button type="button" class="oms-sel-act" data-sa="fav"${count ? '' : ' disabled'}>${ICONS.heart} Favourite</button>
-           <button type="button" class="oms-sel-act is-danger" data-sa="trash"${count ? '' : ' disabled'}>${ICONS.trash} Delete</button>`;
+        ? `<button type="button" class="oms-sel-act" data-sa="restore"${count ? '' : ' disabled'}>Restore</button>
+           <span class="oms-sel-div"></span>
+           <button type="button" class="oms-sel-act oms-danger" data-sa="delete"${count ? '' : ' disabled'}>Delete</button>`
+        : `<button type="button" class="oms-sel-act" data-sa="fav"${count ? '' : ' disabled'}>${ICONS.heart}<span>Favourite</span></button>
+           <span class="oms-sel-div"></span>
+           <button type="button" class="oms-sel-act oms-danger" data-sa="trash"${count ? '' : ' disabled'}>${ICONS.trash}<span>Delete</span></button>`;
       selDock.querySelector('[data-sa="fav"]')?.addEventListener('click', async () => {
         await cb.onToggleFavourite(Array.from(selected));
         selecting = false;

@@ -113,13 +113,12 @@ export default defineConfig({
       manifest: false,
       injectManifest: {
         globDirectory: 'dist',
-        globPatterns: ['**/*.{html,js,css,svg,png,webp,ico,webmanifest}'],
+        globPatterns: ['**/*.{html,js,css,svg,png,webp,ico,webmanifest,woff2}'],
         globIgnores: [
           '**/vendor/luts/**',
           '**/vendor/dcp/**',
           '**/vendor/heif/**',
           '**/vendor/libraw/**',
-          '**/vendor/mediabunny/**',
           '**/coi-serviceworker*.js',
           '**/*.wasm',
           '**/flashraw*',

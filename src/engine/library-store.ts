@@ -26,12 +26,33 @@ const SAMPLE_PHOTOS: readonly {
   favourite: boolean;
   lookId: string;
   lookStrength: number;
+  exif: { camera: string; lens: string; focalLength: string; aperture: string; shutter: string; iso: string };
 }[] = [
-  { id: 'sample-patio', name: 'Patio Portrait', file: 'portrait-patio.webp', width: 1100, height: 738, favourite: true, lookId: 'original', lookStrength: 100 },
-  { id: 'sample-bistro', name: 'Rainy Bistro', file: 'rainy-bistro.webp', width: 1100, height: 821, favourite: true, lookId: 'original', lookStrength: 100 },
-  { id: 'sample-bakery', name: 'Coffee Bakery', file: 'coffee-bakery.webp', width: 1100, height: 821, favourite: false, lookId: 'original', lookStrength: 100 },
-  { id: 'sample-alley', name: 'Mediterranean Alley', file: 'mediterranean-alley.webp', width: 821, height: 1100, favourite: false, lookId: 'original', lookStrength: 100 },
-  { id: 'sample-alpine', name: 'Alpine Ridge', file: 'alpine-ridge.webp', width: 1100, height: 821, favourite: true, lookId: 'original', lookStrength: 100 },
+  {
+    id: 'sample-patio', name: 'Patio Portrait', file: 'portrait-patio.webp', width: 1100, height: 738,
+    favourite: true, lookId: 'original', lookStrength: 100,
+    exif: { camera: 'Leica M11', lens: 'Summicron-M 50mm f/2', focalLength: '50mm', aperture: 'f/2.0', shutter: '1/500s', iso: 'ISO 125' },
+  },
+  {
+    id: 'sample-bistro', name: 'Rainy Bistro', file: 'rainy-bistro.webp', width: 1100, height: 821,
+    favourite: true, lookId: 'original', lookStrength: 100,
+    exif: { camera: 'Leica Q3', lens: 'Summilux 28mm f/1.7', focalLength: '28mm', aperture: 'f/1.7', shutter: '1/125s', iso: 'ISO 1600' },
+  },
+  {
+    id: 'sample-bakery', name: 'Coffee Bakery', file: 'coffee-bakery.webp', width: 1100, height: 821,
+    favourite: false, lookId: 'original', lookStrength: 100,
+    exif: { camera: 'Fujifilm X100VI', lens: 'Fujinon 23mm f/2', focalLength: '35mm eq.', aperture: 'f/2.8', shutter: '1/250s', iso: 'ISO 400' },
+  },
+  {
+    id: 'sample-alley', name: 'Mediterranean Alley', file: 'mediterranean-alley.webp', width: 821, height: 1100,
+    favourite: false, lookId: 'original', lookStrength: 100,
+    exif: { camera: 'Ricoh GR IIIx', lens: 'GR Lens 26.1mm f/2.8', focalLength: '40mm eq.', aperture: 'f/5.6', shutter: '1/1000s', iso: 'ISO 200' },
+  },
+  {
+    id: 'sample-alpine', name: 'Alpine Ridge', file: 'alpine-ridge.webp', width: 1100, height: 821,
+    favourite: true, lookId: 'original', lookStrength: 100,
+    exif: { camera: 'Sony A7C II', lens: 'FE 35mm f/1.8', focalLength: '35mm', aperture: 'f/4.0', shutter: '1/800s', iso: 'ISO 100' },
+  },
 ];
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -143,6 +164,7 @@ export async function initAndListPhotos(): Promise<PhotoRecord[]> {
         exported: false,
         isSample: true,
         sampleUrl: `./vendor/splash/samples/${s.file}`,
+        exif: s.exif,
         edits,
       };
     });
@@ -298,11 +320,11 @@ export async function restoreLibraryBackupZip(file: File): Promise<number> {
 export function loadFavouriteLookIds(): string[] {
   try {
     const raw = localStorage.getItem(FAV_LOOKS_KEY);
-    if (!raw) return ['classic-chrome', 'dehancer-portra-400', 'dehancer-cinestill-800t'];
+    if (!raw) return ['classic-chrome', 'portra-400', 'gold-200', 'dehancer-vision3-500t'];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
   } catch {
-    return ['classic-chrome', 'dehancer-portra-400', 'dehancer-cinestill-800t'];
+    return ['classic-chrome', 'portra-400', 'gold-200', 'dehancer-vision3-500t'];
   }
 }
 

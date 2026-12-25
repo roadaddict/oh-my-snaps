@@ -1,26 +1,26 @@
-name: Mobile UX and data-safety gate
+name: Mobile & desktop UX gate
 on:
   workflow_dispatch: {}
   push:
     branches: [main]
     tags: ['v*']
     paths:
-      - 'mobile/**'
       - 'index.html'
       - 'vite.config.mts'
       - 'tsconfig.json'
       - 'src/**'
       - 'vendor/fflate/**'
-      - 'test/mobile_ux.mjs'
-      - 'test/mobile_edge_cases.mjs'
+      - 'vendor/luts/**'
+      - 'vendor/splash/samples/**'
+      - 'test/fresh_e2e.mjs'
       - 'package*.json'
       - '.github/workflows/mobile-ux.yml'
   pull_request:
-    paths: ['mobile/**', 'index.html', 'vite.config.mts', 'tsconfig.json', 'src/**', 'test/mobile_ux.mjs', 'test/mobile_edge_cases.mjs', 'package*.json']
+    paths: ['index.html', 'vite.config.mts', 'tsconfig.json', 'src/**', 'test/fresh_e2e.mjs', 'package*.json']
 permissions:
   contents: read
 jobs:
-  mobile-ux:
+  ux-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -30,11 +30,22 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: npm run mobile:test:all
+      - name: Run Playwright E2E against built dist/
+        env:
+          OMS_SHOTS: test/output/ux
+        run: |
+          node scripts/preview-server.mjs --port=8080 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8080/ >/dev/null; then break; fi
+            sleep 0.5
+          done
+          npm run e2e:test
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mobile-ux-screenshots
-          path: test/output/mobile
+          name: ux-e2e-screenshots
+          path: test/output/ux

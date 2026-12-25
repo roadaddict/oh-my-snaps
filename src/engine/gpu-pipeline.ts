@@ -181,12 +181,33 @@ function rasterizeBrushMasks(masks: readonly MaskLayer[], w: number, h: number):
   return { tex1, tex2 };
 }
 
+function grainFormatFromSize(size: number): '65mm' | '35mm' | '16mm' | '8mm' {
+  if (size <= 1.1) return '65mm';
+  if (size <= 1.7) return '35mm';
+  if (size <= 2.4) return '16mm';
+  return '8mm';
+}
+
 function buildFxrParams(edits: EditState, look: FilmLook, hasLut: boolean, hasPrint: boolean): FxrRenderParams {
   const cc = edits.colorCopy;
   const ccAmt = cc.active ? cc.strength / 100 : 0;
   const cdl = buildCdlSop(edits);
-  const densitySat = edits.filmDensity > 0 ? -(edits.filmDensity / 100) * 0.08 : 0;
-  const densityCon = edits.filmDensity > 0 ? (edits.filmDensity / 100) * 0.14 : 0;
+  const isChem = Boolean(look.chemistry);
+  // Real Dehancer stocks bake pushPull, density, compression, and print medium into their 33^3 LUT.
+  const effPush = isChem ? 0 : edits.pushPull;
+  const effDensity = isChem ? 0 : edits.filmDensity;
+  const effComp = isChem ? 0 : edits.filmCompression;
+  const densitySat = effDensity > 0 ? -(effDensity / 100) * 0.08 : 0;
+  const densityCon = effDensity > 0 ? (effDensity / 100) * 0.14 : 0;
+  const effHalation = isChem
+    ? Math.max(edits.halation, (look.chemistry?.baseHalation ?? 0) * (edits.lookStrength / 100))
+    : edits.halation;
+  const effBloom = isChem
+    ? Math.max(edits.bloom, (look.defaultBloom ?? 0) * (edits.lookStrength / 100))
+    : edits.bloom;
+  const effGrain = isChem
+    ? Math.max(edits.grain, (look.defaultGrain ?? 0) * (edits.lookStrength / 100))
+    : edits.grain;
 
   const hasHsl = Boolean(
     HSL_CHANNELS.some((c) => edits.hsl[c.id].hue || edits.hsl[c.id].saturation || edits.hsl[c.id].luminance) ||
@@ -196,7 +217,7 @@ function buildFxrParams(edits: EditState, look: FilmLook, hasLut: boolean, hasPr
 
   const hasCurves =
     edits.fade > 0 ||
-    edits.filmCompression > 0 ||
+    effComp > 0 ||
     (['rgb', 'red', 'green', 'blue'] as const).some(
       (ch) => edits.curves[ch].length !== 2 || edits.curves[ch].some((p) => Math.abs(p.x - p.y) > 0.004),
     );
@@ -234,8 +255,8 @@ function buildFxrParams(edits: EditState, look: FilmLook, hasLut: boolean, hasPr
     masks: fxrMasks,
     adjust: {
       enabled: true,
-      exposure: edits.exposure + edits.pushPull * 0.65,
-      contrast: edits.contrast / 200 + edits.pushPull * 0.08 + densityCon + cc.contrastDelta * ccAmt,
+      exposure: edits.exposure + effPush * 0.65,
+      contrast: edits.contrast / 200 + effPush * 0.08 + densityCon + cc.contrastDelta * ccAmt,
       highlights: edits.highlights / 100,
       shadows: edits.shadows / 100,
       whites: edits.whites / 100,
@@ -255,20 +276,20 @@ function buildFxrParams(edits: EditState, look: FilmLook, hasLut: boolean, hasPr
       color: (edits.denoise * 0.85) / 100,
     },
     grain: {
-      enabled: edits.grain > 0,
-      amount: edits.grain,
+      enabled: effGrain > 0,
+      amount: effGrain,
       size: edits.grainSize * 3.33,
-      format: edits.filmFormat,
+      format: grainFormatFromSize(edits.grainSize),
     },
     halation: {
-      enabled: edits.halation > 0,
-      amount: edits.halation,
+      enabled: effHalation > 0,
+      amount: effHalation,
       radius: 6,
       noRemjet: !!look.noRemjet,
     },
     bloom: {
-      enabled: edits.bloom > 0,
-      amount: edits.bloom,
+      enabled: effBloom > 0,
+      amount: effBloom,
       radius: 12,
       threshold: 0.12,
     },
@@ -356,12 +377,26 @@ export class GpuEditEngine {
     }
 
     const look = getLookById(edits.lookId, userLooks);
+    const isChem = Boolean(look.chemistry);
+    const chemOpts = isChem
+      ? {
+          filmPush: edits.pushPull,
+          colorDensity: edits.filmDensity,
+          filmCompression: edits.filmCompression,
+          printMediumOverride: edits.printMedium,
+        }
+      : undefined;
     let hasLut = false;
-    const lutId = look.id === 'original' ? '' : look.id;
+    const lutId =
+      look.id === 'original'
+        ? ''
+        : isChem
+          ? `${look.id}|${edits.printMedium}|${edits.pushPull.toFixed(2)}|${Math.round(edits.filmDensity)}|${Math.round(edits.filmCompression)}`
+          : look.id;
     if (lutId !== this.lastLutKey) {
       if (lutId) {
         try {
-          const lut = await loadLookLut(look);
+          const lut = await loadLookLut(look, chemOpts);
           if (lut) {
             fxr.setLUT(lut);
             this.lastLutKey = lutId;
@@ -382,7 +417,7 @@ export class GpuEditEngine {
       hasLut = !!this.lastLutKey;
     }
 
-    const printKey = getPrintLutKey(edits.printMedium, look) ?? '';
+    const printKey = isChem ? '' : (getPrintLutKey(edits.printMedium, look) ?? '');
     let hasPrint = false;
     if (printKey !== this.lastPrintKey) {
       if (printKey) {
@@ -443,8 +478,9 @@ export class GpuEditEngine {
       this.lastHslSig = hslSig;
     }
 
-    // Bake Tone Curves + Fade + Highlight Compression
-    const curveSig = JSON.stringify([edits.curves, edits.fade, edits.filmCompression]);
+    // Bake Tone Curves + Fade + Highlight Compression (skip compression if baked in Dehancer LUT)
+    const curveComp = isChem ? 0 : edits.filmCompression;
+    const curveSig = JSON.stringify([edits.curves, edits.fade, curveComp]);
     if (curveSig !== this.lastCurveSig) {
       const toPairs = (arr: { x: number; y: number }[]): [number, number][] => arr.map((p) => [p.x, p.y]);
       const tex = bakeCurvesTex(
@@ -455,7 +491,7 @@ export class GpuEditEngine {
           blue: toPairs(edits.curves.blue),
         },
         edits.fade,
-        edits.filmCompression,
+        curveComp,
       );
       fxr.setCurveTex(tex);
       this.lastCurveSig = curveSig;

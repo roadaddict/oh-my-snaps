@@ -8,9 +8,9 @@ export interface ExportOptions {
 }
 
 const SIZES = [
-  { id: 'web', label: 'Web', maxEdge: 1200 },
-  { id: 'social', label: 'Social', maxEdge: 2048 },
-  { id: 'full', label: 'Full', maxEdge: 0 },
+  { id: 'web', label: 'Web', sub: '1600px', maxEdge: 1600 },
+  { id: 'social', label: 'Social', sub: '2048px', maxEdge: 2048 },
+  { id: 'full', label: 'Full size', sub: 'Original', maxEdge: 0 },
 ] as const;
 
 const FORMATS: readonly { id: 'image/jpeg' | 'image/webp' | 'image/png'; label: string }[] = [
@@ -27,7 +27,7 @@ export function openExportSheet(
   document.querySelector('.oms-exp-ov')?.remove();
   let sizeId: 'web' | 'social' | 'full' = 'full';
   let format: 'image/jpeg' | 'image/webp' | 'image/png' = 'image/jpeg';
-  let quality = 90;
+  let quality = 92;
 
   const ov = document.createElement('div');
   ov.className = 'oms-modal-ov oms-exp-ov';
@@ -36,25 +36,28 @@ export function openExportSheet(
   ov.setAttribute('aria-label', 'Export photo');
 
   ov.innerHTML = `<div class="oms-modal-card">
+    <div class="oms-sheet-handle" aria-hidden="true"></div>
     <div class="oms-modal-head">
-      <h2 class="font-display">Export</h2>
-      <button type="button" class="oms-icon-circle" data-close aria-label="Close export">${ICONS.x}</button>
+      <div>
+        <h2 class="font-display">Export photo</h2>
+        <p class="oms-exp-hdr-meta tabular-nums" data-meta></p>
+      </div>
+      <button type="button" class="oms-icon-ghost" data-close aria-label="Close export">${ICONS.x}</button>
     </div>
     <div class="oms-exp-body">
       <div class="oms-exp-group">
-        <span class="oms-sec-label">SIZE</span>
-        <div class="oms-seg-row" data-sizes>
-          ${SIZES.map((s) => `<button type="button" class="oms-seg-btn${s.id === sizeId ? ' is-on' : ''}" data-sz="${s.id}">${s.label}</button>`).join('')}
+        <span class="oms-sec-label">RESOLUTION</span>
+        <div class="oms-exp-res-grid" data-sizes>
+          ${SIZES.map((s) => `<button type="button" class="oms-res-btn${s.id === sizeId ? ' is-on' : ''}" data-sz="${s.id}"><strong>${s.label}</strong><small>${s.sub}</small></button>`).join('')}
         </div>
       </div>
       <div class="oms-exp-group">
         <span class="oms-sec-label">FORMAT</span>
-        <div class="oms-seg-row" data-fmts>
-          ${FORMATS.map((f) => `<button type="button" class="oms-seg-btn${f.id === format ? ' is-on' : ''}" data-fm="${f.id}">${f.label}</button>`).join('')}
+        <div class="oms-fmt-bar" data-fmts>
+          ${FORMATS.map((f) => `<button type="button" class="oms-fmt-btn${f.id === format ? ' is-on' : ''}" data-fm="${f.id}">${f.label}</button>`).join('')}
         </div>
       </div>
       <div class="oms-exp-q-host"></div>
-      <div class="oms-exp-meta tabular-nums" data-meta></div>
       <button type="button" class="oms-exp-save-btn" data-save>${ICONS.download}<span>Save Photo</span></button>
     </div>
   </div>`;
@@ -77,12 +80,11 @@ export function openExportSheet(
 
   const dial = createVernier({
     label: 'QUALITY',
-    min: 40,
+    min: 60,
     max: 100,
     step: 1,
-    defaultValue: 90,
+    defaultValue: 92,
     value: quality,
-    compact: true,
     format: (v) => `${Math.round(v)}%`,
     onInput: (v) => {
       quality = v;
@@ -114,7 +116,7 @@ export function openExportSheet(
     }
     if (t.closest('[data-save]')) {
       saveBtn.disabled = true;
-      saveBtn.innerHTML = '<span>Exporting…</span>';
+      saveBtn.innerHTML = '<span>Rendering full resolution…</span>';
       try {
         const spec = SIZES.find((s) => s.id === sizeId)!;
         await onExport({ maxEdge: spec.maxEdge, format, quality });

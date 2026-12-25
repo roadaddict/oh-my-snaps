@@ -1,5 +1,5 @@
 import { curveEval } from '../../engine/fxr-webgl.js';
-import { clamp, createDefaultCurves } from '../../engine/edit-math.ts';
+import { clamp, createDefaultCurves, isAnyCurveModified } from '../../engine/edit-math.ts';
 import type { CurveChannelId, CurvePoint, EditState, ToneCurves } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
 
@@ -41,6 +41,22 @@ export function createCurvesPanel(
   svg.setAttribute('viewBox', '0 0 240 128');
   svg.setAttribute('class', 'oms-curves-svg');
 
+  const zonesRow = document.createElement('div');
+  zonesRow.className = 'oms-curves-zones';
+  zonesRow.innerHTML = '<span>BLACKS</span><span>SHADOWS</span><span>MIDS</span><span>HIGHS</span><span>WHITES</span>';
+
+  const footer = document.createElement('div');
+  footer.className = 'oms-sub-footer oms-fade-on-scrub';
+  footer.innerHTML = `
+    <button type="button" class="oms-foot-cancel" data-cancel>${ICONS.x} Cancel</button>
+    <span class="oms-foot-center">
+      <span class="oms-foot-title">CURVES</span>
+      <button type="button" class="oms-foot-reset" data-reset aria-label="Reset curves" hidden>${ICONS.reset}</button>
+    </span>
+    <button type="button" class="oms-foot-done" data-done>${ICONS.check} Done</button>`;
+
+  const resetBtn = footer.querySelector<HTMLButtonElement>('[data-reset]')!;
+
   const draw = () => {
     const curves = getEdits().curves;
     const pts = [...curves[activeCh]].sort((a, b) => a.x - b.x);
@@ -64,7 +80,7 @@ export function createCurvesPanel(
     const handles = pts
       .map(
         (p, idx) =>
-          `<circle cx="${p.x * 240}" cy="${(1 - p.y) * 128}" r="5.5" fill="${color}" stroke="#08080c" stroke-width="2" data-pt="${idx}" style="cursor:grab" />`,
+          `<circle cx="${p.x * 240}" cy="${(1 - p.y) * 128}" r="5.5" fill="#09090D" stroke="${color}" stroke-width="2" data-pt="${idx}" style="cursor:grab" />`,
       )
       .join('');
 
@@ -72,6 +88,7 @@ export function createCurvesPanel(
       <line x1="0" y1="128" x2="240" y2="0" stroke="rgba(255,255,255,0.12)" stroke-dasharray="3 3" />
       <path d="${d}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" />
       ${handles}`;
+    resetBtn.hidden = !isAnyCurveModified(curves);
   };
 
   for (const ch of CHANNELS) {
@@ -138,9 +155,7 @@ export function createCurvesPanel(
     const np = ptFromEvent(e);
     if (dragIdx === 0) np.x = 0;
     else if (dragIdx === pts.length - 1) np.x = 1;
-    else {
-      np.x = clamp(np.x, pts[dragIdx - 1].x + 0.03, pts[dragIdx + 1].x - 0.03);
-    }
+    else np.x = clamp(np.x, pts[dragIdx - 1].x + 0.03, pts[dragIdx + 1].x - 0.03);
     pts[dragIdx] = np;
     onCurvesChange({ ...cur, [activeCh]: pts });
     draw();
@@ -162,24 +177,14 @@ export function createCurvesPanel(
     }
   });
 
-  const footer = document.createElement('div');
-  footer.className = 'oms-sub-footer oms-fade-on-scrub';
-  footer.innerHTML = `
-    <button type="button" class="oms-foot-cancel" data-cancel>${ICONS.x} Cancel</button>
-    <span class="oms-foot-center">
-      <span class="oms-foot-title">CURVES</span>
-      <button type="button" class="oms-foot-reset" data-reset aria-label="Reset curves">${ICONS.reset}</button>
-    </span>
-    <button type="button" class="oms-foot-done" data-done>${ICONS.check} Done</button>`;
-
   footer.querySelector('[data-cancel]')?.addEventListener('click', onCancel);
   footer.querySelector('[data-done]')?.addEventListener('click', onDone);
-  footer.querySelector('[data-reset]')?.addEventListener('click', () => {
+  resetBtn.addEventListener('click', () => {
     onCurvesChange(createDefaultCurves());
     draw();
   });
 
-  el.append(topRow, svg, footer);
+  el.append(topRow, svg, zonesRow, footer);
   draw();
   return el;
 }

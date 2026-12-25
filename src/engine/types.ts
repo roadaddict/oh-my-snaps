@@ -182,6 +182,37 @@ export interface EditState {
 
 export type LookCategoryId = 'dehancer' | 'film' | 'cine' | 'color' | 'bw' | 'custom';
 
+export interface FilmChemicalProfile {
+  /** 3x3 spectral dye-coupler matrix applied in scene-linear light */
+  colorMatrix: [
+    number, number, number,
+    number, number, number,
+    number, number, number,
+  ];
+  /** Subtractive CMY dye density (0..1) */
+  density: number;
+  /** Scene-linear highlight compression knee (0..1) */
+  compression: number;
+  /** H&D shadow toe lift / floor (0..0.12) */
+  toe: number;
+  /** H&D midtone contrast gamma */
+  gamma: number;
+  /** H&D highlight shoulder roll-off (0..1) */
+  shoulder: number;
+  /** Per-channel shadow toe crossover [R, G, B] */
+  channelToe?: [number, number, number];
+  /** Per-channel highlight shoulder crossover [R, G, B] */
+  channelShoulder?: [number, number, number];
+  /** Default paired optical print medium */
+  printMedium: Exclude<PrintMediumId, 'auto'>;
+  /** Chromatic dye-cloud grain weight (0 = pure silver B&W, ~0.35 = color negative) */
+  grainChroma: number;
+  /** Base optical halation scatter when remjet is thin/removed (0..100) */
+  baseHalation?: number;
+  /** Optional panchromatic B&W spectral weighting [R, G, B] */
+  bwWeights?: [number, number, number];
+}
+
 export interface FilmLook {
   id: string;
   lutKey?: string;
@@ -192,7 +223,10 @@ export interface FilmLook {
   description: string;
   defaultPrint?: PrintMediumId;
   defaultHalation?: number;
+  defaultGrain?: number;
+  defaultBloom?: number;
   noRemjet?: boolean;
+  chemistry?: FilmChemicalProfile;
   isUser?: boolean;
   /** Optional raw 33^3 RGB bytes (107811 bytes) persisted for imported .cube looks. */
   customLutBytes?: number[];

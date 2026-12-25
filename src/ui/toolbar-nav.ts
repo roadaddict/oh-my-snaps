@@ -27,7 +27,7 @@ export function createToolbarNav(
     btn.type = 'button';
     btn.className = 'oms-nav-btn';
     btn.dataset.tab = t.id;
-    btn.innerHTML = `<span class="oms-nav-ic">${t.icon}</span><span class="oms-nav-lbl">${t.label}</span><span class="oms-nav-dot" aria-hidden="true"></span>`;
+    btn.innerHTML = `<span class="oms-nav-led" aria-hidden="true"></span><span class="oms-nav-ic">${t.icon}</span><span class="oms-nav-lbl">${t.label}</span><span class="oms-nav-dot" aria-hidden="true"></span>`;
     btn.addEventListener('click', () => onSelect(t.id));
     el.appendChild(btn);
     btnMap.set(t.id, btn);

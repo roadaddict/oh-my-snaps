@@ -33,28 +33,28 @@ export const UI_THEMES: readonly UiThemeSpec[] = [
   {
     id: 'liquid-glass',
     name: 'Liquid Glass',
-    subtitle: 'Smoked translucent glass · specular rims',
+    subtitle: 'iOS 26 smoked translucent glass · Specular rims',
     accentHex: '#7CC4FF',
     swatches: ['#050608', '#1A1E28', '#7CC4FF'],
   },
   {
     id: 'leica-crimson',
     name: 'Leica Crimson',
-    subtitle: 'Anodized matte darkroom · crisp 5px radii',
+    subtitle: 'Anodized matte darkroom · Crisp 5px radii',
     accentHex: '#E0312B',
     swatches: ['#08080A', '#F4F1EA', '#E0312B'],
   },
   {
     id: 'material-expressive',
     name: 'Material Expressive',
-    subtitle: 'Charcoal ink · warm champagne gold',
+    subtitle: 'Android ink charcoal · Champagne gold · Soft squircles',
     accentHex: '#E6C78A',
     swatches: ['#0C0D11', '#1D202B', '#E6C78A'],
   },
   {
     id: 'swiss-mono',
-    name: 'Swiss Mono',
-    subtitle: 'Gallery obsidian · chalk white restraint',
+    name: 'Swiss Monochrome',
+    subtitle: 'Gallery black · Chalk white · Photo-first restraint',
     accentHex: '#FAFAFA',
     swatches: ['#050506', '#222228', '#FAFAFA'],
   },
@@ -185,8 +185,10 @@ export function openThemeShowcaseModal(onChange?: () => void): void {
       const selected = tb.id === activeToolbar;
       const items = PREVIEW_TABS.map(
         (t) => `<span class="oms-pv-tab${t.id === previewTab ? ' is-on' : ''}" data-pv-tab="${t.id}">
+          <span class="oms-pv-led" aria-hidden="true"></span>
           <span class="oms-pv-ic">${t.icon}</span>
           <span class="oms-pv-lbl">${t.label}</span>
+          <span class="oms-pv-dot" aria-hidden="true"></span>
         </span>`,
       ).join('');
       return `<div class="oms-tb-card${selected ? ' is-sel' : ''}" data-tb="${tb.id}" role="button" tabindex="0">
@@ -208,13 +210,13 @@ export function openThemeShowcaseModal(onChange?: () => void): void {
         <div class="oms-theme-preview" style="background:radial-gradient(circle at 60% 35%, color-mix(in srgb, ${th.accentHex} 24%, transparent), #06070a 72%);">
           <div class="oms-tp-top"><span class="oms-tp-l"></span><span class="oms-tp-r"></span></div>
           <div class="oms-tp-bot"><span class="oms-tp-bar" style="background:${th.accentHex}"></span><span></span><span></span><span></span></div>
+          ${selected ? `<span class="oms-active-pill oms-theme-active">${ICONS.check} Active</span>` : ''}
         </div>
         <div class="oms-theme-meta">
           <span class="oms-theme-name">${th.name}</span>
           <span class="oms-theme-chips">${chips}</span>
         </div>
         <div class="oms-theme-sub">${th.subtitle}</div>
-        ${selected ? '<span class="oms-theme-dot"></span>' : ''}
       </button>`;
     }).join('');
 

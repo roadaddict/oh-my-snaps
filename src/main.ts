@@ -1,3 +1,12 @@
+import '@fontsource/syne/latin-700.css';
+import '@fontsource/syne/latin-800.css';
+import '@fontsource/plus-jakarta-sans/latin-500.css';
+import '@fontsource/plus-jakarta-sans/latin-600.css';
+import '@fontsource/plus-jakarta-sans/latin-700.css';
+import '@fontsource/plus-jakarta-sans/latin-800.css';
+import '@fontsource/jetbrains-mono/latin-500.css';
+import '@fontsource/jetbrains-mono/latin-600.css';
+import '@fontsource/jetbrains-mono/latin-700.css';
 import './styles/app.css';
 import {
   deletePhotoPermanently,
@@ -44,6 +53,30 @@ function showToast(msg: string): void {
   el.classList.add('is-show');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el?.classList.remove('is-show'), 2200);
+}
+
+async function handleExportBackup(): Promise<void> {
+  const zip = await exportLibraryBackupZip(photos);
+  const url = URL.createObjectURL(zip);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `oh-my-snaps-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  showToast('Library backup exported');
+}
+
+async function handleRestoreBackup(file: File): Promise<void> {
+  try {
+    const count = await restoreLibraryBackupZip(file);
+    photos = await initAndListPhotos();
+    galleryHandle?.refresh();
+    showToast(`Restored ${count} frame${count === 1 ? '' : 's'}`);
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : 'Restore failed');
+  }
 }
 
 function showGallery(): void {
@@ -111,28 +144,6 @@ function showGallery(): void {
       photos = photos.filter((p) => !p.trashedAt);
       showToast('Trash emptied');
     },
-    onExportBackup: async () => {
-      const zip = await exportLibraryBackupZip(photos);
-      const url = URL.createObjectURL(zip);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `oh-my-snaps-backup-${new Date().toISOString().slice(0, 10)}.zip`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      showToast('Library backup exported');
-    },
-    onRestoreBackup: async (file) => {
-      try {
-        const count = await restoreLibraryBackupZip(file);
-        photos = await initAndListPhotos();
-        galleryHandle?.refresh();
-        showToast(`Restored ${count} frame${count === 1 ? '' : 's'}`);
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Restore failed');
-      }
-    },
     onNotify: showToast,
   });
 }
@@ -171,6 +182,14 @@ function showEditor(photoId: string): void {
       userLooks = [look, ...userLooks];
       saveUserLooks(userLooks);
     },
+    onDeleteUserLook: (lookId) => {
+      userLooks = userLooks.filter((l) => l.id !== lookId);
+      saveUserLooks(userLooks);
+      if (favLookIds.includes(lookId)) {
+        favLookIds = favLookIds.filter((x) => x !== lookId);
+        saveFavouriteLookIds(favLookIds);
+      }
+    },
     onCopyEdits: (edits) => {
       copiedEdits = edits;
     },
@@ -182,6 +201,8 @@ function showEditor(photoId: string): void {
         await savePhotoRecord(target);
       }
     },
+    onExportBackup: handleExportBackup,
+    onRestoreBackup: handleRestoreBackup,
     onNotify: showToast,
   });
 }

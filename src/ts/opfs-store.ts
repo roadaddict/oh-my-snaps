@@ -23,7 +23,7 @@ export interface OpfsBlobStore {
   stats(): Promise<{ count: number; bytes: number }>;
 }
 
-const BLOB_DIR = 'chromasmith-blobs';
+const BLOB_DIR = 'oms-blobs';
 
 function sanitizeKey(key: string): string {
   const cleaned = key.replace(/[^a-zA-Z0-9._-]/g, '_');

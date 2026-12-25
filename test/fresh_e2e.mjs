@@ -9,14 +9,54 @@ const SHOT_DIR = process.env.OMS_SHOTS || '';
 async function maybeShot(page, name) {
   if (!SHOT_DIR) return;
   fs.mkdirSync(SHOT_DIR, { recursive: true });
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(160);
   await page.screenshot({ path: path.join(SHOT_DIR, name), animations: 'disabled', timeout: 45000 });
 }
 
+function walkFiles(dir) {
+  const out = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) out.push(...walkFiles(p));
+    else out.push(p);
+  }
+  return out;
+}
+
+async function assertNoVernierOverlap(page, label) {
+  const overlap = await page.evaluate(() => {
+    const val = document.querySelector('.oms-vernier-val');
+    if (!val) return 'missing .oms-vernier-val';
+    const vr = val.getBoundingClientRect();
+    if (vr.width === 0 || vr.height === 0) return 'zero-size .oms-vernier-val';
+    const nums = Array.from(document.querySelectorAll('.oms-vt-num'));
+    for (const n of nums) {
+      const style = getComputedStyle(n);
+      if (parseFloat(style.opacity) <= 0.05 || style.visibility === 'hidden' || style.display === 'none') continue;
+      const nr = n.getBoundingClientRect();
+      const hit = nr.right > vr.left + 1 && nr.left < vr.right - 1 && nr.bottom > vr.top + 1 && nr.top < vr.bottom - 1;
+      if (hit) {
+        return `tick "${n.textContent}" (${Math.round(nr.left)}..${Math.round(nr.right)}) overlaps readout (${Math.round(vr.left)}..${Math.round(vr.right)})`;
+      }
+    }
+    return null;
+  });
+  assert.equal(overlap, null, `Vernier label overlap (${label}): ${overlap}`);
+}
+
 async function run() {
-  // Verify zero #D4FF4A anywhere in fresh CSS or built dist CSS/HTML
-  const cssSrc = fs.readFileSync('src/styles/app.css', 'utf8');
-  assert.ok(!/#d4ff4a/i.test(cssSrc), 'Found forbidden neon lime #D4FF4A in src/styles/app.css');
+  // Static guards: zero #D4FF4A and zero chromasmith in src/, index.html, dist/index.html, dist/assets/*.css
+  const textTargets = [
+    ...walkFiles('src').filter((p) => /\.(ts|js|css|json)$/.test(p)),
+    'index.html',
+    'dist/index.html',
+    ...fs.readdirSync('dist/assets').filter((f) => f.endsWith('.css')).map((f) => path.join('dist/assets', f)),
+  ];
+  for (const file of textTargets) {
+    const content = fs.readFileSync(file, 'utf8');
+    assert.ok(!/#d4ff4a/i.test(content), `Found forbidden neon lime #D4FF4A in ${file}`);
+    assert.ok(!/chromasmith/i.test(content), `Found leftover chromasmith string in ${file}`);
+  }
   const htmlSize = fs.statSync('dist/index.html').size;
   assert.ok(htmlSize < 4096, `dist/index.html should be tiny (<4KB), got ${htmlSize} bytes`);
 
@@ -35,11 +75,24 @@ async function run() {
 
     await mp.goto(BASE, { waitUntil: 'domcontentloaded' });
     await mp.waitForSelector('.oms-gal-tile', { timeout: 15000 });
-    await mp.waitForTimeout(600);
+    await mp.evaluate(() => document.fonts.ready);
+    await mp.waitForTimeout(500);
+
+    // Self-hosted Syne font loaded
+    const hasSyne = await mp.evaluate(() =>
+      Array.from(document.fonts).some((f) => f.family.replace(/['"]/g, '') === 'Syne' && f.status === 'loaded'),
+    );
+    assert.equal(hasSyne, true, 'Self-hosted Syne font should be loaded');
+
+    // Gallery header has EXACTLY 3 right-side controls: fav, styles, select
+    const galActions = await mp.evaluate(() =>
+      Array.from(document.querySelectorAll('.oms-gal-header [data-ga]')).map((el) => el.getAttribute('data-ga')),
+    );
+    assert.deepEqual(galActions, ['fav', 'styles', 'select'], `Unexpected gallery header actions: ${JSON.stringify(galActions)}`);
 
     const tileCount = await mp.locator('.oms-gal-tile').count();
     assert.equal(tileCount, 5, `Expected 5 seeded sample photos, got ${tileCount}`);
-    await maybeShot(mp, 'fresh-m-gallery.png');
+    await maybeShot(mp, 'v2-m-gallery.png');
 
     // Toggle fav filter & back
     await mp.click('[data-ga="fav"]');
@@ -54,41 +107,81 @@ async function run() {
     await mp.waitForSelector('.oms-gal-seldock:not([hidden])');
     await mp.click('[data-ga="select"]');
 
-    // Open first sample photo (Patio Portrait)
+    // Open first sample photo
     await mp.click('.oms-gal-tile >> nth=0');
     await mp.waitForSelector('.oms-looks-panel .oms-look-card', { timeout: 15000 });
     await mp.waitForFunction(() => document.querySelectorAll('.oms-look-card.is-ready').length >= 4, null, { timeout: 15000 });
-    await mp.waitForTimeout(400);
+    await mp.waitForTimeout(350);
 
-    // Verify All excludes Dehancer
-    const allHasDehancer = await mp.evaluate(() => !!document.querySelector('[data-look-id="dehancer-500t"]'));
+    // Looks tab order: Heart immediately next to All
+    const tabOrder = await mp.evaluate(() =>
+      Array.from(document.querySelectorAll('.oms-cat-tab')).map((el) => el.getAttribute('data-look-cat')),
+    );
+    assert.deepEqual(
+      tabOrder,
+      ['all', 'favs', 'dehancer', 'film', 'cine', 'color', 'bw', 'custom'],
+      `Unexpected Looks tab order: ${JSON.stringify(tabOrder)}`,
+    );
+
+    // Verify All excludes Dehancer and includes Kodak Gold 200
+    const allHasDehancer = await mp.evaluate(() => !!document.querySelector('[data-look-id="dehancer-vision3-500t"]'));
     assert.equal(allHasDehancer, false, 'All tab must exclude Dehancer stocks');
-    await maybeShot(mp, 'fresh-m-looks.png');
+    assert.equal(await mp.locator('[data-look-id="gold-200"]').count(), 1, 'Gold 200 must exist in All');
+    await maybeShot(mp, 'v2-m-looks.png');
+
+    // Film tab contains Kodak Gold 200
+    await mp.click('[data-look-cat="film"]');
+    await mp.waitForSelector('[data-look-id="gold-200"]');
+    await mp.waitForTimeout(250);
+    await maybeShot(mp, 'v2-m-film-looks.png');
 
     // Dehancer folder check
     await mp.click('[data-look-cat="dehancer"]');
     await mp.waitForFunction(() => document.querySelectorAll('.oms-look-card.is-ready').length >= 4, null, { timeout: 15000 });
-    await mp.waitForTimeout(400);
+    await mp.waitForTimeout(350);
     const dhCount = await mp.locator('.oms-look-card').count();
     assert.equal(dhCount, 13, `Expected Original + 12 Dehancer stocks, got ${dhCount}`);
-    await maybeShot(mp, 'fresh-m-dehancer.png');
+    await maybeShot(mp, 'v2-m-dehancer.png');
 
     // Custom tab check
     await mp.click('[data-look-cat="custom"]');
-    await mp.waitForTimeout(200);
+    await mp.waitForTimeout(150);
     assert.equal(await mp.locator('.oms-look-act').count(), 2, 'Custom tab should show Import & Save tiles');
+
+    // Press-and-hold Original peek on photo canvas (0ms swap)
+    const stageBox = await mp.locator('.oms-stage-canvas').boundingBox();
+    assert.ok(stageBox, 'Canvas stage should exist');
+    await mp.mouse.move(stageBox.x + stageBox.width * 0.5, stageBox.y + stageBox.height * 0.5);
+    await mp.mouse.down();
+    await mp.waitForTimeout(220);
+    assert.equal(await mp.locator('.oms-orig-pill:visible').count(), 1, 'Hold should reveal ORIGINAL pill');
+    assert.equal(await mp.locator('.oms-stage-orig:visible').count(), 1, 'Hold should reveal original canvas');
+    await mp.mouse.up();
+    await mp.waitForTimeout(120);
+    assert.equal(await mp.locator('.oms-orig-pill:visible').count(), 0, 'Release should hide ORIGINAL pill');
+    assert.equal(await mp.locator('.oms-stage-orig:visible').count(), 0, 'Release should hide original canvas');
+
+    // Double-click zoom in & click zoom pill to reset
+    await mp.mouse.dblclick(stageBox.x + stageBox.width * 0.5, stageBox.y + stageBox.height * 0.5);
+    await mp.waitForTimeout(200);
+    assert.equal(await mp.locator('.oms-zoom-pill:visible').count(), 1, 'Double-click should show zoom pill');
+    await maybeShot(mp, 'v2-m-zoomed.png');
+    await mp.click('.oms-zoom-pill');
+    await mp.waitForTimeout(120);
+    assert.equal(await mp.locator('.oms-zoom-pill:visible').count(), 0, 'Clicking zoom pill should reset to 1x');
 
     // Go back to All, select Classic Chrome, tap again to open Strength sub-sheet
     await mp.click('[data-look-cat="all"]');
     await mp.waitForSelector('[data-look-id="classic-chrome"]');
     await mp.click('[data-look-id="classic-chrome"]');
-    await mp.waitForTimeout(300);
+    await mp.waitForTimeout(250);
     await mp.click('[data-look-id="classic-chrome"]');
     await mp.waitForSelector('.oms-strength-head');
     assert.equal(await mp.locator('.oms-looks-panel').count(), 0, 'Looks panel must not be in DOM during Strength sub-sheet');
-    assert.equal(await mp.locator('.oms-toolbar-nav:visible').count(), 0, 'Toolbar nav must be hidden during sub-sheet');
-    await mp.waitForTimeout(300);
-    await maybeShot(mp, 'fresh-m-strength.png');
+    assert.equal(await mp.locator('.oms-toolbar-nav:visible').count(), 0, 'Toolbar nav must be hidden during mobile sub-sheet');
+    await mp.waitForTimeout(250);
+    await assertNoVernierOverlap(mp, 'mobile-strength');
+    await maybeShot(mp, 'v2-m-strength.png');
 
     // Scrub vernier and confirm Cancel reverts
     const dialBox = await mp.locator('.oms-vernier-viewport').boundingBox();
@@ -110,8 +203,8 @@ async function run() {
     // Light
     await mp.click('[data-adj-group="light"]');
     await mp.waitForSelector('.oms-subsheet .oms-param-strip');
-    assert.equal(await mp.locator('.oms-looks-panel').count(), 0);
-    await maybeShot(mp, 'fresh-m-light.png');
+    await assertNoVernierOverlap(mp, 'mobile-light');
+    await maybeShot(mp, 'v2-m-light.png');
     await mp.click('[data-cancel]');
 
     // Curves
@@ -122,23 +215,32 @@ async function run() {
     // Color
     await mp.click('[data-adj-group="color"]');
     await mp.waitForSelector('.oms-vernier-spectrum[data-spec="temp"]');
+    await assertNoVernierOverlap(mp, 'mobile-color');
     await mp.click('[data-cancel]');
 
-    // HSL
+    // HSL (Band 3-col -> Point 4-col)
     await mp.click('[data-adj-group="hsl"]');
     await mp.waitForSelector('.oms-hsl-card');
     assert.equal(await mp.locator('.oms-hsl-bar').count(), 60, 'Expected 60 hue histogram bars');
     assert.equal(await mp.locator('.oms-hsl-swatch').count(), 8, 'Expected 8 HSL channel swatches');
-    await mp.waitForTimeout(250);
-    await maybeShot(mp, 'fresh-m-hsl.png');
+    assert.ok(await mp.locator('.oms-subsheet .oms-param-strip.is-grid-3').count() === 1, 'HSL Band mode should use 3-col strip');
+    await assertNoVernierOverlap(mp, 'mobile-hsl-band');
+    await maybeShot(mp, 'v2-m-hsl.png');
+
+    // Click histogram to enter Point Color mode
+    const histBox = await mp.locator('.oms-hsl-bars').boundingBox();
+    assert.ok(histBox, 'HSL histogram bars should exist');
+    await mp.mouse.click(histBox.x + histBox.width * 0.4, histBox.y + histBox.height * 0.5);
+    await mp.waitForTimeout(150);
+    assert.ok(await mp.locator('.oms-subsheet .oms-param-strip.is-grid-4').count() === 1, 'HSL Point mode should use 4-col strip');
     await mp.click('[data-cancel]');
 
     // Wheels
     await mp.click('[data-adj-group="wheels"]');
     await mp.waitForSelector('.oms-wheel-canvas');
     assert.equal(await mp.locator('.oms-wheel-canvas').count(), 1, 'Expected single HSV wheel');
-    await mp.waitForTimeout(250);
-    await maybeShot(mp, 'fresh-m-wheels.png');
+    await assertNoVernierOverlap(mp, 'mobile-wheels');
+    await maybeShot(mp, 'v2-m-wheels.png');
     await mp.click('[data-cancel]');
 
     // Detail
@@ -148,7 +250,6 @@ async function run() {
 
     // Masks
     await mp.click('[data-adj-group="masks"]');
-    await mp.click('[data-add="radial"]');
     await mp.waitForSelector('.oms-mask-pin.is-radial');
     await mp.click('[data-add="brush"]');
     await mp.waitForSelector('.oms-param-btn[data-param="brushSize"]');
@@ -159,34 +260,55 @@ async function run() {
     await mp.waitForSelector('.oms-heal-panel');
     await mp.click('[data-cancel]');
 
-    // Film Lab
+    // Film Lab (pushPull active & 5 Print pills, zero <select>)
     await mp.click('[data-tab="film"]');
     await mp.waitForSelector('.oms-film-panel');
     assert.equal(await mp.locator('.oms-film-panel .oms-param-btn').count(), 10, 'Expected 10 Film Lab params');
-    await maybeShot(mp, 'fresh-m-film.png');
+    assert.equal(await mp.locator('.oms-film-panel [data-print]').count(), 5, 'Expected 5 Print medium pills');
+    assert.equal(await mp.locator('.oms-film-panel select').count(), 0, 'Film Lab must not contain a <select>');
+    const activeFilmParam = await mp.locator('.oms-film-panel .oms-param-btn.is-active').getAttribute('data-param');
+    assert.equal(activeFilmParam, 'pushPull', 'Film Lab should default to pushPull');
+    await assertNoVernierOverlap(mp, 'mobile-film');
+    await maybeShot(mp, 'v2-m-film.png');
 
     // Crop (NO Straighten / Skew)
     await mp.click('[data-tab="crop"]');
     await mp.waitForSelector('.oms-crop-panel');
     const cropText = await mp.locator('.oms-crop-panel').textContent();
     assert.ok(!/straighten|skew/i.test(cropText || ''), 'Crop must not contain Straighten or Skew');
+    await maybeShot(mp, 'v2-m-crop.png');
     await mp.click('[data-cancel]');
 
     // More Sheet
     await mp.click('[data-tb="more"]');
     await mp.waitForSelector('.oms-more-ov');
-    await maybeShot(mp, 'fresh-m-more.png');
+    await maybeShot(mp, 'v2-m-more.png');
 
-    // Styles Showcase Modal (4 themes + 6 toolbars)
+    // Styles Showcase Modal -> also shoot reference combo (material-expressive + fuji-tactile)
     await mp.click('[data-act="styles"]');
     await mp.waitForSelector('.oms-styles-ov');
     assert.equal(await mp.locator('.oms-tb-card').count(), 6, 'Expected 6 toolbar styles');
     assert.equal(await mp.locator('.oms-theme-card').count(), 4, 'Expected 4 themes');
-    await maybeShot(mp, 'fresh-m-styles.png');
-    await mp.click('.oms-styles-ov [data-th="leica-crimson"]');
-    assert.equal(await mp.evaluate(() => document.documentElement.dataset.theme), 'leica-crimson');
+    await maybeShot(mp, 'v2-m-styles.png');
+    await mp.click('.oms-styles-ov [data-th="material-expressive"]');
     await mp.click('.oms-styles-ov [data-tb="fuji-tactile"]');
+    assert.equal(await mp.evaluate(() => document.documentElement.dataset.theme), 'material-expressive');
     assert.equal(await mp.evaluate(() => document.documentElement.dataset.toolbar), 'fuji-tactile');
+    await mp.click('.oms-styles-ov [data-close]');
+    await mp.click('[data-tab="film"]');
+    await maybeShot(mp, 'v2-m-ref-film.png');
+    await mp.click('[data-tab="adjust"]');
+    await mp.click('[data-adj-group="hsl"]');
+    await mp.waitForSelector('.oms-hsl-card');
+    await maybeShot(mp, 'v2-m-ref-hsl.png');
+    await mp.click('[data-cancel]');
+    await mp.click('[data-tab="looks"]');
+    await mp.click('[data-look-cat="all"]');
+    await maybeShot(mp, 'v2-m-ref-looks.png');
+
+    // Revert to defaults for Export & Persistence
+    await mp.click('[data-tb="more"]');
+    await mp.click('[data-act="styles"]');
     await mp.click('.oms-styles-ov [data-th="liquid-glass"]');
     await mp.click('.oms-styles-ov [data-tb="bold-flat"]');
     await mp.click('.oms-styles-ov [data-close]');
@@ -194,7 +316,7 @@ async function run() {
     // Export Sheet
     await mp.click('[data-tb="export"]');
     await mp.waitForSelector('.oms-exp-ov');
-    await maybeShot(mp, 'fresh-m-export.png');
+    await maybeShot(mp, 'v2-m-export.png');
     await mp.click('.oms-exp-ov [data-close]');
 
     // Persistence check: apply Exposure via Light -> Done -> reload -> verify persisted
@@ -210,7 +332,7 @@ async function run() {
 
     await mp.reload({ waitUntil: 'domcontentloaded' });
     await mp.waitForSelector('.oms-gal-tile', { timeout: 15000 });
-    await mp.waitForTimeout(400);
+    await mp.waitForTimeout(350);
     assert.ok(await mp.locator('.oms-tile-edited').count() >= 1, 'Edited badge should persist after reload');
 
     assert.deepEqual(mErrors, [], `Mobile errors:\n${mErrors.join('\n')}`);
@@ -229,7 +351,7 @@ async function run() {
     await dp.waitForTimeout(400);
     const selBox = await dp.locator('[data-ga="select"]').boundingBox();
     assert.ok(selBox && selBox.x + selBox.width <= 1280, `Desktop Select button clipped: ${JSON.stringify(selBox)}`);
-    await maybeShot(dp, 'fresh-d-gallery.png');
+    await maybeShot(dp, 'v2-d-gallery.png');
 
     await dp.click('.oms-gal-tile >> nth=0');
     await dp.waitForSelector('.oms-dock .oms-look-card', { timeout: 15000 });
@@ -238,27 +360,50 @@ async function run() {
 
     const dockBox = await dp.locator('.oms-dock').boundingBox();
     assert.ok(dockBox && Math.round(dockBox.width) === 360, `Desktop right inspector should be 360px, got ${dockBox?.width}`);
-    await maybeShot(dp, 'fresh-d-looks.png');
+    await maybeShot(dp, 'v2-d-looks.png');
 
     await dp.click('[data-tab="adjust"]');
     await dp.waitForSelector('.oms-adjust-grid');
-    await maybeShot(dp, 'fresh-d-adjust.png');
+    await maybeShot(dp, 'v2-d-adjust.png');
 
+    // Desktop sub-sheet check: Wheels (no doubled floating pills, footer anchored near dock bottom)
+    await dp.click('[data-adj-group="wheels"]');
+    await dp.waitForSelector('.oms-wheel-canvas');
+    await dp.waitForTimeout(250);
+    assert.equal(await dp.locator('.oms-topbar:visible').count(), 1, 'Desktop topbar must stay visible during sub-sheet');
+    assert.equal(await dp.locator('.oms-float-corner:visible').count(), 0, 'Desktop floating corner pills must be hidden');
+    const wDock = await dp.locator('.oms-dock').boundingBox();
+    const wFoot = await dp.locator('.oms-sub-footer').boundingBox();
+    assert.ok(wDock && wFoot && (wDock.y + wDock.height) - (wFoot.y + wFoot.height) <= 90, `Desktop sub-footer not anchored near dock bottom (dockBottom=${wDock?.y + wDock?.height}, footBottom=${wFoot?.y + wFoot?.height})`);
+    await assertNoVernierOverlap(dp, 'desktop-wheels');
+    await maybeShot(dp, 'v2-d-wheels.png');
+    await dp.click('[data-cancel]');
+
+    // Desktop HSL check
     await dp.click('[data-adj-group="hsl"]');
     await dp.waitForSelector('.oms-hsl-card');
     await dp.waitForTimeout(250);
-    await maybeShot(dp, 'fresh-d-hsl.png');
+    assert.equal(await dp.locator('.oms-float-corner:visible').count(), 0, 'Desktop floating corner pills must be hidden in HSL');
+    const hDock = await dp.locator('.oms-dock').boundingBox();
+    const hFoot = await dp.locator('.oms-sub-footer').boundingBox();
+    assert.ok(hDock && hFoot && (hDock.y + hDock.height) - (hFoot.y + hFoot.height) <= 90, `Desktop HSL sub-footer not anchored near dock bottom`);
+    await assertNoVernierOverlap(dp, 'desktop-hsl');
+    await maybeShot(dp, 'v2-d-hsl.png');
+    await dp.click('[data-cancel]');
 
+    // Desktop Options sheet
     await dp.click('[data-tb="more"]');
+    await dp.waitForSelector('.oms-more-ov');
+    await maybeShot(dp, 'v2-d-more.png');
     await dp.click('[data-act="styles"]');
     await dp.waitForSelector('.oms-styles-ov');
-    await maybeShot(dp, 'fresh-d-styles.png');
+    await maybeShot(dp, 'v2-d-styles.png');
     await dp.click('.oms-styles-ov [data-close]');
 
     assert.deepEqual(dErrors, [], `Desktop errors:\n${dErrors.join('\n')}`);
     await dCtx.close();
 
-    console.log('PASS fresh_e2e: Mobile & Desktop unified fresh UI verified with 0 errors');
+    console.log('PASS fresh_e2e: Mobile & Desktop v2 UI verified with 0 errors');
   } finally {
     await browser.close();
   }

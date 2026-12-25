@@ -1,9 +1,0 @@
-[
-  {
-    "viewport": "700x700 (below the wireframe's floor — must degrade, not overlap)",
-    "kind": "CLIP",
-    "match": "#fx-canvas is cut off by #fx-wrap",
-    "spec": "T58",
-    "reason": "Real defect found 2026-09-11 by the new CLIP check; tracked as T58. Remove once fixed."
-  }
-]

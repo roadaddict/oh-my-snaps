@@ -7,10 +7,10 @@ import { createVernier, formatSigned } from '../vernier.ts';
 const GROUPS: readonly { id: AdjustGroupId; label: string; icon: string }[] = [
   { id: 'light', label: 'Light', icon: ICONS.sun },
   { id: 'curves', label: 'Curves', icon: ICONS.curve },
-  { id: 'color', label: 'Color', icon: ICONS.droplet },
-  { id: 'hsl', label: 'HSL', icon: ICONS.hsl },
-  { id: 'wheels', label: 'Wheels', icon: ICONS.wheels },
-  { id: 'detail', label: 'Detail', icon: ICONS.detail },
+  { id: 'color', label: 'Color', icon: ICONS.palette },
+  { id: 'hsl', label: 'HSL', icon: ICONS.sliders },
+  { id: 'wheels', label: 'Wheels', icon: ICONS.disc },
+  { id: 'detail', label: 'Detail', icon: ICONS.aperture },
   { id: 'masks', label: 'Masks', icon: ICONS.mask },
   { id: 'retouch', label: 'Spot Heal', icon: ICONS.heal },
 ];
@@ -42,7 +42,7 @@ export function createAdjustRootPanel(
     b.type = 'button';
     b.className = `oms-adj-card${mod ? ' is-mod' : ''}`;
     b.dataset.adjGroup = g.id;
-    b.innerHTML = `<span class="oms-adj-ic">${g.icon}</span><span class="oms-adj-lbl">${g.label}</span>${mod ? '<span class="oms-adj-dot"></span>' : ''}`;
+    b.innerHTML = `<span class="oms-adj-ic-wrap"><span class="oms-adj-ic">${g.icon}</span>${mod ? '<span class="oms-adj-dot-m"></span>' : ''}</span><span class="oms-adj-lbl">${g.label}</span>${mod ? '<span class="oms-adj-dot-d"></span>' : ''}`;
     b.addEventListener('click', () => onOpenGroup(g.id));
     el.appendChild(b);
   }
@@ -74,7 +74,7 @@ export const COLOR_PARAMS: readonly SimpleParamDef[] = [
   { key: 'tint', label: 'Tint', min: -100, max: 100, step: 1, def: 0, spectrum: 'tint', fmt: (v) => formatSigned(v) },
   { key: 'vibrance', label: 'Vibrance', min: -100, max: 100, step: 1, def: 0, fmt: (v) => formatSigned(v) },
   { key: 'saturation', label: 'Saturation', min: -100, max: 100, step: 1, def: 0, fmt: (v) => formatSigned(v) },
-  { key: 'skinTone', label: 'Skin', min: -100, max: 100, step: 1, def: 0, fmt: (v) => formatSigned(v) },
+  { key: 'skinTone', label: 'Skin', min: -50, max: 50, step: 1, def: 0, fmt: (v) => formatSigned(v) },
 ];
 
 export const DETAIL_PARAMS: readonly SimpleParamDef[] = [
@@ -99,6 +99,7 @@ export function createSimpleParamSheet(
   let activeKey = params[0].key;
   const specFor = (k: keyof EditState) => params.find((p) => p.key === k) ?? params[0];
   const valFor = (k: keyof EditState) => Number(getEdits()[k] ?? 0);
+  const anyModified = () => params.some((p) => Math.abs(valFor(p.key) - p.def) > p.step * 0.4);
 
   const strip = createParamStrip(
     params.map((p) => ({
@@ -123,6 +124,21 @@ export function createSimpleParamSheet(
     },
   );
 
+  const footer = document.createElement('div');
+  footer.className = 'oms-sub-footer oms-fade-on-scrub';
+  footer.innerHTML = `
+    <button type="button" class="oms-foot-cancel" data-cancel>${ICONS.x} Cancel</button>
+    <span class="oms-foot-center">
+      <span class="oms-foot-title">${title.toUpperCase()}</span>
+      <button type="button" class="oms-foot-reset" data-reset aria-label="Reset ${title}" hidden>${ICONS.reset}</button>
+    </span>
+    <button type="button" class="oms-foot-done" data-done>${ICONS.check} Done</button>`;
+
+  const resetBtn = footer.querySelector<HTMLButtonElement>('[data-reset]')!;
+  const syncReset = () => {
+    resetBtn.hidden = !anyModified();
+  };
+
   const init = specFor(activeKey);
   const dial = createVernier({
     min: init.min,
@@ -135,29 +151,23 @@ export function createSimpleParamSheet(
     onInput: (val) => {
       onPatch({ [activeKey]: val } as Partial<EditState>);
       strip.sync(String(activeKey));
+      syncReset();
     },
+    onCommit: () => syncReset(),
   });
-
-  const footer = document.createElement('div');
-  footer.className = 'oms-sub-footer oms-fade-on-scrub';
-  footer.innerHTML = `
-    <button type="button" class="oms-foot-cancel" data-cancel>${ICONS.x} Cancel</button>
-    <span class="oms-foot-center">
-      <span class="oms-foot-title">${title.toUpperCase()}</span>
-      <button type="button" class="oms-foot-reset" data-reset aria-label="Reset ${title}">${ICONS.reset}</button>
-    </span>
-    <button type="button" class="oms-foot-done" data-done>${ICONS.check} Done</button>`;
 
   footer.querySelector('[data-cancel]')?.addEventListener('click', onCancel);
   footer.querySelector('[data-done]')?.addEventListener('click', onDone);
-  footer.querySelector('[data-reset]')?.addEventListener('click', () => {
+  resetBtn.addEventListener('click', () => {
     const patch: Record<string, number> = {};
     for (const p of params) patch[String(p.key)] = p.def;
     onPatch(patch as Partial<EditState>);
     strip.sync(String(activeKey));
     dial.setValue(valFor(activeKey));
+    syncReset();
   });
 
+  syncReset();
   el.append(strip.el, dial.el, footer);
   return el;
 }

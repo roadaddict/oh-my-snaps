@@ -95,7 +95,7 @@ function mskSkinTarget() {
   return { h: 0, s: 0, v: 0.5 };
 }
 
-const GPU_PREF_KEY='chromasmithGpuPreference';
+const GPU_PREF_KEY='omsGpuPreference';
 function gpuPreference(){
   try{
     const v=localStorage.getItem(GPU_PREF_KEY);
@@ -2156,10 +2156,9 @@ void main(){
   // zero changes to grade a video frame exactly like a photo.
   // ⚠️ CORRECTED: the original comment here claimed skipping UNPACK_FLIP_Y_WEBGL was needed to
   // preserve a zero-copy blit path for a raw VideoFrame upload — but this method never uploads a
-  // raw VideoFrame, only a plain 2D canvas that mediabunny's sample.draw() already rendered onto
-  // (see loadFXVideoFile/fxVideoSeekTo/fxVideoExportSmall). A canvas source needs EXACTLY the
-  // same flip setImage() already applies to photo canvases, or every video frame uploads
-  // vertically mirrored — this was shipping as "the export comes out upside down" until fixed.
+  // raw VideoFrame, only a plain 2D canvas source already rendered onto a 2D context.
+  // A canvas source needs EXACTLY the same flip setImage() already applies to photo canvases, or
+  // every video frame uploads vertically mirrored.
   // flipY=false: `src` is a raw RGBA buffer already stored bottom-up (videodecode.rs's native export frames).
   setVideoFrame(src,w,h,flipY=true){const gl=this.gl;
     const needAlloc=!this.vidTx||this.vidW!==w||this.vidH!==h;

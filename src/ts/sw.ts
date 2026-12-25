@@ -54,9 +54,9 @@ registerRoute(
   ({ request, url }) =>
     request.method === 'GET' &&
     url.origin === self.location.origin &&
-    (/\/vendor\/(luts|dcp|heif|libraw|mediabunny)\//.test(url.pathname) || /\.wasm$/i.test(url.pathname)),
+    (/\/vendor\/(luts|dcp|heif|libraw)\//.test(url.pathname) || /\.wasm$/i.test(url.pathname)),
   new CacheFirst({
-    cacheName: 'cs-runtime-media-v1',
+    cacheName: 'oms-runtime-media-v1',
     plugins: [coiPlugin],
   }),
 );
@@ -65,7 +65,7 @@ registerRoute(
 registerRoute(
   ({ request, url }) => request.method === 'GET' && url.origin === self.location.origin,
   new NetworkFirst({
-    cacheName: 'cs-runtime-shell-v1',
+    cacheName: 'oms-runtime-shell-v1',
     plugins: [coiPlugin],
   }),
 );
