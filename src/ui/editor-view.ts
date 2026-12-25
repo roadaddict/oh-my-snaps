@@ -1,0 +1,725 @@
+import { decodeBlobToDisplay, downscaleToWorkingCanvas } from '../engine/decoder.ts';
+import {
+  cloneEditState,
+  createDefaultEditState,
+  createHistory,
+  getPresentState,
+  jumpHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  type HistoryState,
+} from '../engine/edit-math.ts';
+import { GpuEditEngine } from '../engine/gpu-pipeline.ts';
+import { getPhotoOriginalBlob } from '../engine/library-store.ts';
+import { parseCubeLut, parseXmpPreset, lut33ToBytes } from '../engine/lut-store.ts';
+import type { AdjustGroupId, EditorTab, EditState, FilmLook, PhotoRecord } from '../engine/types.ts';
+import { ICONS } from './icons.ts';
+import { openColorCopyModal } from './modals/color-copy-modal.ts';
+import { openExportSheet, type ExportOptions } from './modals/export-sheet.ts';
+import { openHistorySheet } from './modals/history-sheet.ts';
+import { openMoreSheet } from './modals/more-sheet.ts';
+import {
+  COLOR_PARAMS,
+  createAdjustRootPanel,
+  createSimpleParamSheet,
+  DETAIL_PARAMS,
+  LIGHT_PARAMS,
+} from './panels/adjust-panel.ts';
+import { createCropPanel } from './panels/crop-panel.ts';
+import { createCurvesPanel } from './panels/curves-panel.ts';
+import { createFilmLabPanel } from './panels/film-lab-panel.ts';
+import { createHealPanel, type HealPanelState } from './panels/heal-panel.ts';
+import { createHslPanel } from './panels/hsl-panel.ts';
+import { createLooksPanel, createLookStrengthSheet } from './panels/looks-panel.ts';
+import { createMasksPanel, type MasksPanelState } from './panels/masks-panel.ts';
+import { createWheelsPanel } from './panels/wheels-panel.ts';
+import { createPhotoCanvas } from './photo-canvas.ts';
+import { openThemeShowcaseModal } from './themes.ts';
+import { createToolbarNav } from './toolbar-nav.ts';
+
+export interface EditorCallbacks {
+  photo: PhotoRecord;
+  getLibrary: () => PhotoRecord[];
+  getUserLooks: () => FilmLook[];
+  getFavouriteLookIds: () => string[];
+  hasCopiedEdits: () => boolean;
+  onBack: () => void;
+  onSaveEdits: (photoId: string, edits: EditState) => Promise<void>;
+  onToggleFavouritePhoto: (photoId: string) => Promise<void>;
+  onToggleFavouriteLook: (lookId: string) => void;
+  onSaveUserLook: (look: FilmLook) => void;
+  onCopyEdits: (edits: EditState) => void;
+  onPasteEdits: () => EditState | null;
+  onMarkExported: (photoId: string) => Promise<void>;
+  onNotify: (msg: string) => void;
+}
+
+type SubSheetState =
+  | { kind: 'none' }
+  | { kind: 'strength'; look: FilmLook }
+  | { kind: 'crop' }
+  | { kind: 'adjust'; group: AdjustGroupId };
+
+export function mountEditorView(
+  container: HTMLElement,
+  cb: EditorCallbacks,
+): { dispose: () => void } {
+  const photo = cb.photo;
+  let history: HistoryState = createHistory(photo.edits);
+  let workingEdits: EditState = cloneEditState(photo.edits);
+  let snapshotBeforeSub: EditState | null = null;
+
+  let activeTab: EditorTab = 'looks';
+  let subSheet: SubSheetState = { kind: 'none' };
+  let splitCompare = false;
+  let showHistogram = false;
+  let isPickingColor = false;
+  let maskState: MasksPanelState = { selectedMaskId: null, showOverlay: false };
+  let healState: HealPanelState = { brushSize: 32, feather: 55 };
+
+  let fullSource: HTMLCanvasElement | ImageBitmap | null = null;
+  let workSource: HTMLCanvasElement | null = null;
+  let hslHandle: { syncFromSample: () => void } | null = null;
+  let healHandle: { refreshCount: () => void } | null = null;
+  let saveTimer = 0;
+
+  const engine = new GpuEditEngine();
+
+  const root = document.createElement('div');
+  root.className = 'oms-editor';
+
+  // Root Top Bar (hidden on mobile during focused sub-sheet; always visible on desktop)
+  const topBar = document.createElement('div');
+  topBar.className = 'oms-topbar oms-fade-on-scrub';
+  topBar.innerHTML = `
+    <div class="oms-topbar-l">
+      <button type="button" class="oms-back-btn" data-tb="back" aria-label="Back to Gallery">${ICONS.back}<span class="oms-back-lbl">Gallery</span></button>
+    </div>
+    <div class="oms-topbar-c">
+      <button type="button" class="oms-top-ic" data-tb="undo" aria-label="Undo">${ICONS.undo}</button>
+      <button type="button" class="oms-top-ic" data-tb="redo" aria-label="Redo">${ICONS.redo}</button>
+      <button type="button" class="oms-top-ic" data-tb="split" aria-label="Split compare">${ICONS.split}</button>
+      <button type="button" class="oms-top-ic" data-tb="hist" aria-label="Toggle histogram">${ICONS.histogram}</button>
+      <button type="button" class="oms-top-ic" data-tb="more" aria-label="More options">${ICONS.more}</button>
+    </div>
+    <div class="oms-topbar-r">
+      <button type="button" class="oms-export-pill" data-tb="export">Export</button>
+    </div>`;
+
+  // Workspace (Desktop: stage left + 360px inspector right; Mobile: stacked)
+  const workspace = document.createElement('div');
+  workspace.className = 'oms-workspace';
+
+  const stageCol = document.createElement('div');
+  stageCol.className = 'oms-stage-col';
+
+  // Floating glass pills for Focused Sub-Sheet mode
+  const floatLeft = document.createElement('div');
+  floatLeft.className = 'oms-float-corner is-left oms-fade-on-scrub';
+  floatLeft.hidden = true;
+  floatLeft.innerHTML = `
+    <button type="button" class="oms-glass-float" data-fl="undo" aria-label="Undo">${ICONS.undo}</button>
+    <button type="button" class="oms-glass-float" data-fl="redo" aria-label="Redo" hidden>${ICONS.redo}</button>`;
+
+  const floatRight = document.createElement('div');
+  floatRight.className = 'oms-float-corner is-right oms-fade-on-scrub';
+  floatRight.hidden = true;
+  floatRight.innerHTML = `<button type="button" class="oms-glass-float" data-fl="split" aria-label="Split compare">${ICONS.split}</button>`;
+
+  const photoCanvas = createPhotoCanvas(engine, {
+    getEdits: () => workingEdits,
+    getUserLooks: cb.getUserLooks,
+    onCropRectChange: (rect) => {
+      workingEdits = { ...workingEdits, crop: { ...workingEdits.crop, rect } };
+      void renderStage(false);
+    },
+    onUpdateMask: (id, patch, commit) => {
+      workingEdits = {
+        ...workingEdits,
+        masks: workingEdits.masks.map((m) => (m.id === id ? { ...m, ...patch } : m)),
+      };
+      if (commit) scheduleSave();
+      void renderStage(!commit);
+    },
+    onAddHealSpot: (spot) => {
+      workingEdits = { ...workingEdits, healSpots: [...workingEdits.healSpots, spot] };
+      healHandle?.refreshCount();
+      void renderStage(false);
+      scheduleSave();
+    },
+    onPickColor: (sample) => {
+      isPickingColor = false;
+      workingEdits = {
+        ...workingEdits,
+        pointColor: {
+          ...workingEdits.pointColor,
+          active: true,
+          targetHue: sample.hue,
+          targetSat: sample.sat,
+          targetLum: sample.lum,
+          hex: sample.hex,
+        },
+      };
+      hslHandle?.syncFromSample();
+      void renderStage(false);
+    },
+  });
+
+  stageCol.append(photoCanvas.el, floatLeft, floatRight);
+
+  // Right Inspector (Desktop) / Bottom Dock (Mobile)
+  const dock = document.createElement('div');
+  dock.className = 'oms-dock oms-dock-scrub-clear';
+
+  const panelHost = document.createElement('div');
+  panelHost.className = 'oms-panel-host';
+
+  const toolbarNav = createToolbarNav(activeTab, (tab) => {
+    if (tab === 'crop') {
+      openSubSheet({ kind: 'crop' });
+      return;
+    }
+    subSheet = { kind: 'none' };
+    snapshotBeforeSub = null;
+    isPickingColor = false;
+    activeTab = tab;
+    toolbarNav.setActive(tab);
+    renderDock();
+    void renderStage(false);
+  });
+
+  dock.append(panelHost, toolbarNav.el);
+  workspace.append(stageCol, dock);
+
+  // Hidden preset file input (.cube / .xmp)
+  const presetInput = document.createElement('input');
+  presetInput.type = 'file';
+  presetInput.accept = '.cube,.xmp';
+  presetInput.multiple = true;
+  presetInput.hidden = true;
+  presetInput.addEventListener('change', async () => {
+    const files = Array.from(presetInput.files || []);
+    presetInput.value = '';
+    for (const file of files) {
+      try {
+        const text = await file.text();
+        if (/\.cube$/i.test(file.name)) {
+          const { title, lut } = parseCubeLut(text);
+          const name = title || file.name.replace(/\.cube$/i, '');
+          const look: FilmLook = {
+            id: `user-cube-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name,
+            shortName: name.length > 14 ? name.slice(0, 12).trim() + '…' : name,
+            category: 'custom',
+            stockSpec: '3D LUT',
+            description: `Imported 3D LUT (${file.name}).`,
+            isUser: true,
+            customLutBytes: Array.from(lut33ToBytes(lut)),
+          };
+          cb.onSaveUserLook(look);
+          cb.onNotify(`Imported "${name}"`);
+        } else if (/\.xmp$/i.test(file.name)) {
+          const look = parseXmpPreset(text, file.name);
+          cb.onSaveUserLook(look);
+          cb.onNotify(`Imported "${look.name}"`);
+        }
+      } catch (err) {
+        cb.onNotify(err instanceof Error ? err.message : 'Import failed');
+      }
+    }
+    if (subSheet.kind === 'none' && activeTab === 'looks') renderDock();
+  });
+
+  root.append(topBar, workspace, presetInput);
+  container.innerHTML = '';
+  container.appendChild(root);
+
+  const scheduleSave = () => {
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => {
+      photo.edits = cloneEditState(workingEdits);
+      void cb.onSaveEdits(photo.id, photo.edits);
+    }, 220);
+  };
+
+  const commitEdits = (label: string, next: EditState = workingEdits) => {
+    workingEdits = cloneEditState(next);
+    history = pushHistory(history, workingEdits, label);
+    syncChrome();
+    scheduleSave();
+  };
+
+  const renderStage = async (coarseHsl = false) => {
+    await photoCanvas.render({
+      isCropMode: subSheet.kind === 'crop',
+      showOriginal: false,
+      splitCompare,
+      showHistogram,
+      isMaskMode: subSheet.kind === 'adjust' && subSheet.group === 'masks',
+      selectedMaskId: maskState.selectedMaskId,
+      showMaskOverlay: maskState.showOverlay,
+      isRetouchMode: subSheet.kind === 'adjust' && subSheet.group === 'retouch',
+      isPickingColor,
+      healSize: healState.brushSize,
+      healFeather: healState.feather,
+      coarseHsl,
+    });
+  };
+
+  const syncChrome = () => {
+    const isSub = subSheet.kind !== 'none';
+    const canUndo = history.index > 0;
+    const canRedo = history.index < history.entries.length - 1;
+    root.classList.toggle('is-subsheet', isSub);
+
+    const undoBtn = topBar.querySelector<HTMLButtonElement>('[data-tb="undo"]');
+    const redoBtn = topBar.querySelector<HTMLButtonElement>('[data-tb="redo"]');
+    const splitBtn = topBar.querySelector<HTMLButtonElement>('[data-tb="split"]');
+    const histBtn = topBar.querySelector<HTMLButtonElement>('[data-tb="hist"]');
+    if (undoBtn) undoBtn.disabled = !canUndo;
+    if (redoBtn) redoBtn.disabled = !canRedo;
+    splitBtn?.classList.toggle('is-on', splitCompare);
+    histBtn?.classList.toggle('is-on', showHistogram);
+
+    floatLeft.hidden = !isSub;
+    floatRight.hidden = !isSub;
+    const flUndo = floatLeft.querySelector<HTMLButtonElement>('[data-fl="undo"]');
+    const flRedo = floatLeft.querySelector<HTMLButtonElement>('[data-fl="redo"]');
+    const flSplit = floatRight.querySelector<HTMLButtonElement>('[data-fl="split"]');
+    if (flUndo) flUndo.disabled = !canUndo;
+    if (flRedo) flRedo.hidden = !canRedo;
+    flSplit?.classList.toggle('is-on', splitCompare);
+
+    // Hide root bottom nav when inside a focused sub-sheet
+    toolbarNav.el.hidden = isSub;
+  };
+
+  const openSubSheet = (next: SubSheetState) => {
+    snapshotBeforeSub = cloneEditState(workingEdits);
+    isPickingColor = false;
+    subSheet = next;
+    renderDock();
+    void renderStage(false);
+  };
+
+  const cancelSubSheet = () => {
+    if (snapshotBeforeSub) {
+      workingEdits = cloneEditState(snapshotBeforeSub);
+    }
+    snapshotBeforeSub = null;
+    isPickingColor = false;
+    maskState = { ...maskState, showOverlay: false };
+    subSheet = { kind: 'none' };
+    renderDock();
+    void renderStage(false);
+  };
+
+  const doneSubSheet = (label: string) => {
+    snapshotBeforeSub = null;
+    isPickingColor = false;
+    maskState = { ...maskState, showOverlay: false };
+    subSheet = { kind: 'none' };
+    commitEdits(label, workingEdits);
+    renderDock();
+    void renderStage(false);
+  };
+
+  const applyUndo = () => {
+    if (history.index <= 0) return;
+    history = undoHistory(history);
+    workingEdits = cloneEditState(getPresentState(history));
+    renderDock();
+    void renderStage(false);
+    scheduleSave();
+  };
+
+  const applyRedo = () => {
+    if (history.index >= history.entries.length - 1) return;
+    history = redoHistory(history);
+    workingEdits = cloneEditState(getPresentState(history));
+    renderDock();
+    void renderStage(false);
+    scheduleSave();
+  };
+
+  const renderDock = () => {
+    panelHost.innerHTML = '';
+    hslHandle = null;
+    healHandle = null;
+    syncChrome();
+
+    // Exclusive focused sub-sheet mount — ZERO sibling panels exist in DOM!
+    if (subSheet.kind === 'strength') {
+      const look = subSheet.look;
+      panelHost.appendChild(
+        createLookStrengthSheet(
+          look,
+          () => workingEdits.lookStrength,
+          () => cb.getFavouriteLookIds().includes(look.id),
+          (val) => {
+            workingEdits = { ...workingEdits, lookStrength: val };
+            void renderStage(false);
+          },
+          () => cb.onToggleFavouriteLook(look.id),
+          cancelSubSheet,
+          () => doneSubSheet(`${look.shortName} ${Math.round(workingEdits.lookStrength)}%`),
+        ),
+      );
+      return;
+    }
+
+    if (subSheet.kind === 'crop') {
+      panelHost.appendChild(
+        createCropPanel(
+          workSource?.width || photo.width,
+          workSource?.height || photo.height,
+          () => workingEdits,
+          (nextCrop) => {
+            workingEdits = { ...workingEdits, crop: nextCrop };
+            void renderStage(false);
+          },
+          cancelSubSheet,
+          () => doneSubSheet('Crop'),
+        ),
+      );
+      return;
+    }
+
+    if (subSheet.kind === 'adjust') {
+      const g = subSheet.group;
+      if (g === 'light' || g === 'color' || g === 'detail') {
+        const spec = g === 'light' ? LIGHT_PARAMS : g === 'color' ? COLOR_PARAMS : DETAIL_PARAMS;
+        const title = g === 'light' ? 'Light' : g === 'color' ? 'Color' : 'Detail';
+        panelHost.appendChild(
+          createSimpleParamSheet(
+            title,
+            spec,
+            () => workingEdits,
+            (patch) => {
+              workingEdits = { ...workingEdits, ...patch };
+              void renderStage(false);
+            },
+            cancelSubSheet,
+            () => doneSubSheet(title),
+          ),
+        );
+      } else if (g === 'curves') {
+        panelHost.appendChild(
+          createCurvesPanel(
+            () => workingEdits,
+            (curves) => {
+              workingEdits = { ...workingEdits, curves };
+              void renderStage(false);
+            },
+            cancelSubSheet,
+            () => doneSubSheet('Curves'),
+          ),
+        );
+      } else if (g === 'hsl') {
+        const hsl = createHslPanel(
+          () => workingEdits,
+          () => photoCanvas.getHueHistogram(),
+          () => isPickingColor,
+          () => {
+            isPickingColor = !isPickingColor;
+            void renderStage(false);
+          },
+          (patch, coarse) => {
+            workingEdits = { ...workingEdits, ...patch };
+            void renderStage(!!coarse);
+          },
+          cancelSubSheet,
+          () => doneSubSheet('HSL'),
+        );
+        hslHandle = hsl;
+        panelHost.appendChild(hsl.el);
+      } else if (g === 'wheels') {
+        panelHost.appendChild(
+          createWheelsPanel(
+            () => workingEdits,
+            (wheels) => {
+              workingEdits = { ...workingEdits, wheels };
+              void renderStage(false);
+            },
+            cancelSubSheet,
+            () => doneSubSheet('Wheels'),
+          ),
+        );
+      } else if (g === 'masks') {
+        panelHost.appendChild(
+          createMasksPanel(
+            () => workingEdits,
+            maskState,
+            (next) => {
+              maskState = next;
+              void renderStage(false);
+            },
+            (masks) => {
+              workingEdits = { ...workingEdits, masks };
+              void renderStage(false);
+            },
+            cancelSubSheet,
+            () => doneSubSheet('Masks'),
+          ),
+        );
+      } else if (g === 'retouch') {
+        const heal = createHealPanel(
+          () => workingEdits,
+          healState,
+          (next) => {
+            healState = next;
+          },
+          (healSpots) => {
+            workingEdits = { ...workingEdits, healSpots };
+            void renderStage(false);
+          },
+          cancelSubSheet,
+          () => doneSubSheet('Spot Heal'),
+        );
+        healHandle = heal;
+        panelHost.appendChild(heal.el);
+      }
+      return;
+    }
+
+    // Root tab panels
+    toolbarNav.setActive(activeTab);
+    if (activeTab === 'looks') {
+      const looks = createLooksPanel({
+        getEdits: () => workingEdits,
+        getUserLooks: cb.getUserLooks,
+        getFavouriteLookIds: cb.getFavouriteLookIds,
+        getThumbSource: () => workSource,
+        onSelectLook: (look) => {
+          const patch: Partial<EditState> = {
+            lookId: look.id,
+            lookStrength: look.id === 'original' ? 100 : workingEdits.lookId === 'original' ? 100 : workingEdits.lookStrength,
+          };
+          if (look.recipeEdits) {
+            Object.assign(patch, look.recipeEdits);
+          }
+          if (look.defaultHalation && workingEdits.halation === 0) {
+            patch.halation = look.defaultHalation;
+          }
+          workingEdits = { ...workingEdits, ...patch };
+          commitEdits(`Look: ${look.shortName}`, workingEdits);
+          void renderStage(false);
+        },
+        onOpenStrength: (look) => openSubSheet({ kind: 'strength', look }),
+        onImportPreset: () => presetInput.click(),
+        onSaveRecipe: () => {
+          const name = window.prompt('Name your custom look recipe:', `Recipe ${cb.getUserLooks().length + 1}`)?.trim();
+          if (!name) return;
+          const look: FilmLook = {
+            id: `user-rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name,
+            shortName: name.length > 14 ? name.slice(0, 12).trim() + '…' : name,
+            category: 'custom',
+            stockSpec: 'Recipe',
+            description: 'Custom saved look recipe.',
+            isUser: true,
+            recipeEdits: cloneEditState(workingEdits),
+          };
+          cb.onSaveUserLook(look);
+          cb.onNotify(`Saved "${name}"`);
+          renderDock();
+        },
+        onToggleFavouriteLook: cb.onToggleFavouriteLook,
+      });
+      panelHost.appendChild(looks.el);
+    } else if (activeTab === 'adjust') {
+      panelHost.appendChild(
+        createAdjustRootPanel(
+          () => workingEdits,
+          (group) => openSubSheet({ kind: 'adjust', group }),
+        ),
+      );
+    } else if (activeTab === 'film') {
+      panelHost.appendChild(
+        createFilmLabPanel(
+          () => workingEdits,
+          (patch, label) => {
+            workingEdits = { ...workingEdits, ...patch };
+            void renderStage(false);
+            if (label) commitEdits(label, workingEdits);
+            else scheduleSave();
+          },
+          () => {
+            workingEdits = {
+              ...workingEdits,
+              printMedium: 'auto',
+              filmFormat: '35mm',
+              pushPull: 0,
+              filmDensity: 0,
+              filmCompression: 0,
+              halation: 0,
+              bloom: 0,
+              grain: 0,
+              grainSize: 1.5,
+              fade: 0,
+              vignette: 0,
+              lightLeak: 0,
+            };
+            commitEdits('Reset Film Lab', workingEdits);
+            void renderStage(false);
+          },
+        ),
+      );
+    }
+  };
+
+  const openMore = () => {
+    const outDims = photoCanvas.getOutputDimensions();
+    openMoreSheet({
+      photo: { ...photo, edits: workingEdits },
+      dims: outDims.width ? outDims : { width: photo.width, height: photo.height },
+      hasCopiedEdits: cb.hasCopiedEdits(),
+      historyCount: history.entries.length - 1,
+      onToggleFavourite: async () => {
+        await cb.onToggleFavouritePhoto(photo.id);
+        photo.favourite = !photo.favourite;
+      },
+      onOpenStyles: () => openThemeShowcaseModal(),
+      onImportPreset: () => presetInput.click(),
+      onOpenColorCopy: () =>
+        openColorCopyModal(photo.id, cb.getLibrary(), workingEdits.colorCopy, (grade) => {
+          workingEdits = { ...workingEdits, colorCopy: grade };
+          commitEdits(grade.active ? `Color Match: ${grade.sourceName}` : 'Clear Color Match', workingEdits);
+          void renderStage(false);
+        }),
+      onOpenHistory: () =>
+        openHistorySheet(
+          history,
+          (idx) => {
+            history = jumpHistory(history, idx);
+            workingEdits = cloneEditState(getPresentState(history));
+            renderDock();
+            void renderStage(false);
+            scheduleSave();
+          },
+          applyUndo,
+          applyRedo,
+        ),
+      onCopyEdits: () => {
+        cb.onCopyEdits(cloneEditState(workingEdits));
+        cb.onNotify('Copied edits');
+      },
+      onPasteEdits: () => {
+        const pasted = cb.onPasteEdits();
+        if (!pasted) return;
+        const next = cloneEditState(pasted);
+        next.crop = cloneEditState(workingEdits).crop; // preserve target crop
+        workingEdits = next;
+        commitEdits('Paste edits', workingEdits);
+        renderDock();
+        void renderStage(false);
+        cb.onNotify('Pasted edits');
+      },
+      onResetAll: () => {
+        workingEdits = createDefaultEditState(photo.width, photo.height);
+        commitEdits('Reset all edits', workingEdits);
+        renderDock();
+        void renderStage(false);
+        cb.onNotify('Reset all edits');
+      },
+    });
+  };
+
+  const openExport = () => {
+    const outDims = photoCanvas.getOutputDimensions();
+    openExportSheet(
+      outDims.width || photo.width,
+      outDims.height || photo.height,
+      async (opts: ExportOptions) => {
+        if (!fullSource) throw new Error('Photo still loading');
+        const res = await engine.exportToBlob(fullSource, workingEdits, cb.getUserLooks(), opts);
+        const ext = opts.format === 'image/png' ? 'png' : opts.format === 'image/webp' ? 'webp' : 'jpg';
+        const filename = `${photo.name.replace(/[^a-zA-Z0-9._-]+/g, '_')}.${ext}`;
+        const url = URL.createObjectURL(res.blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+        await cb.onMarkExported(photo.id);
+        cb.onNotify(`Saved ${filename} (${res.width}×${res.height})`);
+        return res;
+      },
+    );
+  };
+
+  // Wire topbar & floating pills
+  topBar.addEventListener('click', (e) => {
+    const act = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tb]')?.dataset.tb;
+    if (!act) return;
+    if (act === 'back') {
+      photo.edits = cloneEditState(workingEdits);
+      void cb.onSaveEdits(photo.id, photo.edits).finally(() => cb.onBack());
+    } else if (act === 'undo') applyUndo();
+    else if (act === 'redo') applyRedo();
+    else if (act === 'split') {
+      splitCompare = !splitCompare;
+      syncChrome();
+      void renderStage(false);
+    } else if (act === 'hist') {
+      showHistogram = !showHistogram;
+      syncChrome();
+      void renderStage(false);
+    } else if (act === 'more') openMore();
+    else if (act === 'export') openExport();
+  });
+
+  floatLeft.addEventListener('click', (e) => {
+    const act = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-fl]')?.dataset.fl;
+    if (act === 'undo') applyUndo();
+    else if (act === 'redo') applyRedo();
+  });
+  floatRight.addEventListener('click', () => {
+    splitCompare = !splitCompare;
+    syncChrome();
+    void renderStage(false);
+  });
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) applyRedo();
+      else applyUndo();
+    } else if (e.key === 'Escape') {
+      const openModal = document.querySelector('.oms-modal-ov');
+      if (openModal) openModal.remove();
+      else if (subSheet.kind !== 'none') cancelSubSheet();
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+
+  // Initial load of photo blob & WebGL2 preview
+  renderDock();
+  void (async () => {
+    try {
+      const blob = await getPhotoOriginalBlob(photo);
+      const decoded = await decodeBlobToDisplay(blob, photo.name);
+      fullSource = decoded.image;
+      workSource = downscaleToWorkingCanvas(decoded.image, 2048);
+      photoCanvas.setSource(workSource);
+      renderDock();
+      await renderStage(false);
+    } catch (err) {
+      cb.onNotify(err instanceof Error ? err.message : 'Failed to open photo');
+    }
+  })();
+
+  return {
+    dispose() {
+      clearTimeout(saveTimer);
+      window.removeEventListener('keydown', onKeyDown);
+      photoCanvas.dispose();
+      if (fullSource && 'close' in fullSource && typeof fullSource.close === 'function') {
+        fullSource.close();
+      }
+    },
+  };
+}

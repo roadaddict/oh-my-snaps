@@ -20,18 +20,6 @@
       ]
     },
     {
-      "source": "/assets/(studio-core|shell-early|shell-late|core-luts|codecs-vendor)\\.js",
-      "headers": [
-        { "key": "Cache-Control", "value": "no-cache" }
-      ]
-    },
-    {
-      "source": "/mobile/(.*)",
-      "headers": [
-        { "key": "Cache-Control", "value": "no-cache" }
-      ]
-    },
-    {
       "source": "/vendor/(.*)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=604800" }
