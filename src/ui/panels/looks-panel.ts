@@ -30,7 +30,52 @@ export interface LooksPanelCallbacks {
 
 let cachedCat: LookFilterTab = 'all';
 
-export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; refresh: () => void } {
+// Module-level thumbnail cache with separate sampleCanvas (drawImage) and pure-CPU encodeCanvas
+// (putImageData + toDataURL ONLY — never drawImage, so toDataURL never flushes Chromium's GPU queue).
+let sampleCanvas: HTMLCanvasElement | null = null;
+let encodeCanvas: HTMLCanvasElement | null = null;
+let cachedSrcRef: HTMLCanvasElement | ImageBitmap | null = null;
+let cachedBase: { w: number; h: number; px: Uint8ClampedArray } | null = null;
+const thumbUrlCache = new Map<string, string>();
+
+function ensureSharedThumbBase(
+  src: HTMLCanvasElement | ImageBitmap | null,
+): { w: number; h: number; px: Uint8ClampedArray } | null {
+  if (!src) return null;
+  if (src === cachedSrcRef && cachedBase) return cachedBase;
+  const maxD = 112;
+  const sc = Math.min(1, maxD / Math.max(src.width, src.height));
+  const w = Math.max(1, Math.round(src.width * sc));
+  const h = Math.max(1, Math.round(src.height * sc));
+  if (!sampleCanvas) sampleCanvas = document.createElement('canvas');
+  sampleCanvas.width = w;
+  sampleCanvas.height = h;
+  const ctx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(src, 0, 0, w, h);
+  thumbUrlCache.clear();
+  cachedSrcRef = src;
+  cachedBase = { w, h, px: ctx.getImageData(0, 0, w, h).data };
+  return cachedBase;
+}
+
+function encodeThumbDataUrl(w: number, h: number, pixels: Uint8ClampedArray): string {
+  if (!encodeCanvas) encodeCanvas = document.createElement('canvas');
+  if (encodeCanvas.width !== w || encodeCanvas.height !== h) {
+    encodeCanvas.width = w;
+    encodeCanvas.height = h;
+  }
+  const ctx = encodeCanvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return '';
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), w, h), 0, 0);
+  return encodeCanvas.toDataURL('image/jpeg', 0.84);
+}
+
+export function createLooksPanel(cb: LooksPanelCallbacks): {
+  el: HTMLElement;
+  refresh: () => void;
+  dispose: () => void;
+} {
   const el = document.createElement('div');
   el.className = 'oms-looks-panel oms-fade-on-scrub';
 
@@ -66,29 +111,29 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
 
   el.append(catsRow, saveForm, grid);
 
-  let thumbBase: { w: number; h: number; px: Uint8ClampedArray; sig: string } | null = null;
-  const renderedCache = new Map<string, ImageData>();
   let renderGen = 0;
   let observer: IntersectionObserver | null = null;
+  let pending = new Map<Element, { look: FilmLook; img: HTMLImageElement; card: HTMLElement }>();
+  const cardById = new Map<string, HTMLElement>();
 
-  const ensureThumbBase = () => {
-    const src = cb.getThumbSource();
-    if (!src) return null;
-    const sig = `${src.width}x${src.height}`;
-    if (thumbBase && thumbBase.sig === sig) return thumbBase;
-    const maxD = 112;
-    const sc = Math.min(1, maxD / Math.max(src.width, src.height));
-    const w = Math.max(1, Math.round(src.width * sc));
-    const h = Math.max(1, Math.round(src.height * sc));
-    const cv = document.createElement('canvas');
-    cv.width = w;
-    cv.height = h;
-    const ctx = cv.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return null;
-    ctx.drawImage(src, 0, 0, w, h);
-    renderedCache.clear();
-    thumbBase = { w, h, px: ctx.getImageData(0, 0, w, h).data, sig };
-    return thumbBase;
+  const syncCardBadge = (card: HTMLElement, lookId: string, isSel: boolean, isFav: boolean, strength: number) => {
+    card.classList.toggle('is-sel', isSel);
+    card.classList.toggle('is-fav', isFav);
+    const thumb = card.querySelector('.oms-look-thumb');
+    if (!thumb) return;
+    thumb.querySelector('.oms-look-sel-ov')?.remove();
+    thumb.querySelector('.oms-look-fav-dot')?.remove();
+    if (isSel && lookId !== 'original') {
+      const ov = document.createElement('span');
+      ov.className = 'oms-look-sel-ov tabular-nums';
+      ov.innerHTML = `${ICONS.slidersTiny}<em>${Math.round(strength)}</em>`;
+      thumb.appendChild(ov);
+    } else if (lookId !== 'original' && isFav) {
+      const badge = document.createElement('span');
+      badge.className = 'oms-look-fav-dot';
+      badge.innerHTML = ICONS.heartFill;
+      thumb.appendChild(badge);
+    }
   };
 
   const renderCats = () => {
@@ -119,15 +164,15 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
 
   const renderThumbJob = async (
     look: FilmLook,
-    cv: HTMLCanvasElement,
+    img: HTMLImageElement,
     card: HTMLElement,
     base: { w: number; h: number; px: Uint8ClampedArray },
     gen: number,
   ) => {
     if (gen !== renderGen || card.classList.contains('is-ready')) return;
-    const cachedImg = renderedCache.get(look.id);
-    if (cachedImg) {
-      cv.getContext('2d')?.putImageData(cachedImg, 0, 0);
+    const hit = thumbUrlCache.get(look.id);
+    if (hit) {
+      img.src = hit;
       card.classList.add('is-ready');
       return;
     }
@@ -136,10 +181,12 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
       if (gen !== renderGen) return;
       if (lut) {
         const out = applyLutToThumbPixels(base.px, lut);
-        const imgData = new ImageData(new Uint8ClampedArray(out), base.w, base.h);
-        renderedCache.set(look.id, imgData);
-        cv.getContext('2d')?.putImageData(imgData, 0, 0);
-        card.classList.add('is-ready');
+        const url = encodeThumbDataUrl(base.w, base.h, out);
+        if (url) {
+          thumbUrlCache.set(look.id, url);
+          img.src = url;
+          card.classList.add('is-ready');
+        }
       }
     } catch {
       // ignore missing/failed thumb render silently
@@ -150,13 +197,16 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
     const gen = ++renderGen;
     observer?.disconnect();
     observer = null;
+    pending.clear();
+    cardById.clear();
 
     const edits = cb.getEdits();
     const favs = new Set(cb.getFavouriteLookIds());
     const looks = filterLooks(cachedCat, cb.getUserLooks(), cb.getFavouriteLookIds());
-    const base = ensureThumbBase();
+    const base = ensureSharedThumbBase(cb.getThumbSource());
 
     grid.innerHTML = '';
+    const frag = document.createDocumentFragment();
 
     if (cachedCat === 'custom') {
       const imp = document.createElement('button');
@@ -174,18 +224,18 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
         if (!saveForm.hidden) saveInput.focus();
       });
 
-      grid.append(imp, save);
+      frag.append(imp, save);
     }
 
-    const pending = new Map<Element, { look: FilmLook; cv: HTMLCanvasElement; card: HTMLElement }>();
-    const immediate: { look: FilmLook; cv: HTMLCanvasElement; card: HTMLElement }[] = [];
+    const immediate: { look: FilmLook; img: HTMLImageElement; card: HTMLElement }[] = [];
+    let eagerCount = 0;
 
     for (let idx = 0; idx < looks.length; idx++) {
       const look = looks[idx];
       const isSel = edits.lookId === look.id;
       const isFav = favs.has(look.id);
       const card = document.createElement('div');
-      card.className = `oms-look-card${isSel ? ' is-sel' : ''}${isFav ? ' is-fav' : ''}`;
+      card.className = 'oms-look-card';
       card.dataset.lookId = look.id;
       card.setAttribute('role', 'button');
       card.tabIndex = 0;
@@ -193,34 +243,32 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
       const thumb = document.createElement('div');
       thumb.className = 'oms-look-thumb';
 
-      const cv = document.createElement('canvas');
-      cv.width = base?.w ?? 96;
-      cv.height = base?.h ?? 96;
-      thumb.appendChild(cv);
-
-      if (isSel && look.id !== 'original') {
-        const ov = document.createElement('span');
-        ov.className = 'oms-look-sel-ov tabular-nums';
-        ov.innerHTML = `${ICONS.slidersTiny}<em>${Math.round(edits.lookStrength)}</em>`;
-        thumb.appendChild(ov);
-      } else if (look.id !== 'original' && isFav) {
-        const badge = document.createElement('span');
-        badge.className = 'oms-look-fav-dot';
-        badge.innerHTML = ICONS.heartFill;
-        thumb.appendChild(badge);
-      }
+      const img = document.createElement('img');
+      img.className = 'oms-look-img';
+      img.alt = '';
+      img.decoding = 'async';
+      thumb.appendChild(img);
 
       const nm = document.createElement('span');
       nm.className = 'oms-look-nm';
       nm.textContent = look.shortName;
 
       card.append(thumb, nm);
+      syncCardBadge(card, look.id, isSel, isFav, edits.lookStrength);
+      cardById.set(look.id, card);
+
       card.addEventListener('click', () => {
-        if (cb.getEdits().lookId === look.id && look.id !== 'original') {
+        const curEdits = cb.getEdits();
+        if (curEdits.lookId === look.id && look.id !== 'original') {
           cb.onOpenStrength(look);
         } else {
+          const prevId = curEdits.lookId;
           cb.onSelectLook(look);
-          renderGrid();
+          const nextEdits = cb.getEdits();
+          const curFavs = new Set(cb.getFavouriteLookIds());
+          const prevCard = cardById.get(prevId);
+          if (prevCard) syncCardBadge(prevCard, prevId, false, curFavs.has(prevId), nextEdits.lookStrength);
+          syncCardBadge(card, look.id, true, curFavs.has(look.id), nextEdits.lookStrength);
         }
       });
       card.addEventListener('keydown', (e) => {
@@ -230,20 +278,30 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
         }
       });
 
-      grid.appendChild(card);
+      frag.appendChild(card);
 
       if (base) {
-        const cachedImg = renderedCache.get(look.id);
         if (look.id === 'original') {
-          cv.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(base.px), base.w, base.h), 0, 0);
-          card.classList.add('is-ready');
-        } else if (cachedImg) {
-          cv.getContext('2d')?.putImageData(cachedImg, 0, 0);
-          card.classList.add('is-ready');
-        } else if (idx < 14) {
-          immediate.push({ look, cv, card });
+          let origUrl = thumbUrlCache.get('original');
+          if (!origUrl) {
+            origUrl = encodeThumbDataUrl(base.w, base.h, base.px);
+            if (origUrl) thumbUrlCache.set('original', origUrl);
+          }
+          if (origUrl) {
+            img.src = origUrl;
+            card.classList.add('is-ready');
+          }
         } else {
-          pending.set(card, { look, cv, card });
+          const cachedUrl = thumbUrlCache.get(look.id);
+          if (cachedUrl) {
+            img.src = cachedUrl;
+            card.classList.add('is-ready');
+          } else if (eagerCount < 9) {
+            eagerCount++;
+            immediate.push({ look, img, card });
+          } else {
+            pending.set(card, { look, img, card });
+          }
         }
       }
     }
@@ -252,17 +310,22 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
       const hint = document.createElement('p');
       hint.className = 'oms-looks-empty';
       hint.textContent = 'Tap any selected look to star favourites here.';
-      grid.appendChild(hint);
+      frag.appendChild(hint);
     }
 
+    grid.appendChild(frag);
+
     if (base && immediate.length > 0) {
-      void (async () => {
-        for (const job of immediate) {
-          if (gen !== renderGen) return;
-          await renderThumbJob(job.look, job.cv, job.card, base, gen);
-          await new Promise((r) => requestAnimationFrame(r));
-        }
-      })();
+      window.setTimeout(() => {
+        if (gen !== renderGen) return;
+        void (async () => {
+          for (const job of immediate) {
+            if (gen !== renderGen) return;
+            await renderThumbJob(job.look, job.img, job.card, base, gen);
+            await new Promise((r) => requestAnimationFrame(r));
+          }
+        })();
+      }, 0);
     }
 
     if (base && pending.size > 0 && typeof IntersectionObserver !== 'undefined') {
@@ -274,15 +337,15 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
             if (!job) continue;
             pending.delete(entry.target);
             observer?.unobserve(entry.target);
-            void renderThumbJob(job.look, job.cv, job.card, base, gen);
+            void renderThumbJob(job.look, job.img, job.card, base, gen);
           }
         },
-        { rootMargin: '180px' },
+        { root: grid, rootMargin: '200px' },
       );
       for (const node of pending.keys()) observer.observe(node);
     } else if (base && pending.size > 0) {
       for (const job of pending.values()) {
-        void renderThumbJob(job.look, job.cv, job.card, base, gen);
+        void renderThumbJob(job.look, job.img, job.card, base, gen);
       }
     }
   };
@@ -295,6 +358,13 @@ export function createLooksPanel(cb: LooksPanelCallbacks): { el: HTMLElement; re
     refresh() {
       renderCats();
       renderGrid();
+    },
+    dispose() {
+      renderGen++;
+      observer?.disconnect();
+      observer = null;
+      pending.clear();
+      cardById.clear();
     },
   };
 }

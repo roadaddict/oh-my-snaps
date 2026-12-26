@@ -85,6 +85,7 @@ export function mountEditorView(
   let workSource: HTMLCanvasElement | null = null;
   let hslHandle: { syncFromSample: () => void } | null = null;
   let healHandle: { refreshCount: () => void } | null = null;
+  let disposeCurrentPanel: (() => void) | null = null;
   let saveTimer = 0;
 
   const engine = new GpuEditEngine();
@@ -183,13 +184,14 @@ export function mountEditorView(
       openSubSheet({ kind: 'crop' });
       return;
     }
+    const needRerender = subSheet.kind !== 'none' || isPickingColor;
     subSheet = { kind: 'none' };
     snapshotBeforeSub = null;
     isPickingColor = false;
     activeTab = tab;
     toolbarNav.setActive(tab);
     renderDock();
-    void renderStage(false);
+    if (needRerender) void renderStage(false);
   });
 
   dock.append(panelHost, toolbarNav.el);
@@ -263,7 +265,10 @@ export function mountEditorView(
     scheduleSave();
   };
 
-  const renderStage = async (coarseHsl = false) => {
+  let stageRaf = 0;
+  let stageCoarsePending = true;
+
+  const renderStageNow = async (coarseHsl = false) => {
     await photoCanvas.render({
       isCropMode: subSheet.kind === 'crop',
       showOriginal: false,
@@ -278,6 +283,22 @@ export function mountEditorView(
       healFeather: healState.feather,
       coarseHsl,
     });
+  };
+
+  const renderStage = (coarseHsl = false): void => {
+    if (!coarseHsl) stageCoarsePending = false;
+    if (stageRaf) return;
+    const tick = () => {
+      if (photoCanvas.isGpuBusy()) {
+        stageRaf = requestAnimationFrame(tick);
+        return;
+      }
+      const coarse = stageCoarsePending;
+      stageRaf = 0;
+      stageCoarsePending = true;
+      void renderStageNow(coarse);
+    };
+    stageRaf = requestAnimationFrame(tick);
   };
 
   const syncChrome = () => {
@@ -322,7 +343,11 @@ export function mountEditorView(
     }
     snapshotBeforeSub = null;
     isPickingColor = false;
-    maskState = { ...maskState, showOverlay: false };
+    const keepMaskId =
+      maskState.selectedMaskId && workingEdits.masks.some((m) => m.id === maskState.selectedMaskId)
+        ? maskState.selectedMaskId
+        : (workingEdits.masks[0]?.id ?? null);
+    maskState = { selectedMaskId: keepMaskId, showOverlay: false };
     subSheet = { kind: 'none' };
     renderDock();
     void renderStage(false);
@@ -357,6 +382,8 @@ export function mountEditorView(
   };
 
   const renderDock = () => {
+    disposeCurrentPanel?.();
+    disposeCurrentPanel = null;
     panelHost.innerHTML = '';
     hslHandle = null;
     healHandle = null;
@@ -544,12 +571,14 @@ export function mountEditorView(
         },
         onToggleFavouriteLook: cb.onToggleFavouriteLook,
       });
+      disposeCurrentPanel = looks.dispose;
       panelHost.appendChild(looks.el);
     } else if (activeTab === 'adjust') {
       panelHost.appendChild(
         createAdjustRootPanel(
           () => workingEdits,
           (group) => {
+            snapshotBeforeSub = cloneEditState(workingEdits);
             if (group === 'masks' && workingEdits.masks.length === 0) {
               const first = {
                 id: `mask-${Date.now()}`,
@@ -574,7 +603,10 @@ export function mountEditorView(
             } else if (group === 'masks' && !maskState.selectedMaskId && workingEdits.masks.length > 0) {
               maskState = { ...maskState, selectedMaskId: workingEdits.masks[0].id };
             }
-            openSubSheet({ kind: 'adjust', group });
+            isPickingColor = false;
+            subSheet = { kind: 'adjust', group };
+            renderDock();
+            void renderStage(false);
           },
         ),
       );
@@ -767,7 +799,7 @@ export function mountEditorView(
       workSource = downscaleToWorkingCanvas(decoded.image, 2048);
       photoCanvas.setSource(workSource);
       renderDock();
-      await renderStage(false);
+      await renderStageNow(false);
     } catch (err) {
       cb.onNotify(err instanceof Error ? err.message : 'Failed to open photo');
     }
@@ -775,6 +807,12 @@ export function mountEditorView(
 
   return {
     dispose() {
+      disposeCurrentPanel?.();
+      disposeCurrentPanel = null;
+      if (stageRaf) {
+        cancelAnimationFrame(stageRaf);
+        stageRaf = 0;
+      }
       clearTimeout(saveTimer);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

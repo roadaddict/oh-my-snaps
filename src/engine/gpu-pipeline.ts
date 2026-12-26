@@ -315,6 +315,24 @@ export class GpuEditEngine {
   private lastGeomSig = '';
   private preparedCanvas: HTMLCanvasElement | null = null;
   private hslMemo = new Map<string, Uint8Array>();
+  private pendingSync: WebGLSync | null = null;
+  private pendingSyncTs = 0;
+
+  isGpuBusy(): boolean {
+    const gl = this.fxr?.gl;
+    if (!this.pendingSync || !gl) return false;
+    if (gl.isContextLost()) {
+      this.pendingSync = null;
+      return false;
+    }
+    const status = gl.getSyncParameter(this.pendingSync, gl.SYNC_STATUS);
+    if (status === gl.SIGNALED || performance.now() - this.pendingSyncTs > 6000) {
+      gl.deleteSync(this.pendingSync);
+      this.pendingSync = null;
+      return false;
+    }
+    return true;
+  }
 
   ensureRenderer(canvas: HTMLCanvasElement): FXR | null {
     if (this.fxr && this.boundCanvas === canvas && this.fxr.ok) {
@@ -322,6 +340,8 @@ export class GpuEditEngine {
     }
     this.fxr = new FXR(canvas);
     this.boundCanvas = canvas;
+    this.pendingSync = null;
+    this.pendingSyncTs = 0;
     this.lastLutKey = '__none__';
     this.lastPrintKey = '__none__';
     this.lastHslSig = '';
@@ -528,6 +548,13 @@ export class GpuEditEngine {
       showSelOpacity: 0.45,
       showSelColor: [0.95, 0.25, 0.25],
     });
+    const gl = fxr.gl;
+    if (gl && !gl.isContextLost() && typeof gl.fenceSync === 'function') {
+      if (this.pendingSync) gl.deleteSync(this.pendingSync);
+      this.pendingSync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      this.pendingSyncTs = performance.now();
+      gl.flush();
+    }
     return { width: pw, height: ph };
   }
 
@@ -574,7 +601,12 @@ export class GpuEditEngine {
   }
 
   dispose(): void {
-    this.fxr?.gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    const gl = this.fxr?.gl;
+    if (this.pendingSync && gl && !gl.isContextLost()) {
+      gl.deleteSync(this.pendingSync);
+    }
+    this.pendingSync = null;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
     this.fxr = null;
     this.boundCanvas = null;
     this.preparedCanvas = null;

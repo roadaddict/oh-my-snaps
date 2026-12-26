@@ -30,6 +30,11 @@ import { initTheme } from './ui/themes.ts';
 initTheme();
 registerPwaServiceWorker();
 
+window.addEventListener('pagehide', () => {
+  editorHandle?.dispose();
+  editorHandle = null;
+});
+
 const appEl = document.getElementById('app')!;
 
 let photos: PhotoRecord[] = [];

@@ -46,6 +46,7 @@ export interface PhotoCanvasHandle {
   zoomOut: () => void;
   resetZoom: () => void;
   setPeekOriginal: (on: boolean) => void;
+  isGpuBusy: () => boolean;
   dispose: () => void;
 }
 
@@ -117,6 +118,7 @@ export function createPhotoCanvas(
   let cachedHueHist: number[] = [];
   let cachedSourceSig = '';
   let cachedOrigSig = '';
+  let lastRenderSig = '';
   let renderSeq = 0;
 
   // Zoom & Pan state
@@ -669,16 +671,22 @@ export function createPhotoCanvas(
     const seq = ++renderSeq;
     const edits = cb.getEdits();
     const maskIdx = state.selectedMaskId ? edits.masks.findIndex((m) => m.id === state.selectedMaskId) : -1;
+    const showOverlay = state.isMaskMode && state.showMaskOverlay && maskIdx >= 0;
+    const userSig = cb.getUserLooks().map((l) => l.id).join(',');
+    const renderSig = `${source.width}x${source.height}|${state.isCropMode}|${state.showOriginal}|${state.coarseHsl}|${maskIdx}|${showOverlay}|${userSig}|${JSON.stringify(edits)}`;
 
-    const dims = await engine.render(editedCanvas, source, edits, cb.getUserLooks(), {
-      isCropMode: state.isCropMode,
-      showOriginal: state.showOriginal,
-      coarseHsl: state.coarseHsl,
-      previewMaskIndex: maskIdx >= 0 ? maskIdx : -1,
-      showMaskOverlay: state.isMaskMode && state.showMaskOverlay && maskIdx >= 0,
-    });
-    if (seq !== renderSeq) return;
-    outDims = dims;
+    if (renderSig !== lastRenderSig) {
+      const dims = await engine.render(editedCanvas, source, edits, cb.getUserLooks(), {
+        isCropMode: state.isCropMode,
+        showOriginal: state.showOriginal,
+        coarseHsl: state.coarseHsl,
+        previewMaskIndex: maskIdx >= 0 ? maskIdx : -1,
+        showMaskOverlay: showOverlay,
+      });
+      if (seq !== renderSeq) return;
+      outDims = dims;
+      lastRenderSig = renderSig;
+    }
 
     // Keep original canvas hot for instant 0ms press-and-hold Original peek
     updateOriginalCanvas();
@@ -707,6 +715,7 @@ export function createPhotoCanvas(
       source = next;
       cachedSourceSig = '';
       cachedOrigSig = '';
+      lastRenderSig = '';
       resetZoom();
       engine.invalidateSource();
       const px = samplePixelsFrom(next, 96);
@@ -724,6 +733,7 @@ export function createPhotoCanvas(
       peekingOrig = on;
       syncCompareVisual();
     },
+    isGpuBusy: () => engine.isGpuBusy(),
     dispose() {
       cancelHoldOriginal();
       engine.dispose();
