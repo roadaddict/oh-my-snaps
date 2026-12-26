@@ -31,7 +31,7 @@ import {
 } from '../../src/engine/edit-math.ts';
 import { bakeCurvesTex } from '../../src/engine/fxr-webgl.js';
 import { CORE_LOOKS, filterLooks, ORIGINAL_LOOK } from '../../src/engine/looks-catalog.ts';
-import { parseCubeLut, parseXmpPreset, sampleLut33 } from '../../src/engine/lut-store.ts';
+import { applyRecipeToThumbPixels, parseCubeLut, parseXmpPreset, sampleLut33 } from '../../src/engine/lut-store.ts';
 import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
 
 test('All category strictly excludes Dehancer film stocks and includes full 135-look catalog', () => {
@@ -350,4 +350,38 @@ test('resolveFilmGrainParams couples developer pushPull smoothly to grain amount
   const off = resolveFilmGrainParams({ grain: 0, grainSize: 1.5, pushPull: 2, lookStrength: 100 }, ORIGINAL_LOOK);
   assert.equal(off.enabled, false);
   assert.equal(off.amount, 0);
+});
+
+test('applyRecipeToThumbPixels renders identity on empty recipe and transforms exposure, saturation, and base LUTs', () => {
+  const src = new Uint8ClampedArray([
+    120, 60, 40, 255,
+    40, 140, 200, 255,
+    180, 180, 180, 255,
+  ]);
+
+  // Empty recipe preserves pixels identically
+  const identity = applyRecipeToThumbPixels(src, {});
+  assert.deepEqual(Array.from(identity), Array.from(src));
+
+  // Exposure +1.0 brightens midtone pixels
+  const bright = applyRecipeToThumbPixels(src, { exposure: 1.0 });
+  assert.ok(bright[0] > src[0] && bright[4] > src[4], 'Exposure +1.0 must brighten thumbnail pixels');
+  assert.equal(bright[3], 255);
+
+  // Saturation -100 yields strictly monochrome R=G=B
+  const desat = applyRecipeToThumbPixels(src, { saturation: -100 });
+  for (let i = 0; i < desat.length; i += 4) {
+    assert.equal(desat[i], desat[i + 1], 'Desaturated R must equal G');
+    assert.equal(desat[i + 1], desat[i + 2], 'Desaturated G must equal B');
+  }
+
+  // Tri-X 400 base LUT yields strictly monochrome silver pixels
+  const trix = DEHANCER_LOOKS.find((l) => l.id === 'dehancer-trix-400');
+  assert.ok(trix?.chemistry, 'Tri-X 400 must define chemistry profile');
+  const trixLut = bakeDehancerLut33(trix.id, trix.chemistry, {});
+  const trixOut = applyRecipeToThumbPixels(src, { lookStrength: 100 }, { baseLut: trixLut, isChemBase: true });
+  for (let i = 0; i < trixOut.length; i += 4) {
+    assert.equal(trixOut[i], trixOut[i + 1], 'Tri-X base LUT thumb R must equal G');
+    assert.equal(trixOut[i + 1], trixOut[i + 2], 'Tri-X base LUT thumb G must equal B');
+  }
 });

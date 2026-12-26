@@ -1,6 +1,6 @@
 import { bakeDehancerLut33, type ChemicalPipelineOptions } from './dehancer/film-chemistry.ts';
-import { SZ } from './fxr-webgl.js';
-import type { FilmLook, PrintMediumId } from './types.ts';
+import { bakeCurvesTex, SZ } from './fxr-webgl.js';
+import type { EditState, FilmLook, PrintMediumId } from './types.ts';
 
 const S2 = SZ * SZ;
 const LUT_BYTE_LEN = SZ * SZ * SZ * 3; // 107811 bytes for 33^3 RGB8
@@ -187,6 +187,192 @@ export function applyLutToThumbPixels(src: Uint8ClampedArray, lut: Float32Array)
   const out = new Uint8ClampedArray(src.length);
   for (let i = 0; i < src.length; i += 4) {
     const [r, g, b] = sampleLut33(lut, src[i] / 255, src[i + 1] / 255, src[i + 2] / 255);
+    out[i] = Math.max(0, Math.min(255, (r * 255 + 0.5) | 0));
+    out[i + 1] = Math.max(0, Math.min(255, (g * 255 + 0.5) | 0));
+    out[i + 2] = Math.max(0, Math.min(255, (b * 255 + 0.5) | 0));
+    out[i + 3] = src[i + 3];
+  }
+  return out;
+}
+
+export interface RecipeThumbOptions {
+  baseLut?: Float32Array | null;
+  isChemBase?: boolean;
+  printLut?: Float32Array | null;
+  printMix?: number;
+}
+
+function thumbWheelRgb(w?: { x: number; y: number }): [number, number, number] {
+  if (!w) return [0, 0, 0];
+  const k = 0.4;
+  return [
+    k * w.x,
+    k * (w.x * -0.5 + w.y * 0.8660254),
+    k * (w.x * -0.5 - w.y * 0.8660254),
+  ];
+}
+
+/**
+ * Pure-CPU thumbnail renderer for saved recipe presets and imported `.xmp` presets
+ * (which carry `recipeEdits` instead of a standalone 3D LUT).
+ */
+export function applyRecipeToThumbPixels(
+  src: Uint8ClampedArray,
+  recipe: Partial<EditState>,
+  opts: RecipeThumbOptions = {},
+): Uint8ClampedArray {
+  const cl01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const isChemBase = Boolean(opts.isChemBase);
+  const exp = (recipe.exposure ?? 0) + (isChemBase ? 0 : (recipe.pushPull ?? 0) * 0.65);
+  const expMul = Math.pow(2, exp);
+  const contrastMul = 1 + (recipe.contrast ?? 0) / 160;
+  const hi = (recipe.highlights ?? 0) / 100;
+  const sh = (recipe.shadows ?? 0) / 100;
+  const wh = (recipe.whites ?? 0) / 100;
+  const bl = (recipe.blacks ?? 0) / 100;
+  const hasTone = hi !== 0 || sh !== 0 || wh !== 0 || bl !== 0;
+
+  const temp = recipe.temperature ?? 0;
+  const tint = recipe.tint ?? 0;
+  const rWb = 1 + temp * 0.0022 + tint * 0.0008;
+  const gWb = 1 - tint * 0.0018;
+  const bWb = 1 - temp * 0.0022 + tint * 0.0008;
+
+  const ls = cl01((recipe.lookStrength ?? 100) / 100);
+  const sat = (recipe.saturation ?? 0) / 100;
+  const vib = (recipe.vibrance ?? 0) / 100;
+  const printMix = cl01(opts.printMix ?? 1);
+  const baseLut = opts.baseLut ?? null;
+  const printLut = opts.printLut ?? null;
+
+  const fade = recipe.fade ?? 0;
+  const comp = isChemBase ? 0 : (recipe.filmCompression ?? 0);
+  const c = recipe.curves;
+  const curveChanged = Boolean(
+    c &&
+      (['rgb', 'red', 'green', 'blue'] as const).some(
+        (ch) => c[ch] && (c[ch].length !== 2 || c[ch].some((p) => Math.abs(p.x - p.y) > 0.004)),
+      ),
+  );
+  const toPairs = (arr?: readonly { x: number; y: number }[]): [number, number][] =>
+    arr && arr.length >= 2 ? arr.map((p) => [p.x, p.y]) : [[0, 0], [1, 1]];
+  const curveTex =
+    curveChanged || fade > 0 || comp > 0
+      ? bakeCurvesTex(
+          {
+            rgb: toPairs(c?.rgb),
+            red: toPairs(c?.red),
+            green: toPairs(c?.green),
+            blue: toPairs(c?.blue),
+          },
+          fade,
+          comp,
+        )
+      : null;
+
+  const wLift = recipe.wheels?.lift;
+  const wGamma = recipe.wheels?.gamma;
+  const wGain = recipe.wheels?.gain;
+  const liftRgb = thumbWheelRgb(wLift);
+  const gammaRgb = thumbWheelRgb(wGamma);
+  const gainRgb = thumbWheelRgb(wGain);
+  const offset: [number, number, number] = [
+    liftRgb[0] + ((wLift?.luma ?? 0) / 100) * 0.25,
+    liftRgb[1] + ((wLift?.luma ?? 0) / 100) * 0.25,
+    liftRgb[2] + ((wLift?.luma ?? 0) / 100) * 0.25,
+  ];
+  const slope: [number, number, number] = [
+    1 + gainRgb[0] + ((wGain?.luma ?? 0) / 100) * 0.9,
+    1 + gainRgb[1] + ((wGain?.luma ?? 0) / 100) * 0.9,
+    1 + gainRgb[2] + ((wGain?.luma ?? 0) / 100) * 0.9,
+  ];
+  const power: [number, number, number] = [
+    1 / Math.max(0.05, 1 + gammaRgb[0] + ((wGamma?.luma ?? 0) / 100) * 0.9),
+    1 / Math.max(0.05, 1 + gammaRgb[1] + ((wGamma?.luma ?? 0) / 100) * 0.9),
+    1 / Math.max(0.05, 1 + gammaRgb[2] + ((wGamma?.luma ?? 0) / 100) * 0.9),
+  ];
+  const wheelsActive =
+    Math.abs(offset[0]) > 1e-4 || Math.abs(offset[1]) > 1e-4 || Math.abs(offset[2]) > 1e-4 ||
+    Math.abs(slope[0] - 1) > 1e-4 || Math.abs(slope[1] - 1) > 1e-4 || Math.abs(slope[2] - 1) > 1e-4 ||
+    Math.abs(power[0] - 1) > 1e-4 || Math.abs(power[1] - 1) > 1e-4 || Math.abs(power[2] - 1) > 1e-4;
+
+  const out = new Uint8ClampedArray(src.length);
+  for (let i = 0; i < src.length; i += 4) {
+    let r = src[i] / 255;
+    let g = src[i + 1] / 255;
+    let b = src[i + 2] / 255;
+
+    if (expMul !== 1 || rWb !== 1 || gWb !== 1 || bWb !== 1) {
+      r = cl01(r * expMul * rWb);
+      g = cl01(g * expMul * gWb);
+      b = cl01(b * expMul * bWb);
+    }
+
+    if (contrastMul !== 1) {
+      r = cl01((r - 0.5) * contrastMul + 0.5);
+      g = cl01((g - 0.5) * contrastMul + 0.5);
+      b = cl01((b - 0.5) * contrastMul + 0.5);
+    }
+
+    if (hasTone) {
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const invL = 1 - lum;
+      const shW = invL * invL;
+      const hiW = lum * lum;
+      const d = sh * 0.28 * shW + hi * 0.28 * hiW + bl * 0.22 * shW * shW + wh * 0.22 * hiW * hiW;
+      r = cl01(r + d);
+      g = cl01(g + d);
+      b = cl01(b + d);
+    }
+
+    if (baseLut && ls > 0.001) {
+      const [lr, lg, lb] = sampleLut33(baseLut, r, g, b);
+      r = r + (lr - r) * ls;
+      g = g + (lg - g) * ls;
+      b = b + (lb - b) * ls;
+    }
+
+    if (curveTex) {
+      r = curveTex[((r * 255 + 0.5) | 0) * 4] / 255;
+      g = curveTex[((g * 255 + 0.5) | 0) * 4 + 1] / 255;
+      b = curveTex[((b * 255 + 0.5) | 0) * 4 + 2] / 255;
+    }
+
+    if (wheelsActive) {
+      r = Math.pow(cl01(r * slope[0] + offset[0]), power[0]);
+      g = Math.pow(cl01(g * slope[1] + offset[1]), power[1]);
+      b = Math.pow(cl01(b * slope[2] + offset[2]), power[2]);
+    }
+
+    if (printLut && printMix > 0.001) {
+      const [pr, pg, pb] = sampleLut33(printLut, r, g, b);
+      r = r + (pr - r) * printMix;
+      g = g + (pg - g) * printMix;
+      b = b + (pb - b) * printMix;
+    }
+
+    if (sat !== 0 || vib !== 0) {
+      const sl = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      if (sat !== 0) {
+        const sMul = 1 + sat;
+        r = sl + (r - sl) * sMul;
+        g = sl + (g - sl) * sMul;
+        b = sl + (b - sl) * sMul;
+      }
+      if (vib !== 0) {
+        const mx = Math.max(r, g, b);
+        const mn = Math.min(r, g, b);
+        const ssv = mx > 0 ? (mx - mn) / mx : 0;
+        const vMul = 1 + vib * (1 - ssv);
+        r = sl + (r - sl) * vMul;
+        g = sl + (g - sl) * vMul;
+        b = sl + (b - sl) * vMul;
+      }
+      r = cl01(r);
+      g = cl01(g);
+      b = cl01(b);
+    }
+
     out[i] = Math.max(0, Math.min(255, (r * 255 + 0.5) | 0));
     out[i + 1] = Math.max(0, Math.min(255, (g * 255 + 0.5) | 0));
     out[i + 2] = Math.max(0, Math.min(255, (b * 255 + 0.5) | 0));

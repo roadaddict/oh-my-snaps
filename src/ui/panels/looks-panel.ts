@@ -1,5 +1,12 @@
-import { filterLooks, type LookFilterTab } from '../../engine/looks-catalog.ts';
-import { applyLutToThumbPixels, loadLookLut } from '../../engine/lut-store.ts';
+import { bakePrintMediumLut33 } from '../../engine/dehancer/film-chemistry.ts';
+import { filterLooks, getLookById, type LookFilterTab } from '../../engine/looks-catalog.ts';
+import {
+  applyLutToThumbPixels,
+  applyRecipeToThumbPixels,
+  getPrintLutKey,
+  loadBinaryLut,
+  loadLookLut,
+} from '../../engine/lut-store.ts';
 import type { EditState, FilmLook } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
 import { createVernier } from '../vernier.ts';
@@ -182,6 +189,66 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
       return;
     }
     try {
+      if (look.recipeEdits) {
+        const recipe = look.recipeEdits;
+        const baseLook =
+          recipe.lookId && recipe.lookId !== 'original' && recipe.lookId !== look.id
+            ? getLookById(recipe.lookId, cb.getUserLooks())
+            : null;
+        let baseLut: Float32Array | null = null;
+        let isChemBase = false;
+        let printLut: Float32Array | null = null;
+        let printMix = 1;
+
+        if (baseLook && !baseLook.recipeEdits) {
+          if (baseLook.chemistry) {
+            baseLut = await loadLookLut(baseLook, {
+              filmPush: recipe.pushPull,
+              colorDensity: recipe.filmDensity,
+              filmCompression: recipe.filmCompression,
+              printMediumOverride: recipe.printMedium ?? 'auto',
+            });
+            isChemBase = true;
+          } else {
+            try {
+              baseLut = await loadLookLut(baseLook);
+            } catch {
+              baseLut = null;
+            }
+            const printKey = getPrintLutKey(recipe.printMedium ?? 'auto', baseLook);
+            if (printKey) {
+              try {
+                printLut = await loadBinaryLut(printKey);
+              } catch {
+                printLut = null;
+              }
+            }
+            printMix =
+              recipe.printMedium && recipe.printMedium !== 'auto'
+                ? 1
+                : (recipe.lookStrength ?? 100) / 100;
+          }
+        } else if (recipe.printMedium && recipe.printMedium !== 'auto') {
+          printLut = bakePrintMediumLut33(recipe.printMedium);
+          printMix = 1;
+        }
+
+        if (gen !== renderGen) return;
+        const out = applyRecipeToThumbPixels(base.px, recipe, {
+          baseLut,
+          isChemBase,
+          printLut,
+          printMix,
+        });
+        const url = encodeThumbDataUrl(base.w, base.h, out);
+        if (url) {
+          thumbUrlCache.set(look.id, url);
+          img.src = url;
+          card.classList.add('is-ready');
+        }
+        return;
+      }
+
       const lut = await loadLookLut(look);
       if (gen !== renderGen) return;
       if (lut) {

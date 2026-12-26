@@ -265,6 +265,14 @@ async function run() {
     await mp.waitForTimeout(150);
     assert.equal(await mp.locator('.oms-save-look-form:visible').count(), 1, 'Redo must not hide preset creation form');
     assert.equal(await mp.locator('.oms-save-look-form input').inputValue(), 'Draft Preset', 'Redo must preserve draft preset name');
+    await mp.click('.oms-save-look-btn');
+    await mp.waitForSelector('[data-look-id^="user-rec-"].is-ready', { timeout: 5000 });
+    const customThumb = await mp.evaluate(() => {
+      const img = document.querySelector('[data-look-id^="user-rec-"] .oms-look-img');
+      return img instanceof HTMLImageElement ? { src: img.src, nw: img.naturalWidth } : null;
+    });
+    assert.ok(customThumb?.src.startsWith('data:image/'), `Expected custom preset thumb data URL, got ${customThumb?.src?.slice(0, 40)}`);
+    assert.ok(customThumb.nw > 0, `Expected custom preset thumb naturalWidth > 0, got ${customThumb?.nw}`);
     await mp.click('[data-look-cat="all"]');
     await mp.waitForSelector('[data-look-id="classic-chrome"]');
 
@@ -456,7 +464,38 @@ async function run() {
     await mp.click('.oms-film-panel [data-param="grain"]');
     await mp.focus('.oms-film-panel .oms-vernier');
     await mp.keyboard.press('End'); // raise grain to 100
-    await mp.waitForTimeout(300);
+    await mp.waitForFunction(() => {
+      const src = document.querySelector('.oms-stage-canvas');
+      if (!(src instanceof HTMLCanvasElement) || src.width === 0 || src.height === 0) return false;
+      const w = Math.min(256, src.width);
+      const h = Math.min(256, src.height);
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return false;
+      ctx.drawImage(src, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+      let maxDelta = 0;
+      let sum = 0;
+      let sqSum = 0;
+      let n = 0;
+      for (let y = Math.floor(h * 0.15); y < Math.floor(h * 0.85); y += 8) {
+        for (let x = Math.floor(w * 0.15); x < Math.floor(w * 0.85); x += 8) {
+          const i = (y * w + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          maxDelta = Math.max(maxDelta, Math.abs(r - g), Math.abs(g - b), Math.abs(r - b));
+          const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          sum += l;
+          sqSum += l * l;
+          n++;
+        }
+      }
+      if (n <= 50) return false;
+      const m = sum / n;
+      const v = sqSum / n - m * m;
+      return maxDelta <= 2 && v > 25;
+    }, null, { polling: 300, timeout: 15000 });
 
     const trixSamples = await sampleStagePixels();
     assert.ok(trixSamples && trixSamples.length > 50, 'Expected WebGL2 pixel readback samples for Tri-X 400');
