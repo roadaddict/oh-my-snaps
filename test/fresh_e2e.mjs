@@ -213,6 +213,20 @@ async function run() {
     assert.ok(Math.abs(canvasBeforeLook.y - canvasAfterLook.y) < 1, `Image jumped vertically on look apply: before=${canvasBeforeLook.y} after=${canvasAfterLook.y}`);
     assert.ok(Math.abs(canvasBeforeLook.height - canvasAfterLook.height) < 1, `Image height changed on look apply: before=${canvasBeforeLook.height} after=${canvasAfterLook.height}`);
     assert.ok(Math.abs(mLayout.canvasRect.top - canvasAfterLook.y) < 1, `Image position differs from initial open: open=${mLayout.canvasRect.top} after=${canvasAfterLook.y}`);
+
+    // Undo / Redo disappearing feedback pill
+    await mp.click('[data-tb="undo"]');
+    await mp.waitForSelector('.oms-history-pill.is-show');
+    const undoText = await mp.locator('.oms-history-pill').textContent();
+    assert.ok(/Undo.*Chrome/i.test(undoText || ''), `Expected Undo Chrome pill text, got ${undoText}`);
+    await maybeShot(mp, 'v2-m-undo-pill.png');
+    await mp.click('[data-tb="redo"]');
+    await mp.waitForSelector('.oms-history-pill.is-show');
+    const redoText = await mp.locator('.oms-history-pill').textContent();
+    assert.ok(/Redo.*Chrome/i.test(redoText || ''), `Expected Redo Chrome pill text, got ${redoText}`);
+    await mp.waitForTimeout(1750);
+    assert.equal(await mp.locator('.oms-history-pill.is-show').count(), 0, 'History pill should auto-hide after 1.5s');
+
     await mp.click('[data-look-id="classic-chrome"]');
     await mp.waitForSelector('.oms-strength-head');
     assert.equal(await mp.locator('.oms-looks-panel').count(), 0, 'Looks panel must not be in DOM during Strength sub-sheet');

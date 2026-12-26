@@ -178,7 +178,28 @@ export function mountEditorView(
     },
   });
 
-  stageCol.append(photoCanvas.el, floatLeft, floatRight);
+  const historyPill = document.createElement('div');
+  historyPill.className = 'oms-history-pill oms-fade-on-scrub';
+  historyPill.setAttribute('role', 'status');
+  historyPill.setAttribute('aria-live', 'polite');
+  let historyPillTimer = 0;
+
+  const showHistoryPill = (kind: 'undo' | 'redo', label: string) => {
+    const zoomVisible = Boolean(stageCol.querySelector('.oms-zoom-pill:not([hidden])'));
+    historyPill.classList.toggle('is-below-zoom', zoomVisible);
+    historyPill.innerHTML = `<span class="oms-hist-pill-ic" aria-hidden="true">${kind === 'undo' ? ICONS.undo : ICONS.redo}</span><span class="oms-hist-pill-verb">${kind === 'undo' ? 'Undo' : 'Redo'}</span><span class="oms-hist-pill-sep" aria-hidden="true">·</span>`;
+    const lblSpan = document.createElement('span');
+    lblSpan.className = 'oms-hist-pill-lbl';
+    lblSpan.textContent = label;
+    historyPill.appendChild(lblSpan);
+    clearTimeout(historyPillTimer);
+    historyPill.classList.add('is-show');
+    historyPillTimer = window.setTimeout(() => {
+      historyPill.classList.remove('is-show');
+    }, 1500);
+  };
+
+  stageCol.append(photoCanvas.el, floatLeft, floatRight, historyPill);
 
   // Right Inspector (Desktop) / Bottom Dock (Mobile)
   const dock = document.createElement('div');
@@ -381,20 +402,24 @@ export function mountEditorView(
 
   const applyUndo = () => {
     if (history.index <= 0) return;
+    const undoneLabel = history.entries[history.index].label;
     history = undoHistory(history);
     workingEdits = cloneEditState(getPresentState(history));
     renderDock();
     void renderStage(false);
     scheduleSave();
+    showHistoryPill('undo', undoneLabel);
   };
 
   const applyRedo = () => {
     if (history.index >= history.entries.length - 1) return;
     history = redoHistory(history);
+    const redoneLabel = history.entries[history.index].label;
     workingEdits = cloneEditState(getPresentState(history));
     renderDock();
     void renderStage(false);
     scheduleSave();
+    showHistoryPill('redo', redoneLabel);
   };
 
   const renderDock = () => {
@@ -836,6 +861,7 @@ export function mountEditorView(
         stageRaf = 0;
       }
       clearTimeout(saveTimer);
+      clearTimeout(historyPillTimer);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       photoCanvas.dispose();
