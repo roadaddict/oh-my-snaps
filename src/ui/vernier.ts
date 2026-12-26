@@ -198,11 +198,22 @@ export function createVernier(initial: VernierOptions): VernierHandle {
     resetBtn.hidden = !isModified || dragging;
   };
 
+  const triggerHaptic = (ms = 4) => {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(ms);
+      }
+    } catch {
+      // ignore unsupported/blocked vibration
+    }
+  };
+
   resetBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const defVal = clamp(opts.defaultValue ?? 0, opts.min, opts.max);
     if (Math.abs(current - defVal) > 0.0001) {
       current = defVal;
+      triggerHaptic(4);
       renderDynamic();
       opts.onInput(current);
       opts.onCommit?.(current);
@@ -234,7 +245,12 @@ export function createVernier(initial: VernierOptions): VernierHandle {
     const pxPerUnit = (opts.compact ? 50 : 70) / scale.majorStep;
     const next = snapToStep(startVal - dx / pxPerUnit, opts.min, opts.max, opts.step ?? 1);
     if (next !== current) {
+      const prev = current;
+      const defVal = clamp(opts.defaultValue ?? 0, opts.min, opts.max);
       current = next;
+      if (Math.abs(prev - defVal) > 1e-4 && (Math.abs(next - defVal) <= 1e-4 || (prev - defVal) * (next - defVal) < 0)) {
+        triggerHaptic(4);
+      }
       renderDynamic();
       opts.onInput(current);
     }
@@ -254,6 +270,7 @@ export function createVernier(initial: VernierOptions): VernierHandle {
         const defVal = clamp(opts.defaultValue ?? 0, opts.min, opts.max);
         if (Math.abs(current - defVal) > 0.001) {
           current = defVal;
+          triggerHaptic(4);
           opts.onInput(current);
           opts.onCommit?.(current);
         }

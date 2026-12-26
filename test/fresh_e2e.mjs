@@ -213,17 +213,20 @@ async function run() {
     assert.ok(Math.abs(canvasBeforeLook.y - canvasAfterLook.y) < 1, `Image jumped vertically on look apply: before=${canvasBeforeLook.y} after=${canvasAfterLook.y}`);
     assert.ok(Math.abs(canvasBeforeLook.height - canvasAfterLook.height) < 1, `Image height changed on look apply: before=${canvasBeforeLook.height} after=${canvasAfterLook.height}`);
     assert.ok(Math.abs(mLayout.canvasRect.top - canvasAfterLook.y) < 1, `Image position differs from initial open: open=${mLayout.canvasRect.top} after=${canvasAfterLook.y}`);
+    assert.equal(await mp.locator('[data-tab="looks"].has-edit').count(), 1, 'Looks tab should show active-edit dot after applying Classic Chrome');
 
     // Undo / Redo disappearing feedback pill
     await mp.click('[data-tb="undo"]');
     await mp.waitForSelector('.oms-history-pill.is-show');
     const undoText = await mp.locator('.oms-history-pill').textContent();
     assert.ok(/Undo.*Chrome/i.test(undoText || ''), `Expected Undo Chrome pill text, got ${undoText}`);
+    assert.equal(await mp.locator('[data-tab="looks"].has-edit').count(), 0, 'Looks tab edit dot should clear after Undo');
     await maybeShot(mp, 'v2-m-undo-pill.png');
     await mp.click('[data-tb="redo"]');
     await mp.waitForSelector('.oms-history-pill.is-show');
     const redoText = await mp.locator('.oms-history-pill').textContent();
     assert.ok(/Redo.*Chrome/i.test(redoText || ''), `Expected Redo Chrome pill text, got ${redoText}`);
+    assert.equal(await mp.locator('[data-tab="looks"].has-edit').count(), 1, 'Looks tab edit dot should return after Redo');
     await mp.waitForTimeout(1750);
     assert.equal(await mp.locator('.oms-history-pill.is-show').count(), 0, 'History pill should auto-hide after 1.5s');
 
@@ -454,6 +457,7 @@ async function run() {
     await mp.mouse.up();
     await mp.click('[data-done]');
     await mp.waitForTimeout(450);
+    assert.equal(await mp.locator('[data-tab="adjust"].has-edit').count(), 1, 'Adjust tab should show active-edit dot after editing Light');
 
     await mp.reload({ waitUntil: 'domcontentloaded' });
     await mp.waitForSelector('.oms-gal-tile', { timeout: 15000 });
@@ -480,8 +484,21 @@ async function run() {
 
     await dp.click('.oms-gal-tile >> nth=0');
     await dp.waitForSelector('.oms-dock .oms-look-card', { timeout: 15000 });
-    await dp.waitForFunction(() => document.querySelectorAll('.oms-look-card.is-ready').length >= 6, null, { timeout: 15000 });
+    await dp.waitForFunction(() => {
+      const cards = Array.from(document.querySelectorAll('.oms-dock .oms-look-card'));
+      return cards.length >= 9 && cards.slice(0, 9).every((c) => c.classList.contains('is-ready'));
+    }, null, { timeout: 15000 });
     await dp.waitForTimeout(300);
+    const readyStats = await dp.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll('.oms-dock .oms-look-card'));
+      return {
+        first9Ready: cards.slice(0, 9).every((c) => c.classList.contains('is-ready')),
+        totalReady: cards.filter((c) => c.classList.contains('is-ready')).length,
+        totalCards: cards.length,
+      };
+    });
+    assert.equal(readyStats.first9Ready, true, `First 9 desktop look cards must all be ready without gaps: ${JSON.stringify(readyStats)}`);
+    assert.ok(readyStats.totalReady < 45, `Desktop Looks grid must lazy-load offscreen thumbs (<45 ready), got ${readyStats.totalReady}/${readyStats.totalCards}`);
 
     const dockBox = await dp.locator('.oms-dock').boundingBox();
     assert.ok(dockBox && Math.round(dockBox.width) === 360, `Desktop right inspector should be 360px, got ${dockBox?.width}`);

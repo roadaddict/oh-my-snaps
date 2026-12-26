@@ -21,6 +21,7 @@ export interface LooksPanelCallbacks {
   getUserLooks: () => FilmLook[];
   getFavouriteLookIds: () => string[];
   getThumbSource: () => HTMLCanvasElement | ImageBitmap | null;
+  getScrollRoot?: () => HTMLElement | null;
   onSelectLook: (look: FilmLook) => void;
   onOpenStrength: (look: FilmLook) => void;
   onImportPreset: () => void;
@@ -73,6 +74,7 @@ function encodeThumbDataUrl(w: number, h: number, pixels: Uint8ClampedArray): st
 
 export function createLooksPanel(cb: LooksPanelCallbacks): {
   el: HTMLElement;
+  hydrateThumbs: () => void;
   refresh: () => void;
   dispose: () => void;
 } {
@@ -114,6 +116,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
   let renderGen = 0;
   let observer: IntersectionObserver | null = null;
   let pending = new Map<Element, { look: FilmLook; img: HTMLImageElement; card: HTMLElement }>();
+  let mountedCards: { look: FilmLook; img: HTMLImageElement; card: HTMLElement }[] = [];
   const cardById = new Map<string, HTMLElement>();
 
   const syncCardBadge = (card: HTMLElement, lookId: string, isSel: boolean, isFav: boolean, strength: number) => {
@@ -193,17 +196,101 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
     }
   };
 
-  const renderGrid = () => {
+  const hydrateThumbs = () => {
+    const base = ensureSharedThumbBase(cb.getThumbSource());
+    if (!base) return;
     const gen = ++renderGen;
     observer?.disconnect();
     observer = null;
     pending.clear();
+
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    const ioRoot = isDesktop
+      ? (cb.getScrollRoot?.() ?? el.closest<HTMLElement>('.oms-panel-host') ?? null)
+      : grid;
+    const eagerLimit = isDesktop ? 12 : 6;
+
+    const CONCURRENCY = 4;
+    const queue: { look: FilmLook; img: HTMLImageElement; card: HTMLElement }[] = [];
+    const queued = new Set<string>();
+    let active = 0;
+
+    const pump = () => {
+      while (active < CONCURRENCY && queue.length > 0 && gen === renderGen) {
+        const job = queue.shift()!;
+        active++;
+        void renderThumbJob(job.look, job.img, job.card, base, gen).finally(() => {
+          active--;
+          if (gen === renderGen) pump();
+        });
+      }
+    };
+
+    const enqueue = (job: { look: FilmLook; img: HTMLImageElement; card: HTMLElement }) => {
+      if (queued.has(job.look.id) || job.card.classList.contains('is-ready')) return;
+      queued.add(job.look.id);
+      queue.push(job);
+      pump();
+    };
+
+    let eagerCount = 0;
+    for (const job of mountedCards) {
+      if (job.card.classList.contains('is-ready')) continue;
+      if (job.look.id === 'original') {
+        let origUrl = thumbUrlCache.get('original');
+        if (!origUrl) {
+          origUrl = encodeThumbDataUrl(base.w, base.h, base.px);
+          if (origUrl) thumbUrlCache.set('original', origUrl);
+        }
+        if (origUrl) {
+          job.img.src = origUrl;
+          job.card.classList.add('is-ready');
+        }
+        continue;
+      }
+      const cachedUrl = thumbUrlCache.get(job.look.id);
+      if (cachedUrl) {
+        job.img.src = cachedUrl;
+        job.card.classList.add('is-ready');
+      } else if (eagerCount < eagerLimit) {
+        eagerCount++;
+        enqueue(job);
+      } else {
+        pending.set(job.card, job);
+      }
+    }
+
+    if (pending.size > 0 && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const job = pending.get(entry.target);
+            if (!job) continue;
+            pending.delete(entry.target);
+            observer?.unobserve(entry.target);
+            enqueue(job);
+          }
+        },
+        { root: ioRoot, rootMargin: '160px' },
+      );
+      for (const node of pending.keys()) observer.observe(node);
+    } else if (pending.size > 0) {
+      for (const job of pending.values()) enqueue(job);
+    }
+  };
+
+  const renderGrid = () => {
+    renderGen++;
+    observer?.disconnect();
+    observer = null;
+    pending.clear();
+    mountedCards = [];
     cardById.clear();
 
     const edits = cb.getEdits();
     const favs = new Set(cb.getFavouriteLookIds());
     const looks = filterLooks(cachedCat, cb.getUserLooks(), cb.getFavouriteLookIds());
-    const base = ensureSharedThumbBase(cb.getThumbSource());
 
     grid.innerHTML = '';
     const frag = document.createDocumentFragment();
@@ -226,9 +313,6 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
 
       frag.append(imp, save);
     }
-
-    const immediate: { look: FilmLook; img: HTMLImageElement; card: HTMLElement }[] = [];
-    let eagerCount = 0;
 
     for (let idx = 0; idx < looks.length; idx++) {
       const look = looks[idx];
@@ -279,31 +363,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
       });
 
       frag.appendChild(card);
-
-      if (base) {
-        if (look.id === 'original') {
-          let origUrl = thumbUrlCache.get('original');
-          if (!origUrl) {
-            origUrl = encodeThumbDataUrl(base.w, base.h, base.px);
-            if (origUrl) thumbUrlCache.set('original', origUrl);
-          }
-          if (origUrl) {
-            img.src = origUrl;
-            card.classList.add('is-ready');
-          }
-        } else {
-          const cachedUrl = thumbUrlCache.get(look.id);
-          if (cachedUrl) {
-            img.src = cachedUrl;
-            card.classList.add('is-ready');
-          } else if (eagerCount < 9) {
-            eagerCount++;
-            immediate.push({ look, img, card });
-          } else {
-            pending.set(card, { look, img, card });
-          }
-        }
-      }
+      mountedCards.push({ look, img, card });
     }
 
     if (cachedCat === 'favs' && looks.length <= 1) {
@@ -314,40 +374,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
     }
 
     grid.appendChild(frag);
-
-    if (base && immediate.length > 0) {
-      window.setTimeout(() => {
-        if (gen !== renderGen) return;
-        void (async () => {
-          for (const job of immediate) {
-            if (gen !== renderGen) return;
-            await renderThumbJob(job.look, job.img, job.card, base, gen);
-            await new Promise((r) => requestAnimationFrame(r));
-          }
-        })();
-      }, 0);
-    }
-
-    if (base && pending.size > 0 && typeof IntersectionObserver !== 'undefined') {
-      observer = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            const job = pending.get(entry.target);
-            if (!job) continue;
-            pending.delete(entry.target);
-            observer?.unobserve(entry.target);
-            void renderThumbJob(job.look, job.img, job.card, base, gen);
-          }
-        },
-        { root: grid, rootMargin: '200px' },
-      );
-      for (const node of pending.keys()) observer.observe(node);
-    } else if (base && pending.size > 0) {
-      for (const job of pending.values()) {
-        void renderThumbJob(job.look, job.img, job.card, base, gen);
-      }
-    }
+    hydrateThumbs();
   };
 
   renderCats();
@@ -355,6 +382,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
 
   return {
     el,
+    hydrateThumbs,
     refresh() {
       renderCats();
       renderGrid();
@@ -364,6 +392,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
       observer?.disconnect();
       observer = null;
       pending.clear();
+      mountedCards = [];
       cardById.clear();
     },
   };

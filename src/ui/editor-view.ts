@@ -6,6 +6,7 @@ import {
   createHistory,
   getPresentState,
   hueToNearestChannel,
+  isCropModified,
   jumpHistory,
   pushHistory,
   redoHistory,
@@ -26,6 +27,7 @@ import {
   createAdjustRootPanel,
   createSimpleParamSheet,
   DETAIL_PARAMS,
+  isAdjustGroupModified,
   LIGHT_PARAMS,
 } from './panels/adjust-panel.ts';
 import { createCropPanel } from './panels/crop-panel.ts';
@@ -87,6 +89,7 @@ export function mountEditorView(
   let workSource: HTMLCanvasElement | null = null;
   let hslHandle: { syncFromSample: (bandId: HslChannelId) => void } | null = null;
   let healHandle: { refreshCount: () => void } | null = null;
+  let looksHandle: { hydrateThumbs: () => void; dispose: () => void } | null = null;
   let disposeCurrentPanel: (() => void) | null = null;
   let saveTimer = 0;
 
@@ -214,6 +217,7 @@ export function mountEditorView(
       return;
     }
     const needRerender = subSheet.kind !== 'none' || isPickingColor;
+    if (subSheet.kind !== 'none') photoCanvas.clearOverlays();
     subSheet = { kind: 'none' };
     snapshotBeforeSub = null;
     isPickingColor = false;
@@ -338,6 +342,32 @@ export function mountEditorView(
   chromeRo?.observe(topBar);
   chromeRo?.observe(dock);
 
+  const syncTabIndicators = () => {
+    const adjustMod = (['light', 'curves', 'color', 'hsl', 'wheels', 'detail', 'masks', 'retouch'] as const).some((g) =>
+      isAdjustGroupModified(g, workingEdits),
+    );
+    const filmMod =
+      workingEdits.printMedium !== 'auto' ||
+      Boolean(
+        workingEdits.pushPull ||
+          workingEdits.filmDensity ||
+          workingEdits.filmCompression ||
+          workingEdits.halation ||
+          workingEdits.bloom ||
+          workingEdits.grain ||
+          Math.abs(workingEdits.grainSize - 1.5) > 0.05 ||
+          workingEdits.fade ||
+          workingEdits.vignette ||
+          workingEdits.lightLeak,
+      );
+    toolbarNav.setModified({
+      looks: workingEdits.lookId !== 'original',
+      adjust: adjustMod,
+      film: filmMod,
+      crop: isCropModified(workingEdits),
+    });
+  };
+
   const syncChrome = () => {
     const isSub = subSheet.kind !== 'none';
     const isCrop = subSheet.kind === 'crop';
@@ -364,6 +394,7 @@ export function mountEditorView(
     if (flUndo) flUndo.disabled = !canUndo;
     if (flRedo) flRedo.hidden = !canRedo;
     flSplit?.classList.toggle('is-on', splitCompare);
+    syncTabIndicators();
   };
 
   const openSubSheet = (next: SubSheetState) => {
@@ -431,6 +462,7 @@ export function mountEditorView(
     panelHost.innerHTML = '';
     hslHandle = null;
     healHandle = null;
+    looksHandle = null;
     syncChrome();
 
     // Exclusive focused sub-sheet mount — ZERO sibling panels exist in DOM!
@@ -585,6 +617,7 @@ export function mountEditorView(
         getUserLooks: cb.getUserLooks,
         getFavouriteLookIds: cb.getFavouriteLookIds,
         getThumbSource: () => workSource,
+        getScrollRoot: () => panelHost,
         onSelectLook: (look) => {
           const patch: Partial<EditState> = {
             lookId: look.id,
@@ -615,6 +648,7 @@ export function mountEditorView(
         },
         onToggleFavouriteLook: cb.onToggleFavouriteLook,
       });
+      looksHandle = looks;
       disposeCurrentPanel = looks.dispose;
       panelHost.appendChild(looks.el);
     } else if (activeTab === 'adjust') {
@@ -660,6 +694,7 @@ export function mountEditorView(
           () => workingEdits,
           (patch, label) => {
             workingEdits = { ...workingEdits, ...patch };
+            syncTabIndicators();
             void renderStage(false);
             if (label) commitEdits(label, workingEdits);
             else scheduleSave();
@@ -846,7 +881,12 @@ export function mountEditorView(
       fullSource = decoded.image;
       workSource = downscaleToWorkingCanvas(decoded.image, 2048);
       photoCanvas.setSource(workSource);
-      renderDock();
+      const lh = looksHandle as { hydrateThumbs: () => void } | null;
+      if (subSheet.kind === 'none' && activeTab === 'looks' && lh) {
+        lh.hydrateThumbs();
+      } else {
+        renderDock();
+      }
       await renderStageNow(false);
     } catch (err) {
       cb.onNotify(err instanceof Error ? err.message : 'Failed to open photo');

@@ -11,6 +11,7 @@ const TABS: readonly { id: EditorTab; label: string; icon: string }[] = [
 export interface ToolbarNavHandle {
   el: HTMLElement;
   setActive: (tab: EditorTab) => void;
+  setModified: (mods: Partial<Record<EditorTab, boolean>>) => void;
 }
 
 export function createToolbarNav(
@@ -27,7 +28,7 @@ export function createToolbarNav(
     btn.type = 'button';
     btn.className = 'oms-nav-btn';
     btn.dataset.tab = t.id;
-    btn.innerHTML = `<span class="oms-nav-led" aria-hidden="true"></span><span class="oms-nav-ic">${t.icon}</span><span class="oms-nav-lbl">${t.label}</span><span class="oms-nav-dot" aria-hidden="true"></span>`;
+    btn.innerHTML = `<span class="oms-nav-led" aria-hidden="true"></span><span class="oms-nav-ic">${t.icon}</span><span class="oms-nav-lbl">${t.label}</span><span class="oms-nav-dot" aria-hidden="true"></span><span class="oms-nav-mod" aria-hidden="true"></span>`;
     btn.addEventListener('click', () => onSelect(t.id));
     el.appendChild(btn);
     btnMap.set(t.id, btn);
@@ -42,6 +43,13 @@ export function createToolbarNav(
     }
   };
 
+  const setModified = (mods: Partial<Record<EditorTab, boolean>>) => {
+    for (const t of TABS) {
+      const btn = btnMap.get(t.id)!;
+      btn.classList.toggle('has-edit', Boolean(mods[t.id]));
+    }
+  };
+
   setActive(initialTab);
-  return { el, setActive };
+  return { el, setActive, setModified };
 }
