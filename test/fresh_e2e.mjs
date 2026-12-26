@@ -252,6 +252,22 @@ async function run() {
     await mp.click('[data-cancel]');
     await mp.waitForSelector('.oms-looks-panel');
 
+    // Regression: Undo / Redo must NOT cancel or clear an open preset creation form
+    await mp.click('[data-look-cat="custom"]');
+    await mp.click('.oms-look-act:has-text("Save")');
+    await mp.waitForSelector('.oms-save-look-form:visible');
+    await mp.fill('.oms-save-look-form input', 'Draft Preset');
+    await mp.click('[data-tb="undo"]');
+    await mp.waitForTimeout(150);
+    assert.equal(await mp.locator('.oms-save-look-form:visible').count(), 1, 'Undo must not hide preset creation form');
+    assert.equal(await mp.locator('.oms-save-look-form input').inputValue(), 'Draft Preset', 'Undo must preserve draft preset name');
+    await mp.click('[data-tb="redo"]');
+    await mp.waitForTimeout(150);
+    assert.equal(await mp.locator('.oms-save-look-form:visible').count(), 1, 'Redo must not hide preset creation form');
+    assert.equal(await mp.locator('.oms-save-look-form input').inputValue(), 'Draft Preset', 'Redo must preserve draft preset name');
+    await mp.click('[data-look-cat="all"]');
+    await mp.waitForSelector('[data-look-id="classic-chrome"]');
+
     // Adjust tab -> check all 8 exclusive sub-sheets
     await mp.click('[data-tab="adjust"]');
     await mp.waitForSelector('.oms-adjust-grid');

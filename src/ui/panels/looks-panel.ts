@@ -76,6 +76,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
   el: HTMLElement;
   hydrateThumbs: () => void;
   refresh: () => void;
+  syncSelection: () => void;
   dispose: () => void;
 } {
   const el = document.createElement('div');
@@ -156,6 +157,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
         b.innerHTML = `<span>${tab.label}</span><span class="oms-tab-dot"></span>`;
       }
       b.addEventListener('click', () => {
+        if (tab.id === cachedCat) return;
         cachedCat = tab.id;
         saveForm.hidden = true;
         renderCats();
@@ -386,6 +388,13 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
     refresh() {
       renderCats();
       renderGrid();
+    },
+    syncSelection() {
+      const edits = cb.getEdits();
+      const favs = new Set(cb.getFavouriteLookIds());
+      for (const { look, card } of mountedCards) {
+        syncCardBadge(card, look.id, edits.lookId === look.id, favs.has(look.id), edits.lookStrength);
+      }
     },
     dispose() {
       renderGen++;

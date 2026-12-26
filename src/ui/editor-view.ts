@@ -89,7 +89,7 @@ export function mountEditorView(
   let workSource: HTMLCanvasElement | null = null;
   let hslHandle: { syncFromSample: (bandId: HslChannelId) => void } | null = null;
   let healHandle: { refreshCount: () => void } | null = null;
-  let looksHandle: { hydrateThumbs: () => void; dispose: () => void } | null = null;
+  let looksHandle: { hydrateThumbs: () => void; refresh: () => void; syncSelection: () => void; dispose: () => void } | null = null;
   let disposeCurrentPanel: (() => void) | null = null;
   let saveTimer = 0;
 
@@ -266,7 +266,10 @@ export function mountEditorView(
         cb.onNotify(err instanceof Error ? err.message : 'Import failed');
       }
     }
-    if (subSheet.kind === 'none' && activeTab === 'looks') renderDock();
+    if (subSheet.kind === 'none' && activeTab === 'looks') {
+      if (looksHandle) looksHandle.refresh();
+      else renderDock();
+    }
   });
 
   const backupInput = document.createElement('input');
@@ -433,12 +436,21 @@ export function mountEditorView(
     void renderStage(false);
   };
 
+  const syncDockAfterEdit = () => {
+    if (subSheet.kind === 'none' && activeTab === 'looks' && looksHandle) {
+      syncChrome();
+      looksHandle.syncSelection();
+    } else {
+      renderDock();
+    }
+  };
+
   const applyUndo = () => {
     if (history.index <= 0) return;
     const undoneLabel = history.entries[history.index].label;
     history = undoHistory(history);
     workingEdits = cloneEditState(getPresentState(history));
-    renderDock();
+    syncDockAfterEdit();
     void renderStage(false);
     scheduleSave();
     showHistoryPill('undo', undoneLabel);
@@ -449,7 +461,7 @@ export function mountEditorView(
     history = redoHistory(history);
     const redoneLabel = history.entries[history.index].label;
     workingEdits = cloneEditState(getPresentState(history));
-    renderDock();
+    syncDockAfterEdit();
     void renderStage(false);
     scheduleSave();
     showHistoryPill('redo', redoneLabel);
@@ -751,7 +763,7 @@ export function mountEditorView(
           (idx) => {
             history = jumpHistory(history, idx);
             workingEdits = cloneEditState(getPresentState(history));
-            renderDock();
+            syncDockAfterEdit();
             void renderStage(false);
             scheduleSave();
           },
@@ -769,14 +781,14 @@ export function mountEditorView(
         next.crop = cloneEditState(workingEdits).crop;
         workingEdits = next;
         commitEdits('Paste edits', workingEdits);
-        renderDock();
+        syncDockAfterEdit();
         void renderStage(false);
         cb.onNotify('Pasted edits');
       },
       onResetAll: () => {
         workingEdits = createDefaultEditState(photo.width, photo.height);
         commitEdits('Reset all edits', workingEdits);
-        renderDock();
+        syncDockAfterEdit();
         void renderStage(false);
         cb.onNotify('Reset all edits');
       },
