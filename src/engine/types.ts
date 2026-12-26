@@ -34,6 +34,11 @@ export interface HslChannelValue {
   hue: number; // -50..50
   saturation: number; // -100..100
   luminance: number; // -100..100
+  targetHue?: number; // [0..360) refined hue center (from eyedropper or spectrum drag)
+  targetSat?: number; // [0..1]
+  targetLum?: number; // [0..1]
+  hex?: string;
+  range?: number; // 14..60 degrees
 }
 
 export type HslAdjustments = Record<HslChannelId, HslChannelValue>;

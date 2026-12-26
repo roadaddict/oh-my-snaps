@@ -1699,6 +1699,17 @@ button { cursor: pointer; }
   pointer-events: none;
   z-index: 8;
 }
+.oms-hsl-other-dots { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
+.oms-hsl-other-dot {
+  position: absolute;
+  top: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(7, 7, 10, 0.9);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.75);
+}
 .oms-hsl-marker.is-shifted { background: var(--oms-accent); }
 
 .oms-hsl-side { display: flex; flex-direction: column; gap: 4px; flex: 0 0 44px; }

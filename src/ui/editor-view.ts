@@ -1,9 +1,11 @@
 import { decodeBlobToDisplay, downscaleToWorkingCanvas } from '../engine/decoder.ts';
 import {
+  HSL_CHANNELS,
   cloneEditState,
   createDefaultEditState,
   createHistory,
   getPresentState,
+  hueToNearestChannel,
   jumpHistory,
   pushHistory,
   redoHistory,
@@ -13,7 +15,7 @@ import {
 import { GpuEditEngine } from '../engine/gpu-pipeline.ts';
 import { getPhotoOriginalBlob } from '../engine/library-store.ts';
 import { parseCubeLut, parseXmpPreset, lut33ToBytes } from '../engine/lut-store.ts';
-import type { AdjustGroupId, EditorTab, EditState, FilmLook, PhotoRecord } from '../engine/types.ts';
+import type { AdjustGroupId, EditorTab, EditState, FilmLook, HslChannelId, PhotoRecord } from '../engine/types.ts';
 import { ICONS } from './icons.ts';
 import { openColorCopyModal } from './modals/color-copy-modal.ts';
 import { openExportSheet, type ExportOptions } from './modals/export-sheet.ts';
@@ -83,7 +85,7 @@ export function mountEditorView(
 
   let fullSource: HTMLCanvasElement | ImageBitmap | null = null;
   let workSource: HTMLCanvasElement | null = null;
-  let hslHandle: { syncFromSample: () => void } | null = null;
+  let hslHandle: { syncFromSample: (bandId: HslChannelId) => void } | null = null;
   let healHandle: { refreshCount: () => void } | null = null;
   let disposeCurrentPanel: (() => void) | null = null;
   let saveTimer = 0;
@@ -154,18 +156,24 @@ export function mountEditorView(
     },
     onPickColor: (sample) => {
       isPickingColor = false;
+      const bandId = hueToNearestChannel(sample.hue);
+      const spec = HSL_CHANNELS.find((c) => c.id === bandId) ?? HSL_CHANNELS[0];
+      const cur = workingEdits.hsl[bandId];
       workingEdits = {
         ...workingEdits,
-        pointColor: {
-          ...workingEdits.pointColor,
-          active: true,
-          targetHue: sample.hue,
-          targetSat: sample.sat,
-          targetLum: sample.lum,
-          hex: sample.hex,
+        hsl: {
+          ...workingEdits.hsl,
+          [bandId]: {
+            ...cur,
+            targetHue: Math.round(((sample.hue % 360) + 360) % 360) % 360,
+            targetSat: sample.sat,
+            targetLum: sample.lum,
+            hex: sample.hex,
+            range: cur.range ?? spec.defaultRange,
+          },
         },
       };
-      hslHandle?.syncFromSample();
+      hslHandle?.syncFromSample(bandId);
       void renderStage(false);
     },
   });

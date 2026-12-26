@@ -81,7 +81,7 @@ export function pcWeight(h: number, s: number, pt: PointColorRule, v?: number): 
   const smooth = Math.max(0, Math.min(100, pt.smoothness == null ? 50 : pt.smoothness));
   const edgePower = Math.pow(2, (50 - smooth) / 50);
   const wh = Math.pow(Math.max(0, 1 - Math.pow(df / hHalf, 2)), edgePower);
-  const ws = Math.pow(Math.max(0, 1 - Math.pow((s - pt.s) / sHalf, 2)), edgePower);
+  const ws = pt.s < 0 ? 1 : Math.pow(Math.max(0, 1 - Math.pow((s - pt.s) / sHalf, 2)), edgePower);
   let wl = 1;
   if (v != null && ((pt.lumLo || 0) > 0 || (pt.lumHi != null && pt.lumHi < 100))) {
     const lo = (pt.lumLo || 0) / 100;

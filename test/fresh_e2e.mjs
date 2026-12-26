@@ -218,21 +218,64 @@ async function run() {
     await assertNoVernierOverlap(mp, 'mobile-color');
     await mp.click('[data-cancel]');
 
-    // HSL (Band 3-col -> Point 4-col)
+    // Unified 8-tone HSL (always 4-col: Hue · Sat · Lum · Range; independent & preserved per tone)
     await mp.click('[data-adj-group="hsl"]');
     await mp.waitForSelector('.oms-hsl-card');
     assert.equal(await mp.locator('.oms-hsl-bar').count(), 60, 'Expected 60 hue histogram bars');
     assert.equal(await mp.locator('.oms-hsl-swatch').count(), 8, 'Expected 8 HSL channel swatches');
-    assert.ok(await mp.locator('.oms-subsheet .oms-param-strip.is-grid-3').count() === 1, 'HSL Band mode should use 3-col strip');
-    await assertNoVernierOverlap(mp, 'mobile-hsl-band');
+    assert.equal(await mp.locator('.oms-subsheet .oms-param-strip.is-grid-4').count(), 1, 'Unified HSL should always use 4-col strip');
+    assert.ok(await mp.locator('.oms-hsl-swatch[data-band="orange"].is-active').count() === 1, 'Orange should start active when untouched');
+    await assertNoVernierOverlap(mp, 'mobile-hsl-orange');
     await maybeShot(mp, 'v2-m-hsl.png');
 
-    // Click histogram to enter Point Color mode
+    // Click blue region on histogram -> switches to Blue, preserves edits across tone switches
     const histBox = await mp.locator('.oms-hsl-bars').boundingBox();
     assert.ok(histBox, 'HSL histogram bars should exist');
-    await mp.mouse.click(histBox.x + histBox.width * 0.4, histBox.y + histBox.height * 0.5);
-    await mp.waitForTimeout(150);
-    assert.ok(await mp.locator('.oms-subsheet .oms-param-strip.is-grid-4').count() === 1, 'HSL Point mode should use 4-col strip');
+    await mp.mouse.click(histBox.x + histBox.width * (205 / 360), histBox.y + histBox.height * 0.5);
+    await mp.waitForTimeout(120);
+    assert.ok(await mp.locator('.oms-hsl-swatch[data-band="blue"].is-active').count() === 1, 'Clicking ~205° on histogram should activate Blue');
+    const blueReadoutInit = await mp.locator('.oms-hsl-readout').textContent();
+    assert.ok(/Blue/.test(blueReadoutInit || ''), `Expected Blue readout, got ${blueReadoutInit}`);
+
+    // Scrub Blue Sat and Hue
+    const hDial = await mp.locator('.oms-vernier-viewport').boundingBox();
+    assert.ok(hDial, 'HSL vernier should exist');
+    await mp.mouse.move(hDial.x + hDial.width * 0.5, hDial.y + hDial.height * 0.5);
+    await mp.mouse.down();
+    await mp.mouse.move(hDial.x + hDial.width * 0.28, hDial.y + hDial.height * 0.5, { steps: 4 });
+    await mp.mouse.up();
+    await mp.waitForTimeout(100);
+    const blueSatVal = await mp.locator('.oms-param-btn[data-param="sat"] .oms-param-val').textContent();
+    assert.ok(blueSatVal && blueSatVal.trim().length > 0, 'Blue Sat should show non-zero modified value');
+    assert.equal(await mp.locator('.oms-hsl-swatch[data-band="blue"].is-mod').count(), 1, 'Blue swatch should show modified indicator dot');
+    await mp.click('.oms-param-btn[data-param="hue"]');
+    await mp.mouse.move(hDial.x + hDial.width * 0.5, hDial.y + hDial.height * 0.5);
+    await mp.mouse.down();
+    await mp.mouse.move(hDial.x + hDial.width * 0.72, hDial.y + hDial.height * 0.5, { steps: 4 });
+    await mp.mouse.up();
+    await mp.waitForTimeout(100);
+    const blueHueVal = await mp.locator('.oms-param-btn[data-param="hue"] .oms-param-val').textContent();
+    assert.ok(blueHueVal && blueHueVal.trim().length > 0, 'Blue Hue should show non-zero modified value');
+    await maybeShot(mp, 'v2-m-hsl-edited.png');
+
+    // Switch to Orange -> independent (0), while Blue keeps its .is-mod indicator dot
+    await mp.click('.oms-hsl-swatch[data-band="orange"]');
+    await mp.waitForTimeout(100);
+    assert.equal(await mp.locator('.oms-hsl-swatch[data-band="orange"].is-active').count(), 1, 'Orange swatch should be active');
+    assert.equal(await mp.locator('.oms-param-btn[data-param="sat"] .oms-param-val').textContent(), '', 'Orange Sat should remain unmodified (independent)');
+    assert.equal(await mp.locator('.oms-param-btn[data-param="hue"] .oms-param-val').textContent(), '', 'Orange Hue should remain unmodified (independent)');
+    assert.equal(await mp.locator('.oms-hsl-swatch[data-band="blue"].is-mod').count(), 1, 'Blue must keep its modified dot while editing Orange');
+    assert.equal(await mp.locator('.oms-hsl-other-dot').count(), 1, 'Spectrum should display pip for modified Blue tone');
+
+    // Return to Blue by clicking its region on the histogram -> exact picked target & edits preserved!
+    await mp.mouse.click(histBox.x + histBox.width * (225 / 360), histBox.y + histBox.height * 0.5);
+    await mp.waitForTimeout(100);
+    assert.equal(await mp.locator('.oms-hsl-swatch[data-band="blue"].is-active').count(), 1, 'Clicking blue histogram should re-select Blue');
+    assert.equal(await mp.locator('.oms-param-btn[data-param="sat"] .oms-param-val').textContent(), blueSatVal, 'Blue Sat must be preserved');
+    assert.equal(await mp.locator('.oms-param-btn[data-param="hue"] .oms-param-val').textContent(), blueHueVal, 'Blue Hue must be preserved');
+    const blueReadoutBack = await mp.locator('.oms-hsl-readout').textContent();
+    assert.equal(blueReadoutBack, await mp.locator('.oms-hsl-readout').textContent(), 'Blue readout should remain stable');
+    assert.ok(/Blue · 205° →/.test(blueReadoutBack || ''), `Expected preserved Blue target readout (~205° → ...), got ${blueReadoutBack}`);
     await mp.click('[data-cancel]');
 
     // Wheels

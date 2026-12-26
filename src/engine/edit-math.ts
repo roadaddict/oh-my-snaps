@@ -13,16 +13,56 @@ import type {
   ToneCurves,
 } from './types.ts';
 
-export const HSL_CHANNELS: readonly { id: HslChannelId; label: string; band: string; hex: string; hueDeg: number }[] = [
-  { id: 'red', label: 'Red', band: 'Red', hex: '#D64B42', hueDeg: 4 },
-  { id: 'orange', label: 'Orange', band: 'Orange', hex: '#E07F3E', hueDeg: 23 },
-  { id: 'yellow', label: 'Yellow', band: 'Yellow', hex: '#E5BF45', hueDeg: 52 },
-  { id: 'green', label: 'Green', band: 'Green', hex: '#54B761', hueDeg: 125 },
-  { id: 'aqua', label: 'Aqua', band: 'Aqua', hex: '#3D9F93', hueDeg: 176 },
-  { id: 'blue', label: 'Blue', band: 'Blue', hex: '#4472C4', hueDeg: 218 },
-  { id: 'purple', label: 'Purple', band: 'Purple', hex: '#7F56B8', hueDeg: 274 },
-  { id: 'magenta', label: 'Magenta', band: 'Magenta', hex: '#B84D84', hueDeg: 325 },
+export const HSL_CHANNELS: readonly {
+  id: HslChannelId;
+  label: string;
+  band: string;
+  hex: string;
+  hueDeg: number;
+  defaultRange: number;
+}[] = [
+  { id: 'red', label: 'Red', band: 'Red', hex: '#D64B42', hueDeg: 4, defaultRange: 22 },
+  { id: 'orange', label: 'Orange', band: 'Orange', hex: '#E07F3E', hueDeg: 23, defaultRange: 18 },
+  { id: 'yellow', label: 'Yellow', band: 'Yellow', hex: '#E5BF45', hueDeg: 52, defaultRange: 24 },
+  { id: 'green', label: 'Green', band: 'Green', hex: '#54B761', hueDeg: 125, defaultRange: 32 },
+  { id: 'aqua', label: 'Aqua', band: 'Aqua', hex: '#3D9F93', hueDeg: 176, defaultRange: 24 },
+  { id: 'blue', label: 'Blue', band: 'Blue', hex: '#4472C4', hueDeg: 218, defaultRange: 26 },
+  { id: 'purple', label: 'Purple', band: 'Purple', hex: '#7F56B8', hueDeg: 274, defaultRange: 28 },
+  { id: 'magenta', label: 'Magenta', band: 'Magenta', hex: '#B84D84', hueDeg: 325, defaultRange: 24 },
 ];
+
+const HSL_HUE_BOUNDS: Record<HslChannelId, readonly [number, number]> = {
+  red: [-19, 9],
+  orange: [-9, 14],
+  yellow: [-14, 36],
+  green: [-36, 25],
+  aqua: [-25, 21],
+  blue: [-21, 28],
+  purple: [-28, 25],
+  magenta: [-25, 19],
+};
+
+export function hueToNearestChannel(hueDeg: number): HslChannelId {
+  const norm = ((hueDeg % 360) + 360) % 360;
+  let best: HslChannelId = 'red';
+  let bestDist = 360;
+  for (const ch of HSL_CHANNELS) {
+    const d = angularHueDistance(norm, ch.hueDeg);
+    if (d < bestDist) {
+      bestDist = d;
+      best = ch.id;
+    }
+  }
+  return best;
+}
+
+export function clampHueToChannel(hueDeg: number, id: HslChannelId): number {
+  const spec = HSL_CHANNELS.find((c) => c.id === id) ?? HSL_CHANNELS[0];
+  const [lo, hi] = HSL_HUE_BOUNDS[id];
+  const delta = ((((hueDeg - spec.hueDeg) % 360) + 540) % 360) - 180;
+  const clamped = clamp(delta, lo, hi);
+  return Math.round(((spec.hueDeg + clamped) % 360 + 360) % 360) % 360;
+}
 
 export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -178,6 +218,24 @@ export function hydrateEditState(
       merged.hsl[ch.id] = { ...base.hsl[ch.id], ...partial.hsl[ch.id] };
     }
   }
+  const pc = merged.pointColor;
+  if (pc.active && (pc.hueShift || pc.satShift || pc.lumShift)) {
+    const chId = hueToNearestChannel(pc.targetHue);
+    const cur = merged.hsl[chId];
+    if (!cur.hue && !cur.saturation && !cur.luminance) {
+      merged.hsl[chId] = {
+        hue: pc.hueShift,
+        saturation: pc.satShift,
+        luminance: pc.lumShift,
+        targetHue: Math.round(((pc.targetHue % 360) + 360) % 360) % 360,
+        targetSat: pc.targetSat,
+        targetLum: pc.targetLum,
+        hex: pc.hex,
+        range: pc.range,
+      };
+      merged.pointColor = createDefaultPointColor();
+    }
+  }
   return merged;
 }
 
@@ -196,7 +254,10 @@ export function isHslModified(edits: EditState): boolean {
   }
   return HSL_CHANNELS.some((ch) => {
     const v = edits.hsl[ch.id];
-    return v.hue !== 0 || v.saturation !== 0 || v.luminance !== 0;
+    const hasShift = v.hue !== 0 || v.saturation !== 0 || v.luminance !== 0;
+    const hasTarget = v.targetHue !== undefined && angularHueDistance(v.targetHue, ch.hueDeg) >= 1;
+    const hasRange = v.range !== undefined && Math.abs(v.range - ch.defaultRange) >= 0.5;
+    return hasShift || hasTarget || hasRange;
   });
 }
 

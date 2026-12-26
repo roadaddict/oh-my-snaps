@@ -10,11 +10,15 @@ import {
 } from '../../src/engine/dehancer/film-chemistry.ts';
 import { DEHANCER_LOOKS } from '../../src/engine/dehancer/dehancer-looks.ts';
 import {
+  clampHueToChannel,
   constrainCropRect,
   createDefaultEditState,
   createHistory,
   getPresentState,
+  hueToNearestChannel,
+  hydrateEditState,
   isEditModified,
+  isHslModified,
   pushHistory,
   redoHistory,
   undoHistory,
@@ -22,6 +26,7 @@ import {
 import { bakeCurvesTex } from '../../src/engine/fxr-webgl.js';
 import { CORE_LOOKS, filterLooks } from '../../src/engine/looks-catalog.ts';
 import { parseCubeLut, parseXmpPreset } from '../../src/engine/lut-store.ts';
+import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
 
 test('All category strictly excludes Dehancer film stocks and includes full 135-look catalog', () => {
   assert.equal(CORE_LOOKS.length, 135, `Expected 135 calibrated original looks, got ${CORE_LOOKS.length}`);
@@ -160,4 +165,50 @@ test('parseXmpPreset extracts Lightroom basic adjustments', () => {
   assert.equal(look.recipeEdits?.exposure, 0.45);
   assert.equal(look.recipeEdits?.contrast, 18);
   assert.equal(look.recipeEdits?.grain, 22);
+});
+
+test('unified HSL helpers map hues accurately and clamp Red wraparound across 360/0', () => {
+  assert.equal(hueToNearestChannel(205), 'blue');
+  assert.equal(hueToNearestChannel(23), 'orange');
+  assert.equal(hueToNearestChannel(355), 'red');
+  assert.equal(hueToNearestChannel(2), 'red');
+
+  // Red territory spans [-19, +9] around 4° => [345..13]
+  assert.equal(clampHueToChannel(350, 'red'), 350);
+  assert.equal(clampHueToChannel(300, 'red'), 345);
+  assert.equal(clampHueToChannel(40, 'red'), 13);
+  assert.equal(clampHueToChannel(205, 'blue'), 205);
+  assert.equal(clampHueToChannel(160, 'blue'), 197);
+  assert.equal(clampHueToChannel(280, 'blue'), 246);
+});
+
+test('hydrateEditState migrates legacy single-slot pointColor into the nearest independent HSL tone', () => {
+  const hydrated = hydrateEditState({
+    pointColor: {
+      active: true,
+      targetHue: 205,
+      targetSat: 0.55,
+      targetLum: 0.5,
+      hex: '#3E8EC4',
+      range: 28,
+      hueShift: -43,
+      satShift: 31,
+      lumShift: 0,
+    },
+  });
+  assert.equal(hydrated.pointColor.active, false);
+  assert.equal(hydrated.hsl.blue.targetHue, 205);
+  assert.equal(hydrated.hsl.blue.hue, -43);
+  assert.equal(hydrated.hsl.blue.saturation, 31);
+  assert.equal(hydrated.hsl.blue.range, 28);
+  assert.equal(hydrated.hsl.orange.hue, 0);
+  assert.equal(isHslModified(hydrated), true);
+});
+
+test('pcWeight bypasses saturation-distance narrowing when s < 0 while keeping neutral protection', () => {
+  const wideRule = { h: 205 / 360, s: -1, range: 20, smoothness: 55 };
+  assert.equal(pcWeight(205 / 360, 0.0, wideRule), 0, 'Pure neutral gray stays protected');
+  assert.ok(pcWeight(205 / 360, 0.35, wideRule) > 0.9, 'Low-medium saturation included');
+  assert.ok(pcWeight(205 / 360, 0.95, wideRule) > 0.9, 'High saturation included');
+  assert.equal(pcWeight(25 / 360, 0.85, wideRule), 0, 'Opposite hue excluded');
 });

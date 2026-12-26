@@ -7,7 +7,7 @@ import {
   type FxrMaskInput,
   type FxrRenderParams,
 } from './fxr-webgl.js';
-import { HSL_CHANNELS, clamp } from './edit-math.ts';
+import { HSL_CHANNELS, angularHueDistance, clamp } from './edit-math.ts';
 import { getLookById } from './looks-catalog.ts';
 import { getPrintLutKey, loadBinaryLut, loadLookLut } from './lut-store.ts';
 import type { ColorWheelValue, EditState, FilmLook, HealSpot, MaskLayer } from './types.ts';
@@ -458,36 +458,61 @@ export class GpuEditEngine {
       hasPrint = !!this.lastPrintKey;
     }
 
-    // Bake HSL + Point Color 33^3 cube
+    // Bake unified 8-tone HSL + optional per-tone custom targetHue/range into 33^3 cube
     const hA: Record<string, number> = {};
     const sA: Record<string, number> = {};
     const lA: Record<string, number> = {};
+    const pts: PointColorRule[] = [];
     for (const ch of HSL_CHANNELS) {
       const v = edits.hsl[ch.id];
-      hA[ch.band] = v.hue * 0.9;
-      sA[ch.band] = v.saturation;
-      lA[ch.band] = v.luminance;
+      const hasShift = Boolean(v.hue || v.saturation || v.luminance);
+      const hasCustomTarget = v.targetHue !== undefined && angularHueDistance(v.targetHue, ch.hueDeg) >= 1;
+      const hasCustomRange = v.range !== undefined && Math.abs(v.range - ch.defaultRange) >= 0.5;
+      if (hasShift && (hasCustomTarget || hasCustomRange)) {
+        const tgtHue = v.targetHue ?? ch.hueDeg;
+        const tgtRange = v.range ?? ch.defaultRange;
+        pts.push({
+          enabled: true,
+          h: (((tgtHue % 360) + 360) % 360) / 360,
+          s: -1,
+          range: clamp(((tgtRange - 10.8) / 79.2) * 100, 0, 100),
+          smoothness: 55,
+          hue: v.hue * 2,
+          sat: v.saturation,
+          lum: v.luminance,
+        });
+        hA[ch.band] = 0;
+        sA[ch.band] = 0;
+        lA[ch.band] = 0;
+      } else {
+        hA[ch.band] = v.hue * 0.9;
+        sA[ch.band] = v.saturation;
+        lA[ch.band] = v.luminance;
+      }
     }
-    const pts: PointColorRule[] | null = edits.pointColor.active
-      ? [
-          {
-            enabled: true,
-            h: ((edits.pointColor.targetHue % 360) + 360) % 360 / 360,
-            s: edits.pointColor.targetSat,
-            range: clamp(((edits.pointColor.range - 12) / 48) * 100, 0, 100),
-            smoothness: 55,
-            hue: edits.pointColor.hueShift * 2,
-            sat: edits.pointColor.satShift,
-            lum: edits.pointColor.lumShift,
-          },
-        ]
-      : null;
+    // Backwards-compatible fallback for any unmigrated legacy pointColor edit
+    if (
+      edits.pointColor.active &&
+      (edits.pointColor.hueShift || edits.pointColor.satShift || edits.pointColor.lumShift)
+    ) {
+      pts.push({
+        enabled: true,
+        h: (((edits.pointColor.targetHue % 360) + 360) % 360) / 360,
+        s: edits.pointColor.targetSat,
+        range: clamp(((edits.pointColor.range - 12) / 48) * 100, 0, 100),
+        smoothness: 55,
+        hue: edits.pointColor.hueShift * 2,
+        sat: edits.pointColor.satShift,
+        lum: edits.pointColor.lumShift,
+      });
+    }
+    const ptsOrNull = pts.length > 0 ? pts : null;
 
-    const hslSig = `${opts.coarseHsl ? 'c' : 'f'}|${JSON.stringify([hA, sA, lA, pts])}`;
+    const hslSig = `${opts.coarseHsl ? 'c' : 'f'}|${JSON.stringify([hA, sA, lA, ptsOrNull])}`;
     if (hslSig !== this.lastHslSig) {
       let cube = this.hslMemo.get(hslSig);
       if (!cube) {
-        cube = bakeHslCube(hA, sA, lA, pts, 33, opts.coarseHsl ? 2 : 1);
+        cube = bakeHslCube(hA, sA, lA, ptsOrNull, 33, opts.coarseHsl ? 2 : 1);
         this.hslMemo.set(hslSig, cube);
         if (this.hslMemo.size > 6) {
           const oldest = this.hslMemo.keys().next().value;
