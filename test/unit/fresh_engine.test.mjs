@@ -6,7 +6,13 @@ import {
   applyFilmCompression,
   applySubtractiveDensity,
   bakeDehancerLut33,
+  bakeDehancerNegativeLut33,
+  bakePrintMediumLut33,
   evaluateHDCurve,
+  processChemicalPixel,
+  processNegativePixel,
+  processPrintMediumPixel,
+  resolveFilmGrainParams,
 } from '../../src/engine/dehancer/film-chemistry.ts';
 import { DEHANCER_LOOKS } from '../../src/engine/dehancer/dehancer-looks.ts';
 import {
@@ -24,8 +30,8 @@ import {
   undoHistory,
 } from '../../src/engine/edit-math.ts';
 import { bakeCurvesTex } from '../../src/engine/fxr-webgl.js';
-import { CORE_LOOKS, filterLooks } from '../../src/engine/looks-catalog.ts';
-import { parseCubeLut, parseXmpPreset } from '../../src/engine/lut-store.ts';
+import { CORE_LOOKS, filterLooks, ORIGINAL_LOOK } from '../../src/engine/looks-catalog.ts';
+import { parseCubeLut, parseXmpPreset, sampleLut33 } from '../../src/engine/lut-store.ts';
 import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
 
 test('All category strictly excludes Dehancer film stocks and includes full 135-look catalog', () => {
@@ -211,4 +217,137 @@ test('pcWeight bypasses saturation-distance narrowing when s < 0 while keeping n
   assert.ok(pcWeight(205 / 360, 0.35, wideRule) > 0.9, 'Low-medium saturation included');
   assert.ok(pcWeight(205 / 360, 0.95, wideRule) > 0.9, 'High saturation included');
   assert.equal(pcWeight(25 / 360, 0.85, wideRule), 0, 'Opposite hue excluded');
+});
+
+test('resolveFilmGrainParams derives stock-specific grainChroma (0 for B&W, scaled for slide/color)', () => {
+  const edits = { grain: 25, grainSize: 1.5, pushPull: 0, lookStrength: 100 };
+
+  for (const id of ['dehancer-double-x', 'dehancer-trix-400']) {
+    const look = DEHANCER_LOOKS.find((l) => l.id === id);
+    assert.ok(look, `Missing Dehancer B&W look ${id}`);
+    assert.equal(resolveFilmGrainParams(edits, look).chroma, 0, `${id} must use pure monochrome silver grain`);
+  }
+
+  for (const id of ['acros-100', 'ilford-hp5-plus-400']) {
+    const look = CORE_LOOKS.find((l) => l.id === id);
+    assert.ok(look, `Missing Core B&W look ${id}`);
+    assert.equal(resolveFilmGrainParams(edits, look).chroma, 0, `${id} must use pure monochrome silver grain`);
+  }
+
+  for (const id of ['dehancer-kodachrome-64', 'dehancer-velvia-50', 'dehancer-ektar-100']) {
+    const look = DEHANCER_LOOKS.find((l) => l.id === id);
+    assert.ok(look, `Missing Dehancer stock ${id}`);
+    const ch = resolveFilmGrainParams(edits, look).chroma;
+    assert.ok(ch > 0.3 && ch < 0.6, `${id} expected intermediate chroma (0.3..0.6), got ${ch}`);
+  }
+
+  for (const look of [
+    DEHANCER_LOOKS.find((l) => l.id === 'dehancer-gold-200'),
+    DEHANCER_LOOKS.find((l) => l.id === 'dehancer-cinestill-800t'),
+    ORIGINAL_LOOK,
+    CORE_LOOKS.find((l) => l.id === 'portra-400'),
+  ]) {
+    assert.ok(look, 'Expected color look to exist');
+    assert.equal(resolveFilmGrainParams(edits, look).chroma, 1, `${look.id} should use full color grain chroma`);
+  }
+});
+
+test('split Dehancer negative and print stages compose identically to processChemicalPixel and cache cleanly', () => {
+  const v500 = DEHANCER_LOOKS.find((l) => l.id === 'dehancer-vision3-500t');
+  assert.ok(v500?.chemistry, 'Vision3 500T must define chemistry profile');
+
+  const samples = [
+    [0.12, 0.12, 0.12],
+    [0.45, 0.32, 0.25],
+    [0.2, 0.58, 0.72],
+    [0.86, 0.78, 0.65],
+  ];
+  for (const [r, g, b] of samples) {
+    const full = processChemicalPixel(r, g, b, v500.chemistry, 0.85, {
+      filmPush: 0.5,
+      colorDensity: 20,
+      filmCompression: 15,
+    });
+    const neg = processNegativePixel(r, g, b, v500.chemistry, 0.85, {
+      filmPush: 0.5,
+      colorDensity: 20,
+      filmCompression: 15,
+    });
+    const composed = processPrintMediumPixel(neg[0], neg[1], neg[2], v500.chemistry.printMedium, 0.85);
+    for (let k = 0; k < 3; k++) {
+      assert.ok(Math.abs(full[k] - composed[k]) < 1e-6, `Stage mismatch on channel ${k}: ${full[k]} vs ${composed[k]}`);
+    }
+  }
+
+  const negA = bakeDehancerNegativeLut33(v500.id, v500.chemistry, {
+    filmPush: 0.5,
+    colorDensity: 20,
+    printMediumOverride: 'kodak-2383',
+  });
+  const negB = bakeDehancerNegativeLut33(v500.id, v500.chemistry, {
+    filmPush: 0.5,
+    colorDensity: 20,
+    printMediumOverride: 'linear-scan',
+  });
+  assert.equal(negA.length, 33 * 33 * 33 * 3);
+  assert.equal(negA, negB, 'Negative LUT cache key must ignore print medium override');
+
+  const print2383 = bakePrintMediumLut33('kodak-2383');
+  const printScan = bakePrintMediumLut33('linear-scan');
+  assert.equal(print2383, bakePrintMediumLut33('kodak-2383'), 'Print LUT should be cached');
+  assert.notEqual(print2383, printScan, 'Distinct print media must produce distinct cached LUTs');
+
+  const sh2383 = sampleLut33(print2383, 0.15, 0.15, 0.15);
+  const hi2383 = sampleLut33(print2383, 0.85, 0.85, 0.85);
+  assert.ok(sh2383[2] > sh2383[0], 'Kodak 2383 shadows should split cool (B > R)');
+  assert.ok(hi2383[0] > hi2383[2], 'Kodak 2383 highlights should split warm (R > B)');
+
+  const midScan = sampleLut33(printScan, 0.5, 0.5, 0.5);
+  assert.ok(Math.abs(midScan[0] - midScan[1]) < 1e-5 && Math.abs(midScan[1] - midScan[2]) < 1e-5, 'Linear Scan print must stay neutral on neutral input');
+
+  // Verify split 33^3 LUT composition matches direct 6-stage processChemicalPixel within trilinear tolerance
+  for (const [r, g, b] of samples) {
+    const direct = processChemicalPixel(r, g, b, v500.chemistry, 1, {
+      filmPush: 0.5,
+      colorDensity: 20,
+    });
+    const nr = sampleLut33(negA, r, g, b);
+    const split = sampleLut33(print2383, nr[0], nr[1], nr[2]);
+    for (let k = 0; k < 3; k++) {
+      assert.ok(Math.abs(direct[k] - split[k]) < 0.02, `Split LUT delta too large on channel ${k}: ${direct[k]} vs ${split[k]}`);
+    }
+  }
+});
+
+test('resolveFilmGrainParams couples developer pushPull smoothly to grain amount and size without jumping format', () => {
+  const v500 = DEHANCER_LOOKS.find((l) => l.id === 'dehancer-vision3-500t');
+  assert.ok(v500, 'Vision3 500T must exist');
+
+  // Both Dehancer defaultGrain (22) and user grain (30) on ORIGINAL_LOOK
+  const cases = [
+    { look: v500, grain: 0, base: 22 },
+    { look: ORIGINAL_LOOK, grain: 30, base: 30 },
+  ];
+  for (const { look, grain, base } of cases) {
+    const pull = resolveFilmGrainParams({ grain, grainSize: 1.5, pushPull: -2, lookStrength: 100 }, look);
+    const norm = resolveFilmGrainParams({ grain, grainSize: 1.5, pushPull: 0, lookStrength: 100 }, look);
+    const push = resolveFilmGrainParams({ grain, grainSize: 1.5, pushPull: 2, lookStrength: 100 }, look);
+
+    assert.equal(norm.enabled, true);
+    assert.equal(norm.amount, base);
+    assert.ok(Math.abs(norm.size - 1.5 * 3.33) < 1e-6);
+    assert.equal(pull.format, norm.format);
+    assert.equal(push.format, norm.format);
+    assert.ok(pull.amount < norm.amount && norm.amount < push.amount, 'Grain amount must scale monotonically with pushPull');
+    assert.ok(pull.size < norm.size && norm.size < push.size, 'Grain clump size must scale monotonically with pushPull');
+    assert.ok(Math.abs(push.amount / norm.amount - Math.pow(1.22, 2)) < 1e-4);
+    assert.ok(Math.abs(pull.amount / norm.amount - Math.pow(1.22, -2)) < 1e-4);
+    assert.ok(Math.abs(push.size / norm.size - Math.pow(1.14, 2)) < 1e-4);
+    assert.ok(Math.abs(pull.size / norm.size - Math.pow(1.14, -2)) < 1e-4);
+  }
+
+  // Zero grain on Original stays disabled even when pushed +2 EV
+  const off = resolveFilmGrainParams({ grain: 0, grainSize: 1.5, pushPull: 2, lookStrength: 100 }, ORIGINAL_LOOK);
+  assert.equal(off.enabled, false);
+  assert.equal(off.amount, 0);
 });

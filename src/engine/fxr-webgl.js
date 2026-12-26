@@ -1698,11 +1698,18 @@ void main(){
     vec2 guv=uvOff+uv*uvScale;          // global image uv (continuous across tiles / 1:1 loupe)
     vec2 P=guv*grFreq+vec2(seed);       // grFreq = clump-cells across the image (fixed-pixel grain)
     float nS=vnoise(P);                  // shared luminance-correlated component
-    vec3 nC=vec3(vnoise(P+11.1),vnoise(P+23.7),vnoise(P+37.3));  // per-channel independent
     vec3 v=clamp(res,0.,1.);
-    vec3 gate=1.0-smoothstep(vec3(grHi.x),vec3(grHi.y),v);       // grain rolls off in highlights
-    vec3 sig=grA*grK*pow(v,vec3(grPowG))*gate;
-    res+=(grWi*nC+grWs*nS)*sig;          // mix preserves unit variance, gives the measured ~0.4 corr
+    if(grWi<0.001){
+      float lv=dot(v,vec3(0.2126,0.7152,0.0722));
+      float lgate=1.0-smoothstep(grHi.x,grHi.y,lv);
+      float lsig=grA*grK.g*pow(lv,grPowG)*lgate;
+      res+=vec3(nS*lsig);
+    }else{
+      vec3 nC=vec3(vnoise(P+11.1),vnoise(P+23.7),vnoise(P+37.3));  // per-channel independent
+      vec3 gate=1.0-smoothstep(vec3(grHi.x),vec3(grHi.y),v);       // grain rolls off in highlights
+      vec3 sig=grA*grK*pow(v,vec3(grPowG))*gate;
+      res+=(grWi*nC+grWs*nS)*sig;          // mix preserves unit variance, gives the measured ~0.4 corr
+    }
   }
   // ---- FILM ARTIFACTS — negative defects, applied BEFORE the print (like grain). All coords are
   //      IMAGE-RELATIVE (q = fraction of image height, aspect-corrected) so the preview, the 1:1
@@ -1755,7 +1762,7 @@ void main(){
   }
   // ---- print profile (Kodak/Fuji): 2nd 3D LUT applied AFTER film + halation + GRAIN — Dehancer
   //      order (negative+grain → print), so the print stock modulates the grain as on real film.
-  if(usePrint>.5){float psc=32./33.,pof=.5/33.;res=texture(printLut,clamp(res,0.,1.)*psc+pof).rgb;}
+  if(usePrint>0.001){float psc=32./33.,pof=.5/33.;vec3 pr=texture(printLut,clamp(res,0.,1.)*psc+pof).rgb;res=mix(res,pr,usePrint);}
   // SATURATION / VIBRANCE applied AFTER the print stage (matches Dehancer's grade-after-print
   // order). Moving them here means desaturating actually neutralizes the print's neutral tint
   // (print maps grey -> a warm/cool cast; pulling saturation to 0 must collapse the PRINTED
@@ -2764,8 +2771,9 @@ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     const cp=this.progs.comp,ul=k=>gl.getUniformLocation(cp,k);
     // Print profile: bind the print 3D LUT on its own texture unit (after the 4 2D maps).
     const prOn=!!(P.print&&this.printTx);
+    const prMix=prOn?(P.printMix!=null?Math.max(0,Math.min(1,P.printMix)):1):0;
     gl.activeTexture(gl.TEXTURE0+4);gl.bindTexture(gl.TEXTURE_3D,prOn?this.printTx:this.lutTx);
-    gl.uniform1i(ul('printLut'),4);gl.uniform1f(ul('usePrint'),prOn?1:0);
+    gl.uniform1i(ul('printLut'),4);gl.uniform1f(ul('usePrint'),prMix);
     gl.uniform1f(ul('useTonemap'),tonemapOn?1:0); // ROADMAP.md R1 — see getFXParams' comment and render()'s tonemapOn
     // ROADMAP.md R2/R4 — 0=BT.2390 (default), 1=AgX, 2=native film-stock shoulder. Was
     // `P.tonemapStyle?1:0` (a boolean coercion) before R4 — harmless while only 0/1 existed, but
@@ -2805,12 +2813,19 @@ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
      // their FULL amplitude, while the export viewed at that size averages them — so Fit showed grain ~2.3x stronger than the
      // export does at the same size. Attenuate by (export px per render px)^-0.8 — fitted at two Fit widths (3x: 0.42, 5x: 0.27) so Fit matches a box-downsampled export (test/zoom_effect_parity.mjs).
      const grDown=(opts&&opts.truncRefW>0)?opts.truncRefW/Math.max(1,w/uvSx):1,grAtt=grDown>1?Math.pow(grDown,-((typeof window!=='undefined'&&window.__grAttP!=null)?window.__grAttP:0.8)):1;
+     const grChroma=(P.grain&&P.grain.chroma!=null)?Math.max(0,Math.min(1,P.grain.chroma)):1;
+     const kMono=0.2126*G.kR+0.7152*G.kG+0.0722*G.kB;
+     const kR=kMono+(G.kR-kMono)*grChroma;
+     const kG=kMono+(G.kG-kMono)*grChroma;
+     const kB=kMono+(G.kB-kMono)*grChroma;
+     const grWi=grChroma<=1e-4?0:G.wi*Math.sqrt(grChroma);
+     const grWs=Math.sqrt(Math.max(0,1-grWi*grWi));
      gl.uniform1f(ul('grA'),grA*grAtt);
      gl.uniform1f(ul('grFreq'),grFreq);
-     gl.uniform3f(ul('grK'),G.kR,G.kG,G.kB);
+     gl.uniform3f(ul('grK'),kR,kG,kB);
      gl.uniform1f(ul('grPowG'),G.powG);
      gl.uniform2f(ul('grHi'),G.hiLo,G.hiHi);
-     gl.uniform1f(ul('grWi'),G.wi);gl.uniform1f(ul('grWs'),G.ws);}
+     gl.uniform1f(ul('grWi'),grWi);gl.uniform1f(ul('grWs'),grWs);}
     // FILM ARTIFACTS (dust/scratches/light leak) — image-relative coords + a stable per-image
     // seed (fxState.artSeed via P.artifacts.seed) so preview, loupe, tiles and export all match.
     {const AR=P.artifacts||{},aOn=AR.enabled?1:0;

@@ -44,6 +44,7 @@ export interface FxrRenderParams {
   lut?: boolean;
   lutMix?: number;
   print?: boolean;
+  printMix?: number;
   input?: string;
   hlg?: { enabled: boolean; lw?: number };
   curves?: boolean;
@@ -111,6 +112,7 @@ export interface FxrRenderParams {
     amount: number;
     size: number;
     format: '8mm' | '16mm' | '35mm' | '65mm';
+    chroma?: number;
   };
   artifacts?: {
     enabled: boolean;

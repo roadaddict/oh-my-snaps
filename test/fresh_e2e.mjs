@@ -399,6 +399,100 @@ async function run() {
     await assertNoVernierOverlap(mp, 'mobile-film');
     await maybeShot(mp, 'v2-m-film.png');
 
+    // WebGL2 grain & Dehancer post-grain print pipeline verification
+    const sampleStagePixels = async () => mp.evaluate(() => {
+      const src = document.querySelector('.oms-stage-canvas');
+      if (!(src instanceof HTMLCanvasElement) || src.width === 0 || src.height === 0) return null;
+      const w = Math.min(256, src.width);
+      const h = Math.min(256, src.height);
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(src, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+      const samples = [];
+      for (let y = Math.floor(h * 0.15); y < Math.floor(h * 0.85); y += 8) {
+        for (let x = Math.floor(w * 0.15); x < Math.floor(w * 0.85); x += 8) {
+          const i = (y * w + x) * 4;
+          samples.push([data[i], data[i + 1], data[i + 2]]);
+        }
+      }
+      return samples;
+    });
+
+    // Gap 1 E2E: Dehancer Tri-X 400 at 100% strength + high grain must produce strictly monochrome silver-halide grain
+    await mp.click('[data-tab="looks"]');
+    await mp.click('[data-look-cat="dehancer"]');
+    await mp.waitForSelector('[data-look-id="dehancer-trix-400"]');
+    await mp.click('[data-look-id="dehancer-trix-400"]');
+    await mp.waitForTimeout(100);
+    await mp.click('[data-look-id="dehancer-trix-400"]'); // open Look Strength sub-sheet
+    await mp.waitForSelector('.oms-vernier');
+    await mp.focus('.oms-vernier');
+    await mp.keyboard.press('End'); // set lookStrength to 100%
+    await mp.click('[data-done]');
+    await mp.waitForTimeout(120);
+
+    await mp.click('[data-tab="film"]');
+    await mp.waitForSelector('.oms-film-panel');
+    await mp.click('.oms-film-panel [data-param="grain"]');
+    await mp.focus('.oms-film-panel .oms-vernier');
+    await mp.keyboard.press('End'); // raise grain to 100
+    await mp.waitForTimeout(300);
+
+    const trixSamples = await sampleStagePixels();
+    assert.ok(trixSamples && trixSamples.length > 50, 'Expected WebGL2 pixel readback samples for Tri-X 400');
+    let maxChromaDelta = 0;
+    let lumaSum = 0;
+    let lumaSqSum = 0;
+    for (const [r, g, b] of trixSamples) {
+      maxChromaDelta = Math.max(maxChromaDelta, Math.abs(r - g), Math.abs(g - b), Math.abs(r - b));
+      const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      lumaSum += y;
+      lumaSqSum += y * y;
+    }
+    const mean = lumaSum / trixSamples.length;
+    const variance = lumaSqSum / trixSamples.length - mean * mean;
+    assert.ok(variance > 25, `Expected visible grain/image variance on Tri-X 400, got ${variance.toFixed(2)}`);
+    assert.ok(maxChromaDelta <= 2, `Tri-X 400 grain must stay monochrome (max |c1-c2| <= 2), got ${maxChromaDelta}`);
+
+    // Gap 2 E2E: Dehancer Vision3 500T post-grain print LUT switching (Auto 2383 vs Scan) must visibly alter pixels
+    await mp.click('[data-tab="looks"]');
+    await mp.waitForSelector('[data-look-id="dehancer-vision3-500t"]');
+    await mp.click('[data-look-id="dehancer-vision3-500t"]');
+    await mp.waitForTimeout(250);
+    await mp.click('[data-tab="film"]');
+    await mp.waitForSelector('.oms-film-panel [data-print="auto"]');
+    await mp.click('.oms-film-panel [data-print="auto"]');
+    await mp.waitForTimeout(250);
+    const v500Auto = await sampleStagePixels();
+    await mp.click('.oms-film-panel [data-print="linear-scan"]');
+    await mp.waitForTimeout(250);
+    const v500Scan = await sampleStagePixels();
+    assert.ok(v500Auto && v500Scan && v500Auto.length === v500Scan.length, 'Expected matching Vision3 sample counts');
+    let printDiffSum = 0;
+    for (let i = 0; i < v500Auto.length; i++) {
+      printDiffSum +=
+        Math.abs(v500Auto[i][0] - v500Scan[i][0]) +
+        Math.abs(v500Auto[i][1] - v500Scan[i][1]) +
+        Math.abs(v500Auto[i][2] - v500Scan[i][2]);
+    }
+    const meanPrintDiff = printDiffSum / (v500Auto.length * 3);
+    assert.ok(meanPrintDiff > 1.5, `Expected Dehancer printLUT switch (2383 vs Scan) to change pixels, got avg delta ${meanPrintDiff.toFixed(2)}`);
+
+    // Clean up Film Lab & Look selection before subsequent checks
+    await mp.click('.oms-film-panel [data-print="auto"]');
+    const filmReset = mp.locator('.oms-film-panel .oms-param-reset');
+    if (await filmReset.isVisible()) await filmReset.click();
+    await mp.waitForTimeout(120);
+    await mp.click('[data-tab="looks"]');
+    await mp.click('[data-look-cat="all"]');
+    await mp.waitForSelector('[data-look-id="classic-chrome"]');
+    await mp.click('[data-look-id="classic-chrome"]');
+    await mp.waitForTimeout(150);
+
     // Crop (NO Straighten / Skew)
     await mp.click('[data-tab="crop"]');
     await mp.waitForSelector('.oms-crop-panel');

@@ -1,5 +1,5 @@
 import { SZ } from '../fxr-webgl.js';
-import type { FilmChemicalProfile, PrintMediumId } from '../types.ts';
+import type { EditState, FilmChemicalProfile, FilmFormatId, FilmLook, PrintMediumId } from '../types.ts';
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -195,15 +195,15 @@ export interface ChemicalPipelineOptions {
 }
 
 /**
- * Evaluates the full 6-stage Dehancer photochemical pixel pipeline for one sRGB pixel [0..1]:
+ * Evaluates Stages 1-5 of the Dehancer photochemical pixel pipeline (negative emulsion only,
+ * before optical print paper/film stage):
  * 1. sRGB -> Scene-Linear + Developer Push/Pull
  * 2. 3x3 Spectral Dye-Coupler Matrix (blended by lookStrength)
  * 3. Film Highlight Compression
  * 4. Linear -> Display log-like space + Subtractive CMY Color Density
  * 5. Per-channel H&D Characteristic Curve (toe / gamma / shoulder + crossover) + panchromatic B&W weights
- * 6. Optical Print Medium stage (Kodak 2383 / Endura / Fuji 3513 / Linear Scan)
  */
-export function processChemicalPixel(
+export function processNegativePixel(
   rIn: number,
   gIn: number,
   bIn: number,
@@ -217,20 +217,12 @@ export function processChemicalPixel(
   const ls = clamp01(lookStrength);
 
   const hasProfile = Boolean(profile && ls > 0.001);
-  const printOverride = options.printMediumOverride ?? 'auto';
-  const activePrintId: Exclude<PrintMediumId, 'auto'> | null =
-    printOverride !== 'auto'
-      ? printOverride
-      : hasProfile && profile
-        ? profile.printMedium
-        : null;
 
   if (
     !hasProfile &&
     Math.abs(push) < 0.005 &&
     userDensity < 0.005 &&
-    userComp < 0.005 &&
-    !activePrintId
+    userComp < 0.005
   ) {
     return [rIn, gIn, bIn];
   }
@@ -271,13 +263,9 @@ export function processChemicalPixel(
     b = b * (1 - ls) + mono * ls;
   }
 
-  // Stage 4: Subtractive CMY Dye Density
-  const printSpec = activePrintId ? PRINT_MEDIUMS[activePrintId] : null;
-  const printWeight = printOverride !== 'auto' ? 1 : ls;
+  // Stage 4: Subtractive CMY Dye Density (negative only)
   const totalDensity = clamp01(
-    (hasProfile && profile ? profile.density * ls : 0) +
-      userDensity * 0.85 +
-      (printSpec ? printSpec.densityBoost * printWeight * 0.55 : 0),
+    (hasProfile && profile ? profile.density * ls : 0) + userDensity * 0.85,
   );
   if (totalDensity > 0.005) {
     [r, g, b] = applySubtractiveDensity(r, g, b, totalDensity);
@@ -288,14 +276,9 @@ export function processChemicalPixel(
   const baseGamma =
     1 +
     (hasProfile && profile ? (profile.gamma - 1) * ls : 0) +
-    pushGammaDelta +
-    (printSpec ? (printSpec.gamma - 1) * printWeight * 0.65 : 0);
-  const baseToe =
-    (hasProfile && profile ? profile.toe * ls : 0) +
-    (printSpec ? printSpec.toe * printWeight * 0.5 : 0);
-  const baseShoulder =
-    (hasProfile && profile ? profile.shoulder * ls : 0) +
-    (printSpec ? printSpec.shoulder * printWeight * 0.5 : 0);
+    pushGammaDelta;
+  const baseToe = hasProfile && profile ? profile.toe * ls : 0;
+  const baseShoulder = hasProfile && profile ? profile.shoulder * ls : 0;
 
   const chToe = hasProfile && profile?.channelToe ? profile.channelToe : [0, 0, 0];
   const chSh = hasProfile && profile?.channelShoulder ? profile.channelShoulder : [0, 0, 0];
@@ -313,17 +296,80 @@ export function processChemicalPixel(
     b = evaluateHDCurve(b, Math.max(0, baseToe + chToe[2] * ls), baseGamma, Math.max(0, baseShoulder + chSh[2] * ls));
   }
 
-  // Stage 6: Optical Print Paper / Print Film Split Chromatic Response
-  if (printSpec && printWeight > 0.005) {
-    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const shW = (1 - lum) * (1 - lum) * printWeight;
-    const hiW = lum * lum * printWeight;
-    r = clamp01(r + printSpec.shadowSplit[0] * shW + printSpec.highlightSplit[0] * hiW);
-    g = clamp01(g + printSpec.shadowSplit[1] * shW + printSpec.highlightSplit[1] * hiW);
-    b = clamp01(b + printSpec.shadowSplit[2] * shW + printSpec.highlightSplit[2] * hiW);
+  return [r, g, b];
+}
+
+/**
+ * Evaluates Stage 6 optical print paper / print film transformation only:
+ * print dye density boost, print H&D characteristic curve, and shadow/highlight split tinting.
+ * Designed to run AFTER negative grain/halation so the print stock modulates grain authentically.
+ */
+export function processPrintMediumPixel(
+  rIn: number,
+  gIn: number,
+  bIn: number,
+  printId: Exclude<PrintMediumId, 'auto'>,
+  weight = 1,
+): [number, number, number] {
+  const w = clamp01(weight);
+  if (w <= 0.005) return [clamp01(rIn), clamp01(gIn), clamp01(bIn)];
+
+  const printSpec = PRINT_MEDIUMS[printId];
+  let r = clamp01(rIn);
+  let g = clamp01(gIn);
+  let b = clamp01(bIn);
+
+  const pDensity = clamp01(printSpec.densityBoost * w * 0.55);
+  if (pDensity > 0.005) {
+    [r, g, b] = applySubtractiveDensity(r, g, b, pDensity);
   }
 
+  const pGamma = 1 + (printSpec.gamma - 1) * w * 0.65;
+  const pToe = printSpec.toe * w * 0.5;
+  const pShoulder = printSpec.shoulder * w * 0.5;
+  if (Math.abs(pGamma - 1) > 0.003 || pToe > 0.002 || pShoulder > 0.002) {
+    r = evaluateHDCurve(r, pToe, pGamma, pShoulder);
+    g = evaluateHDCurve(g, pToe, pGamma, pShoulder);
+    b = evaluateHDCurve(b, pToe, pGamma, pShoulder);
+  }
+
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const shW = (1 - lum) * (1 - lum) * w;
+  const hiW = lum * lum * w;
+  r = clamp01(r + printSpec.shadowSplit[0] * shW + printSpec.highlightSplit[0] * hiW);
+  g = clamp01(g + printSpec.shadowSplit[1] * shW + printSpec.highlightSplit[1] * hiW);
+  b = clamp01(b + printSpec.shadowSplit[2] * shW + printSpec.highlightSplit[2] * hiW);
+
   return [r, g, b];
+}
+
+/**
+ * Evaluates the full 6-stage Dehancer photochemical pixel pipeline for one sRGB pixel [0..1]
+ * by composing negative Stages 1-5 with optical print Stage 6.
+ */
+export function processChemicalPixel(
+  rIn: number,
+  gIn: number,
+  bIn: number,
+  profile: FilmChemicalProfile | null,
+  lookStrength: number,
+  options: ChemicalPipelineOptions = {},
+): [number, number, number] {
+  const ls = clamp01(lookStrength);
+  const hasProfile = Boolean(profile && ls > 0.001);
+  const printOverride = options.printMediumOverride ?? 'auto';
+  const activePrintId: Exclude<PrintMediumId, 'auto'> | null =
+    printOverride !== 'auto'
+      ? printOverride
+      : hasProfile && profile
+        ? profile.printMedium
+        : null;
+
+  const [nr, ng, nb] = processNegativePixel(rIn, gIn, bIn, profile, lookStrength, options);
+  if (!activePrintId) return [nr, ng, nb];
+
+  const printWeight = printOverride !== 'auto' ? 1 : ls;
+  return processPrintMediumPixel(nr, ng, nb, activePrintId, printWeight);
 }
 
 /**
@@ -335,14 +381,65 @@ export function silverHalideLuminanceWeight(lumNorm: number): number {
   return clamp01(Math.pow(l, 0.72) * Math.pow(1 - l, 0.95) * 3.15);
 }
 
-// LRU cache for baked 33^3 Dehancer LUTs (each ~430KB Float32Array)
+export interface ResolvedGrainParams {
+  enabled: boolean;
+  amount: number;
+  size: number;
+  format: FilmFormatId;
+  chroma: number;
+}
+
+export function grainFormatFromSize(size: number): FilmFormatId {
+  if (size <= 1.1) return '65mm';
+  if (size <= 1.7) return '35mm';
+  if (size <= 2.4) return '16mm';
+  return '8mm';
+}
+
+/**
+ * Resolves stock-specific grain chromaticity, intensity, and clump size coupled smoothly
+ * to developer Push/Pull (-2..+2 EV) without discrete film-format step jumps.
+ */
+export function resolveFilmGrainParams(
+  edits: Pick<EditState, 'grain' | 'grainSize' | 'pushPull' | 'lookStrength'>,
+  look: FilmLook,
+): ResolvedGrainParams {
+  const chroma = look.chemistry
+    ? clamp01(look.chemistry.grainChroma / 0.34)
+    : look.category === 'bw'
+      ? 0
+      : 1;
+  const baseAmount = look.chemistry
+    ? Math.max(edits.grain, (look.defaultGrain ?? 0) * clamp01(edits.lookStrength / 100))
+    : edits.grain;
+  const format = grainFormatFromSize(edits.grainSize);
+
+  if (baseAmount <= 0) {
+    return {
+      enabled: false,
+      amount: 0,
+      size: edits.grainSize * 3.33,
+      format,
+      chroma,
+    };
+  }
+
+  const push = Math.max(-2, Math.min(2, edits.pushPull || 0));
+  const amount = Math.max(0, Math.min(100, baseAmount * Math.pow(1.22, push)));
+  const size = Math.max(2.0, Math.min(14.0, edits.grainSize * 3.33 * Math.pow(1.14, push)));
+  return { enabled: amount > 0, amount, size, format, chroma };
+}
+
+// LRU caches for baked 33^3 Dehancer LUTs (each ~430KB Float32Array)
 const BAKED_CACHE_MAX = 24;
 const bakedCache = new Map<string, Float32Array>();
+const printLutCache = new Map<Exclude<PrintMediumId, 'auto'>, Float32Array>();
 const S2 = SZ * SZ;
 
 /**
  * Bakes the full 6-stage Dehancer photochemical pipeline into a 33^3 Float32Array LUT
- * packed in FXR's exact li(r, g, b) = (r * 1089 + g * 33 + b) * 3 layout for real-time WebGL2 upload.
+ * packed in FXR's exact li(r, g, b) = (r * 1089 + g * 33 + b) * 3 layout.
+ * Used for single-LUT callers (Look thumbnails).
  */
 export function bakeDehancerLut33(
   profileId: string,
@@ -392,5 +489,89 @@ export function bakeDehancerLut33(
     if (first) bakedCache.delete(first);
     else break;
   }
+  return lut;
+}
+
+/**
+ * Bakes ONLY Stages 1-5 (negative emulsion, excluding optical print medium) into a 33^3 Float32Array LUT
+ * so WebGL2 can apply halation, bloom, and film grain BEFORE the Stage 6 optical print LUT.
+ */
+export function bakeDehancerNegativeLut33(
+  profileId: string,
+  profile: FilmChemicalProfile,
+  options: ChemicalPipelineOptions = {},
+): Float32Array {
+  const push = Number((options.filmPush ?? 0).toFixed(2));
+  const density = Math.round(options.colorDensity ?? 0);
+  const comp = Math.round(options.filmCompression ?? 0);
+  const cacheKey = `${profileId}|neg|${push}|${density}|${comp}`;
+
+  const hit = bakedCache.get(cacheKey);
+  if (hit) {
+    bakedCache.delete(cacheKey);
+    bakedCache.set(cacheKey, hit);
+    return hit;
+  }
+
+  const lut = new Float32Array(SZ * SZ * SZ * 3);
+  const inv = 1 / (SZ - 1);
+  const opts: ChemicalPipelineOptions = {
+    filmPush: push,
+    colorDensity: density,
+    filmCompression: comp,
+  };
+
+  for (let r = 0; r < SZ; r++) {
+    const rf = r * inv;
+    for (let g = 0; g < SZ; g++) {
+      const gf = g * inv;
+      for (let b = 0; b < SZ; b++) {
+        const bf = b * inv;
+        const [or, og, ob] = processNegativePixel(rf, gf, bf, profile, 1, opts);
+        const i = (r * S2 + g * SZ + b) * 3;
+        lut[i] = or;
+        lut[i + 1] = og;
+        lut[i + 2] = ob;
+      }
+    }
+  }
+
+  bakedCache.set(cacheKey, lut);
+  while (bakedCache.size > BAKED_CACHE_MAX) {
+    const first = bakedCache.keys().next().value;
+    if (first) bakedCache.delete(first);
+    else break;
+  }
+  return lut;
+}
+
+/**
+ * Bakes Stage 6 optical print medium (Kodak 2383 / Endura / Fuji 3513 / Linear Scan)
+ * into a dedicated cached 33^3 Float32Array LUT (max 4 entries, never evicted by negative LUTs).
+ */
+export function bakePrintMediumLut33(
+  printId: Exclude<PrintMediumId, 'auto'>,
+): Float32Array {
+  const hit = printLutCache.get(printId);
+  if (hit) return hit;
+
+  const lut = new Float32Array(SZ * SZ * SZ * 3);
+  const inv = 1 / (SZ - 1);
+  for (let r = 0; r < SZ; r++) {
+    const rf = r * inv;
+    for (let g = 0; g < SZ; g++) {
+      const gf = g * inv;
+      for (let b = 0; b < SZ; b++) {
+        const bf = b * inv;
+        const [or, og, ob] = processPrintMediumPixel(rf, gf, bf, printId, 1);
+        const i = (r * S2 + g * SZ + b) * 3;
+        lut[i] = or;
+        lut[i + 1] = og;
+        lut[i + 2] = ob;
+      }
+    }
+  }
+
+  printLutCache.set(printId, lut);
   return lut;
 }
