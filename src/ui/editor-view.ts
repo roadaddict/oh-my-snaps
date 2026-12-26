@@ -2,10 +2,11 @@ import { decodeBlobToDisplay, downscaleToWorkingCanvas } from '../engine/decoder
 import {
   HSL_CHANNELS,
   cloneEditState,
+  cloneHistory,
   createDefaultEditState,
-  createHistory,
   getPresentState,
   hueToNearestChannel,
+  hydrateHistory,
   isCropModified,
   jumpHistory,
   pushHistory,
@@ -49,7 +50,7 @@ export interface EditorCallbacks {
   getFavouriteLookIds: () => string[];
   hasCopiedEdits: () => boolean;
   onBack: () => void;
-  onSaveEdits: (photoId: string, edits: EditState) => Promise<void>;
+  onSaveEdits: (photoId: string, edits: EditState, history: HistoryState) => Promise<void>;
   onToggleFavouritePhoto: (photoId: string) => Promise<void>;
   onToggleFavouriteLook: (lookId: string) => void;
   onSaveUserLook: (look: FilmLook) => void;
@@ -73,8 +74,8 @@ export function mountEditorView(
   cb: EditorCallbacks,
 ): { dispose: () => void } {
   const photo = cb.photo;
-  let history: HistoryState = createHistory(photo.edits);
-  let workingEdits: EditState = cloneEditState(photo.edits);
+  let history: HistoryState = hydrateHistory(photo.history, photo.edits, photo.width, photo.height);
+  let workingEdits: EditState = cloneEditState(getPresentState(history));
   let snapshotBeforeSub: EditState | null = null;
 
   let activeTab: EditorTab = 'looks';
@@ -289,8 +290,11 @@ export function mountEditorView(
   const scheduleSave = () => {
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => {
-      photo.edits = cloneEditState(workingEdits);
-      void cb.onSaveEdits(photo.id, photo.edits);
+      const editsSnap = cloneEditState(workingEdits);
+      const histSnap = cloneHistory(history);
+      photo.edits = editsSnap;
+      photo.history = histSnap;
+      void cb.onSaveEdits(photo.id, editsSnap, histSnap);
     }, 220);
   };
 
@@ -826,8 +830,15 @@ export function mountEditorView(
     const act = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tb]')?.dataset.tb;
     if (!act) return;
     if (act === 'back') {
-      photo.edits = cloneEditState(workingEdits);
-      void cb.onSaveEdits(photo.id, photo.edits).finally(() => cb.onBack());
+      clearTimeout(saveTimer);
+      if (JSON.stringify(workingEdits) !== JSON.stringify(getPresentState(history))) {
+        history = pushHistory(history, workingEdits, 'Edits');
+      }
+      const editsSnap = cloneEditState(workingEdits);
+      const histSnap = cloneHistory(history);
+      photo.edits = editsSnap;
+      photo.history = histSnap;
+      void cb.onSaveEdits(photo.id, editsSnap, histSnap).finally(() => cb.onBack());
     } else if (act === 'undo') applyUndo();
     else if (act === 'redo') applyRedo();
     else if (act === 'split') {

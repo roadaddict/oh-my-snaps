@@ -165,10 +165,13 @@ function showEditor(photoId: string): void {
     getFavouriteLookIds: () => favLookIds,
     hasCopiedEdits: () => copiedEdits !== null,
     onBack: showGallery,
-    onSaveEdits: async (id, edits) => {
+    onSaveEdits: async (id, edits, history) => {
       const target = photos.find((p) => p.id === id);
-      if (target) target.edits = edits;
-      await updatePhotoEdits(id, edits);
+      if (target) {
+        target.edits = edits;
+        target.history = history;
+      }
+      await updatePhotoEdits(id, edits, history);
     },
     onToggleFavouritePhoto: async (id) => {
       const target = photos.find((p) => p.id === id);

@@ -249,6 +249,17 @@ export interface PhotoExif {
   date?: string;
 }
 
+export interface HistoryEntry {
+  label: string;
+  state: EditState;
+  ts: number;
+}
+
+export interface HistoryState {
+  entries: HistoryEntry[];
+  index: number;
+}
+
 export interface PhotoRecord {
   id: string;
   name: string;
@@ -267,6 +278,7 @@ export interface PhotoRecord {
   rawFormat?: string;
   exif?: PhotoExif;
   edits: EditState;
+  history?: HistoryState;
 }
 
 export interface HistogramData {

@@ -1,8 +1,8 @@
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { createOpfsBlobStore } from '../ts/opfs-store.ts';
 import { createThumbnailBlob, decodeBlobToDisplay, isRawFile, isHeifFile } from './decoder.ts';
-import { createDefaultEditState, hydrateEditState } from './edit-math.ts';
-import type { EditState, FilmLook, PhotoRecord } from './types.ts';
+import { createDefaultEditState, hydrateEditState, hydrateHistory } from './edit-math.ts';
+import type { EditState, FilmLook, HistoryState, PhotoRecord } from './types.ts';
 
 const DB_NAME = 'oms-library-v2';
 const DB_VERSION = 1;
@@ -180,7 +180,11 @@ export async function initAndListPhotos(): Promise<PhotoRecord[]> {
   }
 
   return photos
-    .map((p) => ({ ...p, edits: hydrateEditState(p.edits, p.width, p.height) }))
+    .map((p) => {
+      const edits = hydrateEditState(p.edits, p.width, p.height);
+      const history = p.history ? hydrateHistory(p.history, edits, p.width, p.height) : undefined;
+      return { ...p, edits, ...(history ? { history } : {}) };
+    })
     .sort((a, b) => b.createdAt - a.createdAt);
 }
 
@@ -258,10 +262,15 @@ export async function savePhotoRecord(photo: PhotoRecord): Promise<void> {
   await idbReq(STORE_PHOTOS, 'readwrite', (s) => s.put(updated));
 }
 
-export async function updatePhotoEdits(photoId: string, edits: EditState): Promise<void> {
+export async function updatePhotoEdits(
+  photoId: string,
+  edits: EditState,
+  history?: HistoryState,
+): Promise<void> {
   const rec = await idbReq<PhotoRecord | undefined>(STORE_PHOTOS, 'readonly', (s) => s.get(photoId));
   if (!rec) return;
   rec.edits = edits;
+  if (history !== undefined) rec.history = history;
   rec.updatedAt = Date.now();
   await idbReq(STORE_PHOTOS, 'readwrite', (s) => s.put(rec));
 }
@@ -305,10 +314,13 @@ export async function restoreLibraryBackupZip(file: File): Promise<number> {
         await putBlob(newId, new Blob([bin.slice()]));
       }
     }
+    const edits = hydrateEditState(item.edits, item.width, item.height);
+    const history = item.history ? hydrateHistory(item.history, edits, item.width, item.height) : undefined;
     const rec: PhotoRecord = {
       ...item,
       id: newId,
-      edits: hydrateEditState(item.edits, item.width, item.height),
+      edits,
+      ...(history ? { history } : {}),
       updatedAt: Date.now(),
     };
     await idbReq(STORE_PHOTOS, 'readwrite', (s) => s.put(rec));

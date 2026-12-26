@@ -608,10 +608,43 @@ async function run() {
     await mp.waitForTimeout(450);
     assert.equal(await mp.locator('[data-tab="adjust"].has-edit').count(), 1, 'Adjust tab should show active-edit dot after editing Light');
 
+    // Return to Library and reopen -> History and Undo MUST stay active!
+    await mp.click('[data-tb="back"]');
+    await mp.waitForSelector('.oms-gal-tile', { timeout: 15000 });
+    await mp.click('.oms-gal-tile >> nth=0');
+    await mp.waitForSelector('.oms-looks-panel', { timeout: 15000 });
+    assert.equal(await mp.locator('[data-tb="undo"]').isDisabled(), false, 'Undo must remain enabled after returning from Library');
+
+    await mp.click('[data-tb="more"]');
+    await mp.waitForSelector('.oms-more-ov');
+    await mp.click('[data-act="history"]');
+    await mp.waitForSelector('.oms-hist-ov');
+    const histRows = await mp.locator('.oms-hist-ov .oms-more-row').allTextContents();
+    assert.ok(histRows.length >= 3, `Expected >= 3 persisted history entries, got ${histRows.length}`);
+    assert.ok(histRows.some((t) => /Original/i.test(t)), 'History must include Original');
+    assert.ok(histRows.some((t) => /Light/i.test(t)), 'History must include Light');
+    await mp.click('.oms-hist-ov [data-close]');
+
+    // Undo Light while reopened -> Redo becomes enabled; leave mid-history and reload!
+    await mp.click('[data-tb="undo"]');
+    await mp.waitForSelector('.oms-history-pill.is-show');
+    const reopenUndoText = await mp.locator('.oms-history-pill').textContent();
+    assert.ok(/Undo.*Light/i.test(reopenUndoText || ''), `Expected Undo Light pill text, got ${reopenUndoText}`);
+    assert.equal(await mp.locator('[data-tb="redo"]').isDisabled(), false, 'Redo must be enabled after undoing Light');
+
+    await mp.click('[data-tb="back"]');
+    await mp.waitForSelector('.oms-gal-tile', { timeout: 15000 });
+
     await mp.reload({ waitUntil: 'domcontentloaded' });
     await mp.waitForSelector('.oms-gal-tile', { timeout: 15000 });
     await mp.waitForTimeout(350);
     assert.ok(await mp.locator('.oms-tile-edited').count() >= 1, 'Edited badge should persist after reload');
+
+    // Reopen after full reload -> BOTH Undo and Redo must remain active!
+    await mp.click('.oms-gal-tile >> nth=0');
+    await mp.waitForSelector('.oms-looks-panel', { timeout: 15000 });
+    assert.equal(await mp.locator('[data-tb="undo"]').isDisabled(), false, 'Undo must remain enabled after reload');
+    assert.equal(await mp.locator('[data-tb="redo"]').isDisabled(), false, 'Redo must remain enabled after reload');
 
     assert.deepEqual(mErrors, [], `Mobile errors:\n${mErrors.join('\n')}`);
     await mCtx.close();

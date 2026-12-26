@@ -7,6 +7,8 @@ import type {
   CurveChannelId,
   EditState,
   HistogramData,
+  HistoryEntry,
+  HistoryState,
   HslAdjustments,
   HslChannelId,
   PointColorAdjustment,
@@ -305,22 +307,67 @@ export function isEditModified(edits: EditState): boolean {
 }
 
 // ── Non-destructive Undo/Redo History Timeline ──────────────────────────────
-export interface HistoryEntry {
-  label: string;
-  state: EditState;
-  ts: number;
-}
-
-export interface HistoryState {
-  entries: HistoryEntry[];
-  index: number;
-}
+export type { HistoryEntry, HistoryState };
 
 export function createHistory(initial: EditState): HistoryState {
   return {
     entries: [{ label: 'Original', state: cloneEditState(initial), ts: Date.now() }],
     index: 0,
   };
+}
+
+export function cloneHistory(history: HistoryState): HistoryState {
+  return {
+    entries: history.entries.map((e) => ({
+      label: e.label,
+      state: cloneEditState(e.state),
+      ts: e.ts,
+    })),
+    index: clamp(history.index, 0, Math.max(0, history.entries.length - 1)),
+  };
+}
+
+export function hydrateHistory(
+  raw: HistoryState | undefined,
+  currentEdits: EditState,
+  width = 3,
+  height = 2,
+): HistoryState {
+  const cur = hydrateEditState(currentEdits, width, height);
+  if (raw && Array.isArray(raw.entries) && raw.entries.length > 0) {
+    let entries: HistoryEntry[] = raw.entries.map((e) => ({
+      label: typeof e?.label === 'string' && e.label ? e.label : 'Edit',
+      state: hydrateEditState(e?.state, width, height),
+      ts: typeof e?.ts === 'number' ? e.ts : Date.now(),
+    }));
+    let idx = clamp(typeof raw.index === 'number' ? raw.index : entries.length - 1, 0, entries.length - 1);
+    if (entries.length > 80) {
+      const drop = entries.length - 80;
+      entries = entries.slice(drop);
+      idx = Math.max(0, idx - drop);
+    }
+    if (JSON.stringify(entries[idx].state) !== JSON.stringify(cur)) {
+      const next = entries.slice(0, idx + 1);
+      next.push({ label: 'Restored edits', state: cloneEditState(cur), ts: Date.now() });
+      if (next.length > 80) {
+        const trimmed = next.slice(next.length - 80);
+        return { entries: trimmed, index: trimmed.length - 1 };
+      }
+      return { entries: next, index: next.length - 1 };
+    }
+    return { entries, index: idx };
+  }
+  if (isEditModified(cur)) {
+    const now = Date.now();
+    return {
+      entries: [
+        { label: 'Original', state: createDefaultEditState(width, height), ts: now - 1 },
+        { label: 'Previous edits', state: cloneEditState(cur), ts: now },
+      ],
+      index: 1,
+    };
+  }
+  return createHistory(cur);
 }
 
 export function getPresentState(history: HistoryState): EditState {

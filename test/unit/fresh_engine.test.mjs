@@ -23,6 +23,7 @@ import {
   getPresentState,
   hueToNearestChannel,
   hydrateEditState,
+  hydrateHistory,
   isEditModified,
   isHslModified,
   pushHistory,
@@ -384,4 +385,46 @@ test('applyRecipeToThumbPixels renders identity on empty recipe and transforms e
     assert.equal(trixOut[i], trixOut[i + 1], 'Tri-X base LUT thumb R must equal G');
     assert.equal(trixOut[i + 1], trixOut[i + 2], 'Tri-X base LUT thumb G must equal B');
   }
+});
+
+test('hydrateHistory preserves mid-stack undo/redo, synthesizes Original for legacy edited photos, and reconciles divergence', () => {
+  const def = createDefaultEditState(1200, 800);
+
+  // 1. Multi-step mid-history round-trip (index = 1 of 3 -> both Undo and Redo active)
+  let h = createHistory(def);
+  const s1 = { ...def, exposure: 0.5 };
+  const s2 = { ...def, exposure: 0.5, contrast: 25 };
+  h = pushHistory(h, s1, 'Exposure');
+  h = pushHistory(h, s2, 'Contrast');
+  h = undoHistory(h); // index = 1 (s1)
+  const restored = hydrateHistory(h, s1, 1200, 800);
+  assert.equal(restored.entries.length, 3);
+  assert.equal(restored.index, 1);
+  assert.equal(getPresentState(restored).exposure, 0.5);
+  assert.equal(getPresentState(undoHistory(restored)).exposure, 0);
+  assert.equal(getPresentState(redoHistory(restored)).contrast, 25);
+
+  // 2. Legacy edited photo without stored history -> [Original, Previous edits] at index 1
+  const legacyEdits = { ...def, exposure: 0.75 };
+  const legacy = hydrateHistory(undefined, legacyEdits, 1200, 800);
+  assert.equal(legacy.entries.length, 2);
+  assert.equal(legacy.index, 1);
+  assert.equal(legacy.entries[0].label, 'Original');
+  assert.equal(legacy.entries[1].label, 'Previous edits');
+  assert.equal(getPresentState(legacy).exposure, 0.75);
+  assert.equal(getPresentState(undoHistory(legacy)).exposure, 0);
+
+  // 3. Unedited photo without stored history -> single [Original] at index 0
+  const fresh = hydrateHistory(undefined, def, 1200, 800);
+  assert.equal(fresh.entries.length, 1);
+  assert.equal(fresh.index, 0);
+  assert.equal(fresh.entries[0].label, 'Original');
+
+  // 4. Divergent currentEdits appends 'Restored edits' on top of active index
+  const diverged = { ...s1, shadows: 30 };
+  const reconciled = hydrateHistory(restored, diverged, 1200, 800);
+  assert.equal(reconciled.entries.length, 3);
+  assert.equal(reconciled.index, 2);
+  assert.equal(reconciled.entries[2].label, 'Restored edits');
+  assert.equal(getPresentState(reconciled).shadows, 30);
 });
