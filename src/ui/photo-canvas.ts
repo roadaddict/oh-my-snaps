@@ -47,6 +47,7 @@ export interface PhotoCanvasHandle {
   resetZoom: () => void;
   setPeekOriginal: (on: boolean) => void;
   isGpuBusy: () => boolean;
+  clearOverlays: () => void;
   dispose: () => void;
 }
 
@@ -290,14 +291,35 @@ export function createPhotoCanvas(
     }
   };
 
+  // Persistent drag state lives outside renderOverlays() so WebGL frame updates never drop pointer capture.
+  let activeCropDrag: {
+    handle: DragHandle;
+    startX: number;
+    startY: number;
+    startRect: CropRect;
+    ow: number;
+    oh: number;
+    boxEl: HTMLElement;
+  } | null = null;
+  let activeMaskDrag: {
+    maskId: string;
+    mode: 'center' | 'radius' | 'linear-end';
+    origRX: number;
+    origRY: number;
+    ringEl: HTMLElement;
+    centerEl: HTMLElement;
+    edgeEl: HTMLElement | null;
+  } | null = null;
+  let paintingBrush = false;
+
   const renderOverlays = () => {
+    if (activeMaskDrag || activeCropDrag) return;
     overlay.innerHTML = '';
     const edits = cb.getEdits();
     overlay.classList.toggle('is-interactive', isInteractiveTool());
     overlay.classList.toggle('is-crosshair', lastState.isPickingColor || lastState.isRetouchMode);
 
     if (lastState.isCropMode && source) {
-      const { width: ow, height: oh } = getOrientedDimensions(source.width, source.height, edits.crop.rotation);
       const r = edits.crop.rect;
       const box = document.createElement('div');
       box.className = 'oms-crop-box';
@@ -322,105 +344,50 @@ export function createPhotoCanvas(
       }
       box.dataset.handle = 'move';
       overlay.appendChild(box);
-
-      let activeHandle: DragHandle | null = null;
-      let startX = 0;
-      let startY = 0;
-      let startRect: CropRect = { ...r };
-
-      const onDown = (e: PointerEvent) => {
-        const target = e.target as HTMLElement;
-        activeHandle = (target.dataset.handle as DragHandle) || 'move';
-        startX = e.clientX;
-        startY = e.clientY;
-        startRect = { ...cb.getEdits().crop.rect };
-        box.setPointerCapture(e.pointerId);
-        e.stopPropagation();
-        e.preventDefault();
-      };
-      const onMove = (e: PointerEvent) => {
-        if (!activeHandle) return;
-        const fr = overlay.getBoundingClientRect();
-        if (fr.width <= 0 || fr.height <= 0) return;
-        const dx = (e.clientX - startX) / fr.width;
-        const dy = (e.clientY - startY) / fr.height;
-        let next: CropRect = { ...startRect };
-        if (activeHandle === 'move') {
-          next.x = clamp(startRect.x + dx, 0, 1 - startRect.width);
-          next.y = clamp(startRect.y + dy, 0, 1 - startRect.height);
-        } else {
-          if (activeHandle.includes('w')) {
-            const nx = clamp(startRect.x + dx, 0, startRect.x + startRect.width - 0.1);
-            next.width = startRect.x + startRect.width - nx;
-            next.x = nx;
-          }
-          if (activeHandle.includes('e')) {
-            next.width = clamp(startRect.width + dx, 0.1, 1 - startRect.x);
-          }
-          if (activeHandle.includes('n')) {
-            const ny = clamp(startRect.y + dy, 0, startRect.y + startRect.height - 0.1);
-            next.height = startRect.y + startRect.height - ny;
-            next.y = ny;
-          }
-          if (activeHandle.includes('s')) {
-            next.height = clamp(startRect.height + dy, 0.1, 1 - startRect.y);
-          }
-          const c = cb.getEdits().crop;
-          const ar = getAspectRatioValue(c.aspectRatio, c.orientation, ow, oh);
-          if (ar) next = constrainCropRect(next, ar, ow, oh);
-        }
-        cb.onCropRectChange(next);
-      };
-      const onUp = () => {
-        activeHandle = null;
-      };
-      box.addEventListener('pointerdown', onDown);
-      box.addEventListener('pointermove', onMove);
-      box.addEventListener('pointerup', onUp);
-      box.addEventListener('pointercancel', onUp);
     }
 
     if (lastState.isMaskMode && lastState.selectedMaskId) {
       const m = edits.masks.find((x) => x.id === lastState.selectedMaskId);
       if (m && (m.type === 'radial' || m.type === 'linear')) {
-        const pin = document.createElement('div');
-        pin.className = `oms-mask-pin${m.type === 'radial' ? ' is-radial' : ' is-linear'}`;
-        pin.style.left = `${m.x * 100}%`;
-        pin.style.top = `${m.y * 100}%`;
+        const ring = document.createElement('div');
+        ring.className = `oms-mask-pin${m.type === 'radial' ? ' is-radial' : ' is-linear'}`;
+        ring.style.left = `${m.x * 100}%`;
+        ring.style.top = `${m.y * 100}%`;
         if (m.type === 'radial') {
-          pin.style.width = `${m.radiusX * 200}%`;
-          pin.style.height = `${m.radiusY * 200}%`;
+          ring.style.width = `${m.radiusX * 200}%`;
+          ring.style.height = `${m.radiusY * 200}%`;
         } else {
-          pin.style.transform = `translate(-50%, -50%) rotate(${m.angle}deg)`;
+          // Linear gradient angle=90 points top->bottom, so its iso-line is horizontal (0deg).
+          ring.style.transform = `translate(-50%, -50%) rotate(${m.angle - 90}deg)`;
         }
-        pin.innerHTML = '<span class="oms-mask-dot"></span>';
-        overlay.appendChild(pin);
 
-        let draggingMask = false;
-        pin.addEventListener('pointerdown', (e) => {
-          draggingMask = true;
-          pin.setPointerCapture(e.pointerId);
-          e.stopPropagation();
-        });
-        pin.addEventListener('pointermove', (e) => {
-          if (!draggingMask) return;
-          const fr = overlay.getBoundingClientRect();
-          if (fr.width <= 0 || fr.height <= 0) return;
-          const nx = clamp((e.clientX - fr.left) / fr.width, 0.02, 0.98);
-          const ny = clamp((e.clientY - fr.top) / fr.height, 0.02, 0.98);
-          pin.style.left = `${nx * 100}%`;
-          pin.style.top = `${ny * 100}%`;
-          cb.onUpdateMask(m.id, { x: nx, y: ny }, false);
-        });
-        const endMask = () => {
-          if (!draggingMask) return;
-          draggingMask = false;
-          const nx = parseFloat(pin.style.left) / 100;
-          const ny = parseFloat(pin.style.top) / 100;
-          cb.onUpdateMask(m.id, { x: nx, y: ny }, true);
-        };
-        pin.addEventListener('pointerup', endMask);
-        pin.addEventListener('pointercancel', endMask);
+        const centerBtn = document.createElement('button');
+        centerBtn.type = 'button';
+        centerBtn.className = 'oms-mask-handle is-center';
+        centerBtn.dataset.maskHandle = 'center';
+        centerBtn.setAttribute('aria-label', m.type === 'radial' ? 'Move mask center' : 'Move gradient center');
+        centerBtn.style.left = `${m.x * 100}%`;
+        centerBtn.style.top = `${m.y * 100}%`;
+        centerBtn.innerHTML = '<span class="oms-mask-center-core"></span>';
+
+        const edgeBtn = document.createElement('button');
+        edgeBtn.type = 'button';
+        if (m.type === 'radial') {
+          edgeBtn.className = 'oms-mask-handle is-radius';
+          edgeBtn.dataset.maskHandle = 'radius';
+          edgeBtn.setAttribute('aria-label', 'Resize radial mask');
+          edgeBtn.style.left = `${clamp(m.x + m.radiusX, 0.02, 0.98) * 100}%`;
+          edgeBtn.style.top = `${m.y * 100}%`;
+        } else {
+          const rad = (m.angle * Math.PI) / 180;
+          edgeBtn.className = 'oms-mask-handle is-linear-end';
+          edgeBtn.dataset.maskHandle = 'linear-end';
+          edgeBtn.setAttribute('aria-label', 'Adjust gradient angle and span');
+          edgeBtn.style.left = `${clamp(m.x + Math.cos(rad) * m.radiusX, 0.02, 0.98) * 100}%`;
+          edgeBtn.style.top = `${clamp(m.y + Math.sin(rad) * m.radiusX, 0.02, 0.98) * 100}%`;
+        }
+
+        overlay.append(ring, centerBtn, edgeBtn);
       }
     }
 
@@ -438,9 +405,53 @@ export function createPhotoCanvas(
     }
   };
 
-  // Overlay pointer handlers for Brush painting, Spot Heal taps, and HSL Eyedropper
-  let paintingBrush = false;
+  // Unified persistent overlay pointer handlers for Mask handles, Crop box, Brush, Spot Heal, and HSL Eyedropper
   overlay.addEventListener('pointerdown', (e) => {
+    const target = e.target as HTMLElement;
+
+    const maskBtn = target.closest<HTMLElement>('[data-mask-handle]');
+    if (maskBtn && lastState.isMaskMode && lastState.selectedMaskId) {
+      const m = cb.getEdits().masks.find((x) => x.id === lastState.selectedMaskId);
+      const ringEl = overlay.querySelector<HTMLElement>('.oms-mask-pin');
+      const centerEl = overlay.querySelector<HTMLElement>('.oms-mask-handle.is-center');
+      const edgeEl = overlay.querySelector<HTMLElement>('.oms-mask-handle.is-radius, .oms-mask-handle.is-linear-end');
+      if (m && ringEl && centerEl) {
+        activeMaskDrag = {
+          maskId: m.id,
+          mode: maskBtn.dataset.maskHandle as 'center' | 'radius' | 'linear-end',
+          origRX: m.radiusX,
+          origRY: m.radiusY,
+          ringEl,
+          centerEl,
+          edgeEl,
+        };
+        overlay.setPointerCapture(e.pointerId);
+        e.stopPropagation();
+        e.preventDefault();
+        return;
+      }
+    }
+
+    const cropBox = target.closest<HTMLElement>('.oms-crop-box');
+    if (cropBox && lastState.isCropMode && source) {
+      const handleEl = target.closest<HTMLElement>('[data-handle]');
+      const edits = cb.getEdits();
+      const { width: ow, height: oh } = getOrientedDimensions(source.width, source.height, edits.crop.rotation);
+      activeCropDrag = {
+        handle: (handleEl?.dataset.handle as DragHandle) || 'move',
+        startX: e.clientX,
+        startY: e.clientY,
+        startRect: { ...edits.crop.rect },
+        ow,
+        oh,
+        boxEl: cropBox,
+      };
+      overlay.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+
     const fr = overlay.getBoundingClientRect();
     if (fr.width <= 0 || fr.height <= 0) return;
     const nx = clamp((e.clientX - fr.left) / fr.width, 0, 1);
@@ -500,11 +511,98 @@ export function createPhotoCanvas(
   });
 
   overlay.addEventListener('pointermove', (e) => {
+    const fr = overlay.getBoundingClientRect();
+    if (fr.width <= 0 || fr.height <= 0) return;
+
+    if (activeMaskDrag) {
+      const drag = activeMaskDrag;
+      const m = cb.getEdits().masks.find((x) => x.id === drag.maskId);
+      if (!m) return;
+      const nx = clamp((e.clientX - fr.left) / fr.width, 0, 1);
+      const ny = clamp((e.clientY - fr.top) / fr.height, 0, 1);
+      if (drag.mode === 'center') {
+        const x = clamp(nx, 0.02, 0.98);
+        const y = clamp(ny, 0.02, 0.98);
+        drag.ringEl.style.left = `${x * 100}%`;
+        drag.ringEl.style.top = `${y * 100}%`;
+        drag.centerEl.style.left = `${x * 100}%`;
+        drag.centerEl.style.top = `${y * 100}%`;
+        if (drag.edgeEl) {
+          if (m.type === 'radial') {
+            drag.edgeEl.style.left = `${clamp(x + m.radiusX, 0.02, 0.98) * 100}%`;
+            drag.edgeEl.style.top = `${y * 100}%`;
+          } else {
+            const rad = (m.angle * Math.PI) / 180;
+            drag.edgeEl.style.left = `${clamp(x + Math.cos(rad) * m.radiusX, 0.02, 0.98) * 100}%`;
+            drag.edgeEl.style.top = `${clamp(y + Math.sin(rad) * m.radiusX, 0.02, 0.98) * 100}%`;
+          }
+        }
+        cb.onUpdateMask(m.id, { x, y }, false);
+      } else if (drag.mode === 'radius') {
+        const nextRX = clamp(Math.hypot(nx - m.x, ny - m.y), 0.06, 0.85);
+        const ratio = drag.origRY / Math.max(0.01, drag.origRX);
+        const nextRY = clamp(nextRX * ratio, 0.06, 0.85);
+        drag.ringEl.style.width = `${nextRX * 200}%`;
+        drag.ringEl.style.height = `${nextRY * 200}%`;
+        if (drag.edgeEl) {
+          drag.edgeEl.style.left = `${clamp(m.x + nextRX, 0.02, 0.98) * 100}%`;
+          drag.edgeEl.style.top = `${m.y * 100}%`;
+        }
+        cb.onUpdateMask(m.id, { radiusX: nextRX, radiusY: nextRY }, false);
+      } else if (drag.mode === 'linear-end') {
+        const angle = Math.round((Math.atan2(ny - m.y, nx - m.x) * 180) / Math.PI);
+        const radiusX = clamp(Math.hypot(nx - m.x, ny - m.y), 0.06, 0.85);
+        drag.ringEl.style.transform = `translate(-50%, -50%) rotate(${angle - 90}deg)`;
+        if (drag.edgeEl) {
+          const rad = (angle * Math.PI) / 180;
+          drag.edgeEl.style.left = `${clamp(m.x + Math.cos(rad) * radiusX, 0.02, 0.98) * 100}%`;
+          drag.edgeEl.style.top = `${clamp(m.y + Math.sin(rad) * radiusX, 0.02, 0.98) * 100}%`;
+        }
+        cb.onUpdateMask(m.id, { angle, radiusX }, false);
+      }
+      return;
+    }
+
+    if (activeCropDrag) {
+      const drag = activeCropDrag;
+      const dx = (e.clientX - drag.startX) / fr.width;
+      const dy = (e.clientY - drag.startY) / fr.height;
+      let next: CropRect = { ...drag.startRect };
+      if (drag.handle === 'move') {
+        next.x = clamp(drag.startRect.x + dx, 0, 1 - drag.startRect.width);
+        next.y = clamp(drag.startRect.y + dy, 0, 1 - drag.startRect.height);
+      } else {
+        if (drag.handle.includes('w')) {
+          const nx = clamp(drag.startRect.x + dx, 0, drag.startRect.x + drag.startRect.width - 0.1);
+          next.width = drag.startRect.x + drag.startRect.width - nx;
+          next.x = nx;
+        }
+        if (drag.handle.includes('e')) {
+          next.width = clamp(drag.startRect.width + dx, 0.1, 1 - drag.startRect.x);
+        }
+        if (drag.handle.includes('n')) {
+          const ny = clamp(drag.startRect.y + dy, 0, drag.startRect.y + drag.startRect.height - 0.1);
+          next.height = drag.startRect.y + drag.startRect.height - ny;
+          next.y = ny;
+        }
+        if (drag.handle.includes('s')) {
+          next.height = clamp(drag.startRect.height + dy, 0.1, 1 - drag.startRect.y);
+        }
+        const c = cb.getEdits().crop;
+        const ar = getAspectRatioValue(c.aspectRatio, c.orientation, drag.ow, drag.oh);
+        if (ar) next = constrainCropRect(next, ar, drag.ow, drag.oh);
+      }
+      drag.boxEl.style.left = `${next.x * 100}%`;
+      drag.boxEl.style.top = `${next.y * 100}%`;
+      drag.boxEl.style.width = `${next.width * 100}%`;
+      drag.boxEl.style.height = `${next.height * 100}%`;
+      cb.onCropRectChange(next);
+      return;
+    }
+
     if (!paintingBrush || !lastState.selectedMaskId) return;
     const m = cb.getEdits().masks.find((x) => x.id === lastState.selectedMaskId);
     if (!m || m.type !== 'brush') return;
-    const fr = overlay.getBoundingClientRect();
-    if (fr.width <= 0 || fr.height <= 0) return;
     const nx = clamp((e.clientX - fr.left) / fr.width, 0, 1);
     const ny = clamp((e.clientY - fr.top) / fr.height, 0, 1);
     const r = clamp(m.brushSize / 700, 0.02, 0.16);
@@ -514,14 +612,35 @@ export function createPhotoCanvas(
     cb.onUpdateMask(m.id, { strokes: [...prev, { x: nx, y: ny, r }] }, false);
   });
 
-  const endBrush = () => {
+  const endOverlayDrag = () => {
+    if (activeMaskDrag) {
+      const drag = activeMaskDrag;
+      const m = cb.getEdits().masks.find((x) => x.id === drag.maskId);
+      activeMaskDrag = null;
+      if (m) {
+        const patch: Partial<MaskLayer> =
+          drag.mode === 'center'
+            ? { x: m.x, y: m.y }
+            : drag.mode === 'radius'
+              ? { radiusX: m.radiusX, radiusY: m.radiusY }
+              : { angle: m.angle, radiusX: m.radiusX };
+        cb.onUpdateMask(m.id, patch, true);
+      }
+      renderOverlays();
+      return;
+    }
+    if (activeCropDrag) {
+      activeCropDrag = null;
+      renderOverlays();
+      return;
+    }
     if (!paintingBrush || !lastState.selectedMaskId) return;
     paintingBrush = false;
     const m = cb.getEdits().masks.find((x) => x.id === lastState.selectedMaskId);
     if (m) cb.onUpdateMask(m.id, { strokes: m.strokes }, true);
   };
-  overlay.addEventListener('pointerup', endBrush);
-  overlay.addEventListener('pointercancel', endBrush);
+  overlay.addEventListener('pointerup', endOverlayDrag);
+  overlay.addEventListener('pointercancel', endOverlayDrag);
 
   // Split compare divider drag
   let dragSplit = false;
@@ -667,6 +786,8 @@ export function createPhotoCanvas(
     const enteringCrop = state.isCropMode && !lastState.isCropMode;
     lastState = state;
     if (enteringCrop) resetZoom();
+    syncCompareVisual();
+    renderOverlays();
     if (!source) return;
     const seq = ++renderSeq;
     const edits = cb.getEdits();
@@ -734,6 +855,13 @@ export function createPhotoCanvas(
       syncCompareVisual();
     },
     isGpuBusy: () => engine.isGpuBusy(),
+    clearOverlays() {
+      activeMaskDrag = null;
+      activeCropDrag = null;
+      paintingBrush = false;
+      overlay.innerHTML = '';
+      overlay.classList.remove('is-interactive', 'is-crosshair');
+    },
     dispose() {
       cancelHoldOriginal();
       engine.dispose();

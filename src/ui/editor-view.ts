@@ -386,6 +386,7 @@ export function mountEditorView(
         : (workingEdits.masks[0]?.id ?? null);
     maskState = { selectedMaskId: keepMaskId, showOverlay: false };
     subSheet = { kind: 'none' };
+    photoCanvas.clearOverlays();
     renderDock();
     void renderStage(false);
   };
@@ -395,6 +396,7 @@ export function mountEditorView(
     isPickingColor = false;
     maskState = { ...maskState, showOverlay: false };
     subSheet = { kind: 'none' };
+    photoCanvas.clearOverlays();
     commitEdits(label, workingEdits);
     renderDock();
     void renderStage(false);

@@ -348,12 +348,37 @@ async function run() {
     assert.equal(await mp.locator('.oms-subsheet .oms-param-strip.is-grid-4').count(), 1, 'Detail should use 4-col strip');
     await mp.click('[data-cancel]');
 
-    // Masks
+    // Masks (center pin + white circle edge resize handle + 0ms exit clear)
     await mp.click('[data-adj-group="masks"]');
     await mp.waitForSelector('.oms-mask-pin.is-radial');
+    await mp.waitForSelector('.oms-mask-handle.is-center');
+    await mp.waitForSelector('.oms-mask-handle.is-radius');
+    await maybeShot(mp, 'v2-m-masks.png');
+    const beforeRing = await mp.locator('.oms-mask-pin.is-radial').boundingBox();
+    const edgeDot = await mp.locator('.oms-mask-handle.is-radius').boundingBox();
+    assert.ok(beforeRing && edgeDot, 'Radial ring and edge resize handle should have bounding boxes');
+    await mp.mouse.move(edgeDot.x + edgeDot.width / 2, edgeDot.y + edgeDot.height / 2);
+    await mp.mouse.down();
+    await mp.mouse.move(edgeDot.x + edgeDot.width / 2 + 45, edgeDot.y + edgeDot.height / 2, { steps: 5 });
+    await mp.mouse.up();
+    await mp.waitForTimeout(120);
+    const afterResizeRing = await mp.locator('.oms-mask-pin.is-radial').boundingBox();
+    assert.ok(afterResizeRing && afterResizeRing.width > beforeRing.width + 40, `Pulling radial edge dot should resize ring: before=${beforeRing?.width} after=${afterResizeRing?.width}`);
+    const centerDot = await mp.locator('.oms-mask-handle.is-center').boundingBox();
+    assert.ok(centerDot, 'Center handle should have bounding box');
+    await mp.mouse.move(centerDot.x + centerDot.width / 2, centerDot.y + centerDot.height / 2);
+    await mp.mouse.down();
+    await mp.mouse.move(centerDot.x + centerDot.width / 2 + 28, centerDot.y + centerDot.height / 2 - 18, { steps: 4 });
+    await mp.mouse.up();
+    await mp.waitForTimeout(120);
+    const afterMoveRing = await mp.locator('.oms-mask-pin.is-radial').boundingBox();
+    const cxBefore = afterResizeRing.x + afterResizeRing.width / 2;
+    const cxAfter = afterMoveRing.x + afterMoveRing.width / 2;
+    assert.ok(cxAfter > cxBefore + 18, `Dragging center handle should move mask center: before=${cxBefore} after=${cxAfter}`);
     await mp.click('[data-add="brush"]');
     await mp.waitForSelector('.oms-param-btn[data-param="brushSize"]');
     await mp.click('[data-cancel]');
+    assert.equal(await mp.locator('.oms-mask-pin').count(), 0, 'Mask overlay should clear immediately on cancel');
 
     // Spot Heal
     await mp.click('[data-adj-group="retouch"]');
