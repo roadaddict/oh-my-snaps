@@ -343,7 +343,6 @@ export function mountEditorView(
     if (flUndo) flUndo.disabled = !canUndo;
     if (flRedo) flRedo.hidden = !canRedo;
     flSplit?.classList.toggle('is-on', splitCompare);
-    syncChromeInsets();
   };
 
   const openSubSheet = (next: SubSheetState) => {
@@ -399,6 +398,7 @@ export function mountEditorView(
   };
 
   const renderDock = () => {
+    try {
     disposeCurrentPanel?.();
     disposeCurrentPanel = null;
     panelHost.innerHTML = '';
@@ -658,6 +658,9 @@ export function mountEditorView(
           },
         ),
       );
+    }
+    } finally {
+      syncChromeInsets();
     }
   };
 

@@ -117,11 +117,13 @@ async function run() {
 
     // Borderless liquid-glass topbar/dock & full-bleed stage with safe unzoomed framing
     const mLayout = await mp.evaluate(() => {
+      const root = document.querySelector('.oms-editor');
       const top = document.querySelector('.oms-topbar');
       const dock = document.querySelector('.oms-dock');
       const stage = document.querySelector('.oms-stage');
       const canvas = document.querySelector('.oms-stage-canvas');
       return {
+        cssDockH: root.style.getPropertyValue('--oms-dock-h'),
         topBorder: getComputedStyle(top).borderBottomWidth,
         dockBorder: getComputedStyle(dock).borderTopWidth,
         topBlur: getComputedStyle(top).backdropFilter,
@@ -132,6 +134,7 @@ async function run() {
         canvasRect: canvas.getBoundingClientRect().toJSON(),
       };
     });
+    assert.equal(Math.round(parseFloat(mLayout.cssDockH)), Math.round(mLayout.dockRect.height), `On open --oms-dock-h (${mLayout.cssDockH}) must match dock height (${mLayout.dockRect.height})`);
     assert.equal(mLayout.topBorder, '0px', `Mobile topbar should have 0px bottom border, got ${mLayout.topBorder}`);
     assert.equal(mLayout.dockBorder, '0px', `Mobile dock should have 0px top border, got ${mLayout.dockBorder}`);
     assert.ok(mLayout.topBlur.includes('blur('), `Mobile topbar missing standard backdrop-filter blur: ${mLayout.topBlur}`);
@@ -197,11 +200,19 @@ async function run() {
     await mp.waitForTimeout(120);
     assert.equal(await mp.locator('.oms-zoom-pill:visible').count(), 0, 'Clicking zoom pill should reset to 1x');
 
-    // Go back to All, select Classic Chrome, tap again to open Strength sub-sheet
+    // Go back to All, select Classic Chrome, verify ZERO image jump, tap again to open Strength sub-sheet
     await mp.click('[data-look-cat="all"]');
     await mp.waitForSelector('[data-look-id="classic-chrome"]');
+    await mp.waitForTimeout(150);
+    const canvasBeforeLook = await mp.locator('.oms-stage-canvas').boundingBox();
+    assert.ok(canvasBeforeLook, 'Canvas boundingBox before look should exist');
     await mp.click('[data-look-id="classic-chrome"]');
     await mp.waitForTimeout(250);
+    const canvasAfterLook = await mp.locator('.oms-stage-canvas').boundingBox();
+    assert.ok(canvasAfterLook, 'Canvas boundingBox after look should exist');
+    assert.ok(Math.abs(canvasBeforeLook.y - canvasAfterLook.y) < 1, `Image jumped vertically on look apply: before=${canvasBeforeLook.y} after=${canvasAfterLook.y}`);
+    assert.ok(Math.abs(canvasBeforeLook.height - canvasAfterLook.height) < 1, `Image height changed on look apply: before=${canvasBeforeLook.height} after=${canvasAfterLook.height}`);
+    assert.ok(Math.abs(mLayout.canvasRect.top - canvasAfterLook.y) < 1, `Image position differs from initial open: open=${mLayout.canvasRect.top} after=${canvasAfterLook.y}`);
     await mp.click('[data-look-id="classic-chrome"]');
     await mp.waitForSelector('.oms-strength-head');
     assert.equal(await mp.locator('.oms-looks-panel').count(), 0, 'Looks panel must not be in DOM during Strength sub-sheet');
