@@ -79,7 +79,6 @@ export const COLOR_PARAMS: readonly SimpleParamDef[] = [
 
 export const DETAIL_PARAMS: readonly SimpleParamDef[] = [
   { key: 'clarity', label: 'Clarity', min: -100, max: 100, step: 1, def: 0, fmt: (v) => formatSigned(v) },
-  { key: 'texture', label: 'Texture', min: -100, max: 100, step: 1, def: 0, fmt: (v) => formatSigned(v) },
   { key: 'dehaze', label: 'Dehaze', min: -100, max: 100, step: 1, def: 0, fmt: (v) => formatSigned(v) },
   { key: 'sharpen', label: 'Sharpen', min: 0, max: 100, step: 1, def: 0, fmt: (v) => String(Math.round(v)) },
   { key: 'denoise', label: 'Denoise', min: 0, max: 100, step: 1, def: 0, fmt: (v) => String(Math.round(v)) },
@@ -123,6 +122,7 @@ export function createSimpleParamSheet(
       });
     },
   );
+  if (params.length === 4) strip.el.classList.add('is-grid-4');
 
   const footer = document.createElement('div');
   footer.className = 'oms-sub-footer oms-fade-on-scrub';
@@ -161,6 +161,7 @@ export function createSimpleParamSheet(
   resetBtn.addEventListener('click', () => {
     const patch: Record<string, number> = {};
     for (const p of params) patch[String(p.key)] = p.def;
+    if (params.some((p) => p.key === 'clarity')) patch.texture = 0;
     onPatch(patch as Partial<EditState>);
     strip.sync(String(activeKey));
     dial.setValue(valFor(activeKey));

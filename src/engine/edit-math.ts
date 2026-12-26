@@ -236,6 +236,10 @@ export function hydrateEditState(
       merged.pointColor = createDefaultPointColor();
     }
   }
+  if (merged.texture) {
+    merged.clarity = clamp(Math.round(merged.clarity + merged.texture * 0.55), -100, 100);
+    merged.texture = 0;
+  }
   return merged;
 }
 

@@ -267,7 +267,7 @@ function buildFxrParams(edits: EditState, look: FilmLook, hasLut: boolean, hasPr
       saturation: edits.saturation / 100 + densitySat + cc.saturationDelta * ccAmt,
       skin: edits.skinTone / 100,
       clarity: edits.clarity / 500,
-      texture: edits.texture / 400,
+      texture: (edits.clarity * 0.55 + edits.texture) / 400,
       dehaze: edits.dehaze / 100,
       sharpness: edits.sharpen / 500,
     },

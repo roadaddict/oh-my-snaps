@@ -340,9 +340,12 @@ async function run() {
     await maybeShot(mp, 'v2-m-wheels.png');
     await mp.click('[data-cancel]');
 
-    // Detail
+    // Detail (Clarity + Texture merged -> 4-col strip)
     await mp.click('[data-adj-group="detail"]');
     await mp.waitForSelector('.oms-param-btn[data-param="clarity"]');
+    assert.equal(await mp.locator('.oms-param-btn[data-param="texture"]').count(), 0, 'Separate Texture slider should be merged into Clarity');
+    assert.equal(await mp.locator('.oms-subsheet .oms-param-btn').count(), 4, 'Expected 4 Detail params');
+    assert.equal(await mp.locator('.oms-subsheet .oms-param-strip.is-grid-4').count(), 1, 'Detail should use 4-col strip');
     await mp.click('[data-cancel]');
 
     // Masks
