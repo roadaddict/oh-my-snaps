@@ -90,6 +90,8 @@ async function run() {
     );
     assert.deepEqual(galActions, ['fav', 'styles', 'select'], `Unexpected gallery header actions: ${JSON.stringify(galActions)}`);
 
+    const galBorder = await mp.evaluate(() => getComputedStyle(document.querySelector('.oms-gal-header')).borderBottomWidth);
+    assert.equal(galBorder, '0px', `Gallery header should have 0px bottom border, got ${galBorder}`);
     const tileCount = await mp.locator('.oms-gal-tile').count();
     assert.equal(tileCount, 5, `Expected 5 seeded sample photos, got ${tileCount}`);
     await maybeShot(mp, 'v2-m-gallery.png');
@@ -112,6 +114,31 @@ async function run() {
     await mp.waitForSelector('.oms-looks-panel .oms-look-card', { timeout: 15000 });
     await mp.waitForFunction(() => document.querySelectorAll('.oms-look-card.is-ready').length >= 4, null, { timeout: 15000 });
     await mp.waitForTimeout(350);
+
+    // Borderless liquid-glass topbar/dock & full-bleed stage with safe unzoomed framing
+    const mLayout = await mp.evaluate(() => {
+      const top = document.querySelector('.oms-topbar');
+      const dock = document.querySelector('.oms-dock');
+      const stage = document.querySelector('.oms-stage');
+      const canvas = document.querySelector('.oms-stage-canvas');
+      return {
+        topBorder: getComputedStyle(top).borderBottomWidth,
+        dockBorder: getComputedStyle(dock).borderTopWidth,
+        topBlur: getComputedStyle(top).backdropFilter,
+        dockBlur: getComputedStyle(dock).backdropFilter,
+        stageRect: stage.getBoundingClientRect().toJSON(),
+        topRect: top.getBoundingClientRect().toJSON(),
+        dockRect: dock.getBoundingClientRect().toJSON(),
+        canvasRect: canvas.getBoundingClientRect().toJSON(),
+      };
+    });
+    assert.equal(mLayout.topBorder, '0px', `Mobile topbar should have 0px bottom border, got ${mLayout.topBorder}`);
+    assert.equal(mLayout.dockBorder, '0px', `Mobile dock should have 0px top border, got ${mLayout.dockBorder}`);
+    assert.ok(mLayout.topBlur.includes('blur('), `Mobile topbar missing standard backdrop-filter blur: ${mLayout.topBlur}`);
+    assert.ok(mLayout.dockBlur.includes('blur('), `Mobile dock missing standard backdrop-filter blur: ${mLayout.dockBlur}`);
+    assert.ok(Math.round(mLayout.stageRect.top) === 0 && Math.round(mLayout.stageRect.height) === 844, `Mobile stage should span full viewport: ${JSON.stringify(mLayout.stageRect)}`);
+    assert.ok(mLayout.canvasRect.top >= mLayout.topRect.bottom - 1, `Unzoomed mobile canvas overlaps topbar: canvas.top=${mLayout.canvasRect.top} < top.bottom=${mLayout.topRect.bottom}`);
+    assert.ok(mLayout.canvasRect.bottom <= mLayout.dockRect.top + 1, `Unzoomed mobile canvas overlaps dock: canvas.bottom=${mLayout.canvasRect.bottom} > dock.top=${mLayout.dockRect.top}`);
 
     // Looks tab order: Heart immediately next to All
     const tabOrder = await mp.evaluate(() =>
@@ -179,6 +206,8 @@ async function run() {
     await mp.waitForSelector('.oms-strength-head');
     assert.equal(await mp.locator('.oms-looks-panel').count(), 0, 'Looks panel must not be in DOM during Strength sub-sheet');
     assert.equal(await mp.locator('.oms-toolbar-nav:visible').count(), 0, 'Toolbar nav must be hidden during mobile sub-sheet');
+    const subFootBorder = await mp.evaluate(() => getComputedStyle(document.querySelector('.oms-sub-footer')).borderTopWidth);
+    assert.equal(subFootBorder, '0px', `Mobile sub-footer should have 0px top border, got ${subFootBorder}`);
     await mp.waitForTimeout(250);
     await assertNoVernierOverlap(mp, 'mobile-strength');
     await maybeShot(mp, 'v2-m-strength.png');
@@ -403,6 +432,25 @@ async function run() {
 
     const dockBox = await dp.locator('.oms-dock').boundingBox();
     assert.ok(dockBox && Math.round(dockBox.width) === 360, `Desktop right inspector should be 360px, got ${dockBox?.width}`);
+    const dLayout = await dp.evaluate(() => {
+      const top = document.querySelector('.oms-topbar');
+      const dock = document.querySelector('.oms-dock');
+      const stage = document.querySelector('.oms-stage');
+      const canvas = document.querySelector('.oms-stage-canvas');
+      return {
+        topBorder: getComputedStyle(top).borderBottomWidth,
+        dockBorderLeft: getComputedStyle(dock).borderLeftWidth,
+        stageRect: stage.getBoundingClientRect().toJSON(),
+        topRect: top.getBoundingClientRect().toJSON(),
+        dockRect: dock.getBoundingClientRect().toJSON(),
+        canvasRect: canvas.getBoundingClientRect().toJSON(),
+      };
+    });
+    assert.equal(dLayout.topBorder, '0px', `Desktop topbar should have 0px bottom border, got ${dLayout.topBorder}`);
+    assert.equal(dLayout.dockBorderLeft, '0px', `Desktop dock should have 0px left border, got ${dLayout.dockBorderLeft}`);
+    assert.ok(Math.round(dLayout.stageRect.width) === 1280 && Math.round(dLayout.stageRect.height) === 800, `Desktop stage should span full viewport: ${JSON.stringify(dLayout.stageRect)}`);
+    assert.ok(dLayout.canvasRect.top >= dLayout.topRect.bottom - 1, `Unzoomed desktop canvas overlaps topbar: canvas.top=${dLayout.canvasRect.top} < top.bottom=${dLayout.topRect.bottom}`);
+    assert.ok(dLayout.canvasRect.right <= dLayout.dockRect.left + 1, `Unzoomed desktop canvas overlaps dock: canvas.right=${dLayout.canvasRect.right} > dock.left=${dLayout.dockRect.left}`);
     await maybeShot(dp, 'v2-d-looks.png');
 
     await dp.click('[data-tab="adjust"]');

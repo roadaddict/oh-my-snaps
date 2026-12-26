@@ -50,13 +50,13 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
 
   const grid = document.createElement('div');
   grid.className = 'oms-gal-grid';
-  gridWrap.appendChild(grid);
+  gridWrap.append(trashBar, grid);
 
   const selDock = document.createElement('div');
   selDock.className = 'oms-gal-seldock';
   selDock.hidden = true;
 
-  root.append(header, trashBar, gridWrap, selDock, fileInput);
+  root.append(header, gridWrap, selDock, fileInput);
   container.innerHTML = '';
   container.appendChild(root);
 

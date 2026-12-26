@@ -309,6 +309,14 @@ export function mountEditorView(
     stageRaf = requestAnimationFrame(tick);
   };
 
+  const syncChromeInsets = () => {
+    root.style.setProperty('--oms-top-h', `${topBar.offsetHeight}px`);
+    root.style.setProperty('--oms-dock-h', `${dock.offsetHeight}px`);
+  };
+  const chromeRo = typeof ResizeObserver === 'function' ? new ResizeObserver(syncChromeInsets) : null;
+  chromeRo?.observe(topBar);
+  chromeRo?.observe(dock);
+
   const syncChrome = () => {
     const isSub = subSheet.kind !== 'none';
     const isCrop = subSheet.kind === 'crop';
@@ -335,6 +343,7 @@ export function mountEditorView(
     if (flUndo) flUndo.disabled = !canUndo;
     if (flRedo) flRedo.hidden = !canRedo;
     flSplit?.classList.toggle('is-on', splitCompare);
+    syncChromeInsets();
   };
 
   const openSubSheet = (next: SubSheetState) => {
@@ -799,6 +808,7 @@ export function mountEditorView(
 
   // Initial load of photo blob & WebGL2 preview
   renderDock();
+  requestAnimationFrame(syncChromeInsets);
   void (async () => {
     try {
       const blob = await getPhotoOriginalBlob(photo);
@@ -815,6 +825,7 @@ export function mountEditorView(
 
   return {
     dispose() {
+      chromeRo?.disconnect();
       disposeCurrentPanel?.();
       disposeCurrentPanel = null;
       if (stageRaf) {

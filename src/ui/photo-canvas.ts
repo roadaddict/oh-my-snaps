@@ -161,9 +161,9 @@ export function createPhotoCanvas(
   const setZoom = (nextScale: number, focusClientX?: number, focusClientY?: number) => {
     const clamped = clamp(nextScale, 1, 5);
     if (focusClientX !== undefined && focusClientY !== undefined && Math.abs(clamped - zoomScale) > 0.001) {
-      const stageRect = el.getBoundingClientRect();
-      const cx = stageRect.left + stageRect.width / 2;
-      const cy = stageRect.top + stageRect.height / 2;
+      const frameRect = frame.getBoundingClientRect();
+      const cx = frameRect.left + frameRect.width / 2 - panX;
+      const cy = frameRect.top + frameRect.height / 2 - panY;
       const ratio = clamped / zoomScale;
       panX = (focusClientX - cx) - ((focusClientX - cx) - panX) * ratio;
       panY = (focusClientY - cy) - ((focusClientY - cy) - panY) * ratio;
