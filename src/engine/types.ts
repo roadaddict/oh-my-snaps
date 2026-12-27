@@ -99,6 +99,8 @@ export interface MaskLayer {
   exposure: number; // -2..2
   contrast: number; // -100..100
   temperature: number; // -100..100
+  highlights?: number; // -100..100
+  shadows?: number; // -100..100
   saturation: number; // -100..100
 }
 
@@ -125,6 +127,7 @@ export interface CropState {
   orientation: CropOrientation;
   grid: GridType;
   rotation: 0 | 90 | 180 | 270;
+  straighten?: number; // -20..20 degrees (0.1° precision)
   flipX: boolean;
   flipY: boolean;
 }
@@ -289,14 +292,4 @@ export interface HistogramData {
   max: number;
 }
 
-export type EditorTab = 'looks' | 'adjust' | 'film' | 'crop';
-
-export type AdjustGroupId =
-  | 'light'
-  | 'curves'
-  | 'color'
-  | 'hsl'
-  | 'wheels'
-  | 'detail'
-  | 'masks'
-  | 'retouch';
+export type EditorTab = 'film' | 'effects' | 'fix' | 'colour' | 'crop';

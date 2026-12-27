@@ -1,8 +1,7 @@
 import { clamp, createDefaultWheels, isWheelsModified } from '../../engine/edit-math.ts';
 import type { ColorWheels, EditState } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createParamStrip } from '../param-strip.ts';
-import { createVernier, formatSigned } from '../vernier.ts';
+import { createHorizontalWheel, fmtTenths } from '../tactile-dial.ts';
 
 type Zone = 'lift' | 'gamma' | 'gain';
 
@@ -12,15 +11,18 @@ const ZONES: readonly { id: Zone; label: string }[] = [
   { id: 'gain', label: 'Highlights' },
 ];
 
-/** Single interactive HSV grading wheel matching ColorWheelsEditor.tsx & Screenshot 13.10.21. */
+export interface WheelsPanelHandle {
+  el: HTMLElement;
+  syncValues: () => void;
+}
+
+/** Modeless 3-way HSV color grading wheel with horizontal tactile Luma wheel. */
 export function createWheelsPanel(
   getEdits: () => EditState,
-  onWheelsChange: (next: ColorWheels) => void,
-  onCancel: () => void,
-  onDone: () => void,
-): HTMLElement {
+  onWheelsChange: (next: ColorWheels, commitLabel?: string) => void,
+): WheelsPanelHandle {
   const el = document.createElement('div');
-  el.className = 'oms-subsheet oms-wheels-panel';
+  el.className = 'oms-wheels-panel oms-fade-on-scrub';
 
   let zone: Zone = 'lift';
 
@@ -29,33 +31,47 @@ export function createWheelsPanel(
     return Math.abs(zw.x) > 0.01 || Math.abs(zw.y) > 0.01 || Math.abs(zw.luma) > 0.1;
   };
 
-  const strip = createParamStrip(
-    ZONES.map((z) => ({
-      key: z.id,
-      label: z.label,
-      isModified: () => zoneMod(z.id),
-      displayValue: () => {
-        const zw = getEdits().wheels[z.id];
-        const pct = Math.round(Math.min(1, Math.hypot(zw.x, zw.y)) * 100);
-        return pct > 0 ? `${pct}%` : formatSigned(zw.luma);
-      },
-    })),
-    zone,
-    (nextKey) => {
-      zone = nextKey as Zone;
-      lumaDial.setValue(getEdits().wheels[zone].luma);
+  const zoneRow = document.createElement('div');
+  zoneRow.className = 'oms-wheels-zone-row';
+  const zoneTabs = document.createElement('div');
+  zoneTabs.className = 'oms-inline-tabs';
+  const zoneBtns = new Map<Zone, HTMLButtonElement>();
+  for (const z of ZONES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'oms-cat-tab';
+    b.dataset.wheelZone = z.id;
+    b.innerHTML = `<span>${z.label}</span><span class="oms-tab-dot"></span>`;
+    b.addEventListener('click', () => {
+      zone = z.id;
+      lumaWheel.setValue(getEdits().wheels[zone].luma);
       drawWheel();
-    },
-  );
-  strip.el.classList.add('is-grid-3');
+    });
+    zoneTabs.appendChild(b);
+    zoneBtns.set(z.id, b);
+  }
+
+  const resetAllBtn = document.createElement('button');
+  resetAllBtn.type = 'button';
+  resetAllBtn.className = 'oms-inline-reset';
+  resetAllBtn.setAttribute('aria-label', 'Reset color wheels');
+  resetAllBtn.innerHTML = ICONS.resetSmall;
+  resetAllBtn.hidden = true;
+  resetAllBtn.addEventListener('click', () => {
+    onWheelsChange(createDefaultWheels(), 'Reset wheels');
+    lumaWheel.setValue(0);
+    drawWheel();
+  });
+
+  zoneRow.append(zoneTabs, resetAllBtn);
 
   const body = document.createElement('div');
-  body.className = 'oms-wheels-body oms-fade-on-scrub';
+  body.className = 'oms-wheels-body';
 
   const cv = document.createElement('canvas');
   cv.className = 'oms-wheel-canvas';
-  cv.width = 116;
-  cv.height = 116;
+  cv.width = 112;
+  cv.height = 112;
 
   const rightCol = document.createElement('div');
   rightCol.className = 'oms-wheels-right';
@@ -66,39 +82,38 @@ export function createWheelsPanel(
   tintLabel.className = 'oms-wheel-tint tabular-nums';
   const zoneResetBtn = document.createElement('button');
   zoneResetBtn.type = 'button';
-  zoneResetBtn.className = 'oms-wheel-reset-btn';
-  zoneResetBtn.innerHTML = `${ICONS.resetSmall}<span>Reset</span>`;
+  zoneResetBtn.className = 'oms-preset-chip';
+  zoneResetBtn.textContent = 'Reset zone';
   zoneResetBtn.hidden = true;
   metaRow.append(tintLabel, zoneResetBtn);
 
-  const footer = document.createElement('div');
-  footer.className = 'oms-sub-footer oms-fade-on-scrub';
-  footer.innerHTML = `
-    <button type="button" class="oms-foot-cancel" data-cancel>${ICONS.x} Cancel</button>
-    <span class="oms-foot-center">
-      <span class="oms-foot-title">WHEELS</span>
-      <button type="button" class="oms-foot-reset" data-reset aria-label="Reset wheels" hidden>${ICONS.reset}</button>
-    </span>
-    <button type="button" class="oms-foot-done" data-done>${ICONS.check} Done</button>`;
-  const resetAllBtn = footer.querySelector<HTMLButtonElement>('[data-reset]')!;
-
-  const lumaDial = createVernier({
-    label: 'LUMA',
+  const lumaWheel = createHorizontalWheel({
+    label: 'Luma',
+    icon: ICONS.sunSm,
     min: -50,
     max: 50,
     step: 1,
     defaultValue: 0,
     value: getEdits().wheels[zone].luma,
-    compact: true,
-    format: (v) => formatSigned(v),
+    displayScale: 5,
+    tickStep: 5,
+    minorTicks: 1,
+    majorPx: 28,
+    signed: true,
+    format: (v) => fmtTenths(v, 5, true),
     onInput: (val) => {
       const w = getEdits().wheels;
       onWheelsChange({ ...w, [zone]: { ...w[zone], luma: val } });
       syncMeta();
     },
+    onCommit: (val) => {
+      const w = getEdits().wheels;
+      onWheelsChange({ ...w, [zone]: { ...w[zone], luma: val } }, `Wheel ${zone} luma`);
+      syncMeta();
+    },
   });
 
-  rightCol.append(metaRow, lumaDial.el);
+  rightCol.append(metaRow, lumaWheel.el);
   body.append(cv, rightCol);
 
   const syncMeta = () => {
@@ -107,14 +122,18 @@ export function createWheelsPanel(
     tintLabel.textContent = `Tint ${pct}%`;
     zoneResetBtn.hidden = !zoneMod(zone);
     resetAllBtn.hidden = !isWheelsModified(getEdits().wheels);
-    strip.sync(zone);
+    for (const z of ZONES) {
+      const b = zoneBtns.get(z.id)!;
+      b.classList.toggle('is-active', z.id === zone);
+      b.classList.toggle('is-mod', zoneMod(z.id));
+    }
   };
 
   const drawWheel = () => {
     const ctx = cv.getContext('2d');
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const size = 116;
+    const size = 112;
     if (cv.width !== size * dpr || cv.height !== size * dpr) {
       cv.width = size * dpr;
       cv.height = size * dpr;
@@ -150,7 +169,6 @@ export function createWheelsPanel(
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Inset crosshairs
     ctx.beginPath();
     ctx.moveTo(cx - (R - 12), cy);
     ctx.lineTo(cx + (R - 12), cy);
@@ -162,7 +180,6 @@ export function createWheelsPanel(
     const px = cx + zw.x * (R * 0.88);
     const py = cy - zw.y * (R * 0.88);
 
-    // Vector line from center to puck
     ctx.strokeStyle = 'rgba(255,255,255,0.6)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -170,9 +187,8 @@ export function createWheelsPanel(
     ctx.lineTo(px, py);
     ctx.stroke();
 
-    // 20px ivory puck with 2px dark border
     ctx.beginPath();
-    ctx.arc(px, py, 9, 0, Math.PI * 2);
+    ctx.arc(px, py, 8.5, 0, Math.PI * 2);
     ctx.fillStyle = '#F7F5F0';
     ctx.fill();
     ctx.strokeStyle = '#050507';
@@ -183,6 +199,7 @@ export function createWheelsPanel(
   };
 
   let dragging = false;
+  let dirty = false;
   const applyPointer = (e: PointerEvent) => {
     const r = cv.getBoundingClientRect();
     const cx = r.left + r.width / 2;
@@ -197,41 +214,50 @@ export function createWheelsPanel(
     }
     const w = getEdits().wheels;
     onWheelsChange({ ...w, [zone]: { ...w[zone], x: clamp(x, -1, 1), y: clamp(y, -1, 1) } });
+    dirty = true;
     drawWheel();
   };
 
   cv.addEventListener('pointerdown', (e) => {
     dragging = true;
+    dirty = false;
     cv.setPointerCapture(e.pointerId);
     applyPointer(e);
   });
   cv.addEventListener('pointermove', (e) => {
     if (dragging) applyPointer(e);
   });
-  cv.addEventListener('pointerup', () => (dragging = false));
-  cv.addEventListener('pointercancel', () => (dragging = false));
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    if (dirty) {
+      dirty = false;
+      onWheelsChange(getEdits().wheels, `Color wheel (${zone})`);
+    }
+  };
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
   cv.addEventListener('dblclick', () => {
     const w = getEdits().wheels;
-    onWheelsChange({ ...w, [zone]: { ...w[zone], x: 0, y: 0 } });
+    onWheelsChange({ ...w, [zone]: { ...w[zone], x: 0, y: 0 } }, `Reset ${zone} tint`);
     drawWheel();
   });
 
   zoneResetBtn.addEventListener('click', () => {
     const w = getEdits().wheels;
-    onWheelsChange({ ...w, [zone]: { x: 0, y: 0, luma: 0 } });
-    lumaDial.setValue(0);
+    onWheelsChange({ ...w, [zone]: { x: 0, y: 0, luma: 0 } }, `Reset ${zone} wheel`);
+    lumaWheel.setValue(0);
     drawWheel();
   });
 
-  footer.querySelector('[data-cancel]')?.addEventListener('click', onCancel);
-  footer.querySelector('[data-done]')?.addEventListener('click', onDone);
-  resetAllBtn.addEventListener('click', () => {
-    onWheelsChange(createDefaultWheels());
-    lumaDial.setValue(0);
-    drawWheel();
-  });
-
-  el.append(strip.el, body, footer);
+  el.append(zoneRow, body);
   drawWheel();
-  return el;
+
+  return {
+    el,
+    syncValues() {
+      lumaWheel.setValue(getEdits().wheels[zone].luma);
+      drawWheel();
+    },
+  };
 }

@@ -1,5 +1,5 @@
 import { curveEval } from '../../engine/fxr-webgl.js';
-import { clamp, createDefaultCurves, isAnyCurveModified } from '../../engine/edit-math.ts';
+import { clamp, createDefaultCurves, isAnyCurveModified, isCurveModified } from '../../engine/edit-math.ts';
 import type { CurveChannelId, CurvePoint, EditState, ToneCurves } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
 
@@ -17,91 +17,230 @@ const PRESETS: readonly { label: string; pts: CurvePoint[] }[] = [
   { label: 'Punch', pts: [{ x: 0, y: 0 }, { x: 0.22, y: 0.14 }, { x: 0.5, y: 0.52 }, { x: 0.78, y: 0.86 }, { x: 1, y: 1 }] },
 ];
 
+const PAD = 12;
+const GRAB_RADIUS = 22;
+const DELETE_MARGIN = 28;
+
+export interface CurvesPanelHandle {
+  el: HTMLElement;
+  redraw: () => void;
+  dispose: () => void;
+}
+
+/**
+ * Modeless, full-width HiDPI canvas Tone Curve editor with 12px inner padding so corner points
+ * are never clipped and pointer coordinates map 1:1 to rendered pixels.
+ */
 export function createCurvesPanel(
   getEdits: () => EditState,
-  onCurvesChange: (next: ToneCurves) => void,
-  onCancel: () => void,
-  onDone: () => void,
-): HTMLElement {
+  onCurvesChange: (next: ToneCurves, commitLabel?: string) => void,
+  getLumaHistogram?: () => number[],
+): CurvesPanelHandle {
   const el = document.createElement('div');
-  el.className = 'oms-subsheet oms-curves-panel';
+  el.className = 'oms-curves-panel oms-fade-on-scrub';
 
   let activeCh: CurveChannelId = 'rgb';
 
   const topRow = document.createElement('div');
-  topRow.className = 'oms-curves-top oms-fade-on-scrub';
+  topRow.className = 'oms-curves-top';
 
   const chTabs = document.createElement('div');
   chTabs.className = 'oms-inline-tabs';
+  const chBtns = new Map<CurveChannelId, HTMLButtonElement>();
+
+  const rightActs = document.createElement('div');
+  rightActs.className = 'oms-curves-acts';
   const presetRow = document.createElement('div');
   presetRow.className = 'oms-inline-presets';
 
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('viewBox', '0 0 240 128');
-  svg.setAttribute('class', 'oms-curves-svg');
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.className = 'oms-inline-reset';
+  resetBtn.setAttribute('aria-label', 'Reset curve channel');
+  resetBtn.innerHTML = ICONS.resetSmall;
+  resetBtn.hidden = true;
+
+  rightActs.append(presetRow, resetBtn);
+  topRow.append(chTabs, rightActs);
+
+  const canvasWrap = document.createElement('div');
+  canvasWrap.className = 'oms-curves-canvas-wrap';
+  const cv = document.createElement('canvas');
+  cv.className = 'oms-curves-canvas';
+  cv.setAttribute('aria-label', 'Tone curve editor');
+  canvasWrap.appendChild(cv);
 
   const zonesRow = document.createElement('div');
   zonesRow.className = 'oms-curves-zones';
   zonesRow.innerHTML = '<span>BLACKS</span><span>SHADOWS</span><span>MIDS</span><span>HIGHS</span><span>WHITES</span>';
 
-  const footer = document.createElement('div');
-  footer.className = 'oms-sub-footer oms-fade-on-scrub';
-  footer.innerHTML = `
-    <button type="button" class="oms-foot-cancel" data-cancel>${ICONS.x} Cancel</button>
-    <span class="oms-foot-center">
-      <span class="oms-foot-title">CURVES</span>
-      <button type="button" class="oms-foot-reset" data-reset aria-label="Reset curves" hidden>${ICONS.reset}</button>
-    </span>
-    <button type="button" class="oms-foot-done" data-done>${ICONS.check} Done</button>`;
+  let cssW = 320;
+  let cssH = 140;
 
-  const resetBtn = footer.querySelector<HTMLButtonElement>('[data-reset]')!;
+  const measure = () => {
+    const r = canvasWrap.getBoundingClientRect();
+    if (r.width > 16) cssW = Math.round(r.width);
+    if (r.height > 16) cssH = Math.round(r.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pw = Math.max(1, Math.round(cssW * dpr));
+    const ph = Math.max(1, Math.round(cssH * dpr));
+    if (cv.width !== pw || cv.height !== ph) {
+      cv.width = pw;
+      cv.height = ph;
+    }
+    return dpr;
+  };
+
+  const toCanvas = (p: CurvePoint) => ({
+    x: PAD + p.x * Math.max(1, cssW - PAD * 2),
+    y: PAD + (1 - p.y) * Math.max(1, cssH - PAD * 2),
+  });
+
+  const fromClient = (e: PointerEvent) => {
+    const r = cv.getBoundingClientRect();
+    const plotW = Math.max(1, r.width - PAD * 2);
+    const plotH = Math.max(1, r.height - PAD * 2);
+    const rx = e.clientX - r.left;
+    const ry = e.clientY - r.top;
+    const outDist = Math.max(
+      PAD - rx,
+      rx - (r.width - PAD),
+      PAD - ry,
+      ry - (r.height - PAD),
+    );
+    return {
+      x: clamp((rx - PAD) / plotW, 0, 1),
+      y: clamp(1 - (ry - PAD) / plotH, 0, 1),
+      px: rx,
+      py: ry,
+      outDist,
+    };
+  };
 
   const draw = () => {
+    const dpr = measure();
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const plotW = Math.max(1, cssW - PAD * 2);
+    const plotH = Math.max(1, cssH - PAD * 2);
+
+    // Subtle dark recessed plot box
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+    ctx.fillRect(PAD, PAD, plotW, plotH);
+
+    // Translucent live luma histogram backdrop
+    const hist = getLumaHistogram?.();
+    if (hist && hist.length >= 16) {
+      ctx.beginPath();
+      ctx.moveTo(PAD, PAD + plotH);
+      for (let i = 0; i < hist.length; i++) {
+        const x = PAD + (i / (hist.length - 1)) * plotW;
+        const y = PAD + plotH - clamp(hist[i], 0, 1) * (plotH - 6);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(PAD + plotW, PAD + plotH);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.fill();
+    }
+
+    // 4x4 grid lines
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.lineWidth = 1;
+    for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+      const gx = Math.round(PAD + f * plotW) + 0.5;
+      const gy = Math.round(PAD + f * plotH) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(gx, PAD);
+      ctx.lineTo(gx, PAD + plotH);
+      ctx.moveTo(PAD, gy);
+      ctx.lineTo(PAD + plotW, gy);
+      ctx.stroke();
+    }
+
+    // Diagonal identity baseline
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(PAD, PAD + plotH);
+    ctx.lineTo(PAD + plotW, PAD);
+    ctx.stroke();
+    ctx.restore();
+
     const curves = getEdits().curves;
+    // Draw inactive modified curves subtly for context
+    for (const ch of CHANNELS) {
+      const mod = isCurveModified(curves[ch.id]);
+      const btn = chBtns.get(ch.id);
+      if (btn) {
+        btn.classList.toggle('is-active', ch.id === activeCh);
+        btn.classList.toggle('is-mod', mod);
+      }
+      if (ch.id === activeCh || !mod) continue;
+      const evalOther = curveEval([...curves[ch.id]].sort((a, b) => a.x - b.x).map((p) => [p.x, p.y]));
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = ch.color;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 0; i <= 56; i++) {
+        const x = i / 56;
+        const pt = toCanvas({ x, y: clamp(evalOther(x), 0, 1) });
+        if (i === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Active spline
     const pts = [...curves[activeCh]].sort((a, b) => a.x - b.x);
     const evalFn = curveEval(pts.map((p) => [p.x, p.y]));
     const color = CHANNELS.find((c) => c.id === activeCh)!.color;
 
-    let d = '';
-    for (let i = 0; i <= 48; i++) {
-      const x = i / 48;
-      const y = clamp(evalFn(x), 0, 1);
-      d += `${i === 0 ? 'M' : 'L'}${(x * 240).toFixed(1)} ${((1 - y) * 128).toFixed(1)}`;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i <= 64; i++) {
+      const x = i / 64;
+      const pt = toCanvas({ x, y: clamp(evalFn(x), 0, 1) });
+      if (i === 0) ctx.moveTo(pt.x, pt.y);
+      else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.stroke();
+
+    // Control handles
+    for (const p of pts) {
+      const cp = toCanvas(p);
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, 5.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#0B0B0E';
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
     }
 
-    const grid = [0.25, 0.5, 0.75]
-      .map(
-        (f) => `<line x1="${f * 240}" y1="0" x2="${f * 240}" y2="128" stroke="rgba(255,255,255,0.06)" />
-                <line x1="0" y1="${f * 128}" x2="240" y2="${f * 128}" stroke="rgba(255,255,255,0.06)" />`,
-      )
-      .join('');
-
-    const handles = pts
-      .map(
-        (p, idx) =>
-          `<circle cx="${p.x * 240}" cy="${(1 - p.y) * 128}" r="5.5" fill="#09090D" stroke="${color}" stroke-width="2" data-pt="${idx}" style="cursor:grab" />`,
-      )
-      .join('');
-
-    svg.innerHTML = `${grid}
-      <line x1="0" y1="128" x2="240" y2="0" stroke="rgba(255,255,255,0.12)" stroke-dasharray="3 3" />
-      <path d="${d}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" />
-      ${handles}`;
     resetBtn.hidden = !isAnyCurveModified(curves);
   };
 
   for (const ch of CHANNELS) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `oms-cat-tab${ch.id === activeCh ? ' is-active' : ''}`;
-    b.innerHTML = `<span>${ch.label}</span><span class="oms-tab-dot"></span>`;
+    b.className = `oms-cat-tab oms-curve-ch${ch.id === activeCh ? ' is-active' : ''}`;
+    b.dataset.curveCh = ch.id;
+    b.innerHTML = `<span>${ch.label}</span><span class="oms-tab-dot" style="background:${ch.color}"></span>`;
     b.addEventListener('click', () => {
       activeCh = ch.id;
-      chTabs.querySelectorAll('.oms-cat-tab').forEach((n) => n.classList.toggle('is-active', n === b));
       draw();
     });
     chTabs.appendChild(b);
+    chBtns.set(ch.id, b);
   }
 
   for (const pr of PRESETS) {
@@ -111,80 +250,121 @@ export function createCurvesPanel(
     b.textContent = pr.label;
     b.addEventListener('click', () => {
       const cur = getEdits().curves;
-      onCurvesChange({ ...cur, [activeCh]: pr.pts.map((p) => ({ ...p })) });
+      onCurvesChange({ ...cur, [activeCh]: pr.pts.map((p) => ({ ...p })) }, `Curve: ${pr.label}`);
       draw();
     });
     presetRow.appendChild(b);
   }
 
-  topRow.append(chTabs, presetRow);
-
   let dragIdx = -1;
-  const ptFromEvent = (e: PointerEvent) => {
-    const r = svg.getBoundingClientRect();
-    return {
-      x: clamp((e.clientX - r.left) / r.width, 0, 1),
-      y: clamp(1 - (e.clientY - r.top) / r.height, 0, 1),
-    };
+  let dirty = false;
+
+  const findHitIdx = (px: number, py: number, pts: CurvePoint[]): number => {
+    let best = -1;
+    let bestDist = GRAB_RADIUS;
+    for (let i = 0; i < pts.length; i++) {
+      const cp = toCanvas(pts[i]);
+      const d = Math.hypot(px - cp.x, py - cp.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = i;
+      }
+    }
+    return best;
   };
 
-  svg.addEventListener('pointerdown', (e) => {
-    const target = e.target as Element;
-    const hit = target.getAttribute('data-pt');
+  cv.addEventListener('pointerdown', (e) => {
+    const pt = fromClient(e);
     const cur = getEdits().curves;
     const pts = [...cur[activeCh]].sort((a, b) => a.x - b.x);
-    if (hit !== null) {
-      dragIdx = Number(hit);
+    const hit = findHitIdx(pt.px, pt.py, pts);
+    if (hit >= 0) {
+      dragIdx = hit;
     } else {
-      const np = ptFromEvent(e);
+      const np = { x: pt.x, y: pt.y };
       pts.push(np);
       pts.sort((a, b) => a.x - b.x);
       dragIdx = pts.indexOf(np);
+      dirty = true;
       onCurvesChange({ ...cur, [activeCh]: pts });
       draw();
     }
-    svg.setPointerCapture(e.pointerId);
+    cv.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
 
-  svg.addEventListener('pointermove', (e) => {
+  cv.addEventListener('pointermove', (e) => {
     if (dragIdx < 0) return;
+    const pt = fromClient(e);
     const cur = getEdits().curves;
     const pts = [...cur[activeCh]].sort((a, b) => a.x - b.x);
     if (!pts[dragIdx]) return;
-    const np = ptFromEvent(e);
+
+    // Drag interior point well outside the plot to delete it cleanly.
+    if (dragIdx > 0 && dragIdx < pts.length - 1 && pt.outDist > DELETE_MARGIN) {
+      pts.splice(dragIdx, 1);
+      dragIdx = -1;
+      dirty = true;
+      onCurvesChange({ ...cur, [activeCh]: pts }, 'Removed curve point');
+      draw();
+      return;
+    }
+
+    const np = { x: pt.x, y: pt.y };
     if (dragIdx === 0) np.x = 0;
     else if (dragIdx === pts.length - 1) np.x = 1;
     else np.x = clamp(np.x, pts[dragIdx - 1].x + 0.03, pts[dragIdx + 1].x - 0.03);
     pts[dragIdx] = np;
+    dirty = true;
     onCurvesChange({ ...cur, [activeCh]: pts });
     draw();
   });
 
-  svg.addEventListener('pointerup', () => (dragIdx = -1));
-  svg.addEventListener('pointercancel', () => (dragIdx = -1));
+  const endDrag = () => {
+    if (dragIdx < 0 && !dirty) return;
+    dragIdx = -1;
+    if (dirty) {
+      dirty = false;
+      onCurvesChange(getEdits().curves, `Curves (${activeCh.toUpperCase()})`);
+    }
+  };
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
 
-  svg.addEventListener('dblclick', (e) => {
-    const hit = (e.target as Element).getAttribute('data-pt');
-    if (hit === null) return;
-    const idx = Number(hit);
+  cv.addEventListener('dblclick', (e) => {
+    const pt = fromClient(e as unknown as PointerEvent);
     const cur = getEdits().curves;
     const pts = [...cur[activeCh]].sort((a, b) => a.x - b.x);
+    const idx = findHitIdx(pt.px, pt.py, pts);
     if (idx > 0 && idx < pts.length - 1) {
       pts.splice(idx, 1);
-      onCurvesChange({ ...cur, [activeCh]: pts });
+      onCurvesChange({ ...cur, [activeCh]: pts }, 'Removed curve point');
       draw();
     }
   });
 
-  footer.querySelector('[data-cancel]')?.addEventListener('click', onCancel);
-  footer.querySelector('[data-done]')?.addEventListener('click', onDone);
   resetBtn.addEventListener('click', () => {
-    onCurvesChange(createDefaultCurves());
+    const cur = getEdits().curves;
+    if (isCurveModified(cur[activeCh])) {
+      onCurvesChange({ ...cur, [activeCh]: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }, `Reset ${activeCh.toUpperCase()} curve`);
+    } else {
+      onCurvesChange(createDefaultCurves(), 'Reset curves');
+    }
     draw();
   });
 
-  el.append(topRow, svg, zonesRow, footer);
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => draw()) : null;
+  ro?.observe(canvasWrap);
+
+  el.append(topRow, canvasWrap, zonesRow);
+  requestAnimationFrame(() => draw());
   draw();
-  return el;
+
+  return {
+    el,
+    redraw: draw,
+    dispose() {
+      ro?.disconnect();
+    },
+  };
 }

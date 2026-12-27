@@ -8,6 +8,7 @@ export type UiThemeId =
   | 'swiss-mono';
 
 export type ToolbarStyleId =
+  | 'tactile-pill'
   | 'bold-flat'
   | 'swiss-type'
   | 'fuji-tactile'
@@ -62,6 +63,11 @@ export const UI_THEMES: readonly UiThemeSpec[] = [
 
 export const TOOLBAR_STYLES: readonly ToolbarStyleSpec[] = [
   {
+    id: 'tactile-pill',
+    name: 'Darkroom Pill',
+    subtitle: 'Clean matte darkroom text pills · soft tonal active capsule',
+  },
+  {
     id: 'bold-flat',
     name: 'Bold Flat',
     subtitle: 'Matte black tray · solid accent block · heavy type',
@@ -94,7 +100,7 @@ export const TOOLBAR_STYLES: readonly ToolbarStyleSpec[] = [
 ];
 
 const THEME_KEY = 'oms_ui_theme_v1';
-const TOOLBAR_KEY = 'oms_toolbar_style_v1';
+const TOOLBAR_KEY = 'oms_toolbar_style_v2';
 
 let activeTheme: UiThemeId = loadTheme();
 let activeToolbar: ToolbarStyleId = loadToolbar();
@@ -115,6 +121,7 @@ function loadToolbar(): ToolbarStyleId {
   try {
     const raw = localStorage.getItem(TOOLBAR_KEY);
     if (
+      raw === 'tactile-pill' ||
       raw === 'bold-flat' ||
       raw === 'swiss-type' ||
       raw === 'fuji-tactile' ||
@@ -127,7 +134,7 @@ function loadToolbar(): ToolbarStyleId {
   } catch {
     // ignore
   }
-  return 'bold-flat';
+  return 'tactile-pill';
 }
 
 export function getActiveTheme(): UiThemeId {
@@ -164,15 +171,16 @@ export function initTheme(): void {
 }
 
 const PREVIEW_TABS: { id: EditorTab; label: string; icon: string }[] = [
-  { id: 'looks', label: 'Looks', icon: ICONS.aperture },
-  { id: 'adjust', label: 'Adjust', icon: ICONS.sliders },
   { id: 'film', label: 'Film', icon: ICONS.filmRoll },
+  { id: 'effects', label: 'Effects', icon: ICONS.halation },
+  { id: 'fix', label: 'Fix', icon: ICONS.sliders },
+  { id: 'colour', label: 'Colour', icon: ICONS.droplet },
   { id: 'crop', label: 'Crop', icon: ICONS.crop },
 ];
 
 export function openThemeShowcaseModal(onChange?: () => void): void {
   document.querySelector('.oms-styles-ov')?.remove();
-  let previewTab: EditorTab = 'looks';
+  let previewTab: EditorTab = 'film';
 
   const ov = document.createElement('div');
   ov.className = 'oms-modal-ov oms-styles-ov';

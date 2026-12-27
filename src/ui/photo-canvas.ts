@@ -6,18 +6,29 @@ import {
   getAspectRatioValue,
   getOrientedDimensions,
   hslToHex,
+  inscribedRotateScale,
   rgbToHsl,
 } from '../engine/edit-math.ts';
 import type { GpuEditEngine } from '../engine/gpu-pipeline.ts';
 import type { CropRect, EditState, FilmLook, HealSpot, HistogramData, MaskLayer } from '../engine/types.ts';
 
+export interface ColorSampleMarker {
+  x: number;
+  y: number;
+  hex: string;
+  label: string;
+}
+
 export interface PhotoCanvasCallbacks {
   getEdits: () => EditState;
   getUserLooks: () => FilmLook[];
   onCropRectChange: (rect: CropRect) => void;
+  onCropCommit?: () => void;
   onUpdateMask: (id: string, patch: Partial<MaskLayer>, commit?: boolean) => void;
+  onTapCreateSpot?: (nx: number, ny: number) => void;
+  onSelectMask?: (maskId: string) => void;
   onAddHealSpot: (spot: HealSpot) => void;
-  onPickColor: (sample: { hue: number; sat: number; lum: number; hex: string }) => void;
+  onPickColorAt?: (sample: { hue: number; sat: number; lum: number; hex: string; x: number; y: number }) => void;
 }
 
 export interface PhotoCanvasState {
@@ -29,7 +40,11 @@ export interface PhotoCanvasState {
   selectedMaskId: string | null;
   showMaskOverlay: boolean;
   isRetouchMode: boolean;
-  isPickingColor: boolean;
+  fixSpotHint?: boolean;
+  tapToCreateSpot?: boolean;
+  spotReadoutLabel?: string | null;
+  directColorPick?: boolean;
+  colorSampleMarker?: ColorSampleMarker | null;
   healSize: number;
   healFeather: number;
   coarseHsl: boolean;
@@ -40,18 +55,36 @@ export interface PhotoCanvasHandle {
   setSource: (source: HTMLCanvasElement | ImageBitmap) => void;
   render: (state: PhotoCanvasState) => Promise<void>;
   getHueHistogram: () => number[];
+  getLumaHistogram: () => number[];
   getOutputDimensions: () => { width: number; height: number };
   getEditedCanvas: () => HTMLCanvasElement;
   zoomIn: () => void;
   zoomOut: () => void;
   resetZoom: () => void;
   setPeekOriginal: (on: boolean) => void;
+  setSpotReadout: (label: string | null) => void;
+  setColorMarkerLabel: (label: string) => void;
+  syncFlags: (flags: Partial<PhotoCanvasState>) => void;
   isGpuBusy: () => boolean;
   clearOverlays: () => void;
   dispose: () => void;
 }
 
 type DragHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
+
+const SE_ANGLE = (35 * Math.PI) / 180;
+
+function computeLumaHist64(pixels: Uint8ClampedArray): number[] {
+  const bins = new Float32Array(64);
+  const step = Math.max(4, Math.floor(pixels.length / (4 * 4800)) * 4);
+  for (let i = 0; i < pixels.length; i += step) {
+    const lum = pixels[i] * 0.2126 + pixels[i + 1] * 0.7152 + pixels[i + 2] * 0.0722;
+    bins[clamp(Math.round(lum), 0, 255) >> 2]++;
+  }
+  let max = 1;
+  for (let i = 1; i < 63; i++) if (bins[i] > max) max = bins[i];
+  return Array.from(bins, (v) => clamp(v / max, 0, 1));
+}
 
 export function createPhotoCanvas(
   engine: GpuEditEngine,
@@ -96,8 +129,18 @@ export function createPhotoCanvas(
   zoomPill.hidden = true;
   zoomPill.setAttribute('aria-label', 'Reset zoom to 1x');
 
+  const spotHintPill = document.createElement('button');
+  spotHintPill.type = 'button';
+  spotHintPill.className = 'oms-spot-hint-pill oms-fade-on-scrub';
+  spotHintPill.textContent = 'Touch a spot to edit just there';
+  spotHintPill.hidden = true;
+  spotHintPill.addEventListener('click', (e) => {
+    e.stopPropagation();
+    cb.onTapCreateSpot?.(0.5, 0.5);
+  });
+
   frame.append(editedCanvas, origCanvas, splitLine, overlay);
-  el.append(frame, origPill, zoomPill, histWrap);
+  el.append(frame, origPill, zoomPill, spotHintPill, histWrap);
 
   let source: HTMLCanvasElement | ImageBitmap | null = null;
   let lastState: PhotoCanvasState = {
@@ -109,7 +152,11 @@ export function createPhotoCanvas(
     selectedMaskId: null,
     showMaskOverlay: false,
     isRetouchMode: false,
-    isPickingColor: false,
+    fixSpotHint: false,
+    tapToCreateSpot: false,
+    spotReadoutLabel: null,
+    directColorPick: false,
+    colorSampleMarker: null,
     healSize: 32,
     healFeather: 55,
     coarseHsl: false,
@@ -117,6 +164,7 @@ export function createPhotoCanvas(
   let outDims = { width: 0, height: 0 };
   let splitPos = 0.5;
   let cachedHueHist: number[] = [];
+  let cachedLumaHist: number[] = [];
   let cachedSourceSig = '';
   let cachedOrigSig = '';
   let lastRenderSig = '';
@@ -130,8 +178,8 @@ export function createPhotoCanvas(
   let holdingOrig = false;
   let holdTimer = 0;
 
-  const isInteractiveTool = () =>
-    lastState.isCropMode || lastState.isMaskMode || lastState.isRetouchMode || lastState.isPickingColor;
+  const isOverlayInteractive = () =>
+    lastState.isCropMode || lastState.isMaskMode || lastState.isRetouchMode;
 
   const clampPan = () => {
     const fw = frame.offsetWidth || editedCanvas.clientWidth || 300;
@@ -231,8 +279,9 @@ export function createPhotoCanvas(
     if (!source) return;
     const edits = cb.getEdits();
     const { rotation, flipX, flipY, rect } = edits.crop;
+    const straighten = edits.crop.straighten ?? 0;
     const useCrop = !lastState.isCropMode;
-    const sig = `${source.width}x${source.height}|${rotation}|${flipX}|${flipY}|${useCrop ? `${rect.x.toFixed(4)},${rect.y.toFixed(4)},${rect.width.toFixed(4)},${rect.height.toFixed(4)}` : 'full'}`;
+    const sig = `${source.width}x${source.height}|${rotation}|${straighten.toFixed(2)}|${flipX}|${flipY}|${useCrop ? `${rect.x.toFixed(4)},${rect.y.toFixed(4)},${rect.width.toFixed(4)},${rect.height.toFixed(4)}` : 'full'}`;
     if (sig === cachedOrigSig && origCanvas.width > 0) return;
 
     const rot90 = rotation === 90 || rotation === 270;
@@ -249,6 +298,11 @@ export function createPhotoCanvas(
     const octx = orient.getContext('2d');
     if (octx) {
       octx.translate(ow / 2, oh / 2);
+      if (Math.abs(straighten) > 1e-4) {
+        const sc = inscribedRotateScale(ow, oh, straighten);
+        octx.scale(sc, sc);
+        octx.rotate((straighten * Math.PI) / 180);
+      }
       octx.rotate((rotation * Math.PI) / 180);
       octx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
       octx.drawImage(source, -source.width / 2, -source.height / 2);
@@ -262,6 +316,7 @@ export function createPhotoCanvas(
   const syncCompareVisual = () => {
     const forceOrig = holdingOrig || peekingOrig || lastState.showOriginal;
     zoomPill.style.visibility = forceOrig ? 'hidden' : '';
+    spotHintPill.hidden = !lastState.fixSpotHint || forceOrig;
     if (forceOrig) {
       updateOriginalCanvas();
       origCanvas.hidden = false;
@@ -291,7 +346,28 @@ export function createPhotoCanvas(
     }
   };
 
-  // Persistent drag state lives outside renderOverlays() so WebGL frame updates never drop pointer capture.
+  const sampleColorFromEdited = (nx: number, ny: number) => {
+    const tmp = document.createElement('canvas');
+    tmp.width = 1;
+    tmp.height = 1;
+    const ctx = tmp.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(
+      editedCanvas,
+      clamp(Math.floor(nx * editedCanvas.width), 0, Math.max(0, editedCanvas.width - 1)),
+      clamp(Math.floor(ny * editedCanvas.height), 0, Math.max(0, editedCanvas.height - 1)),
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+    );
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    const [h, s, l] = rgbToHsl(r, g, b);
+    cb.onPickColorAt?.({ hue: Math.round(h), sat: s, lum: l, hex: hslToHex(h, s, l), x: nx, y: ny });
+  };
+
   let activeCropDrag: {
     handle: DragHandle;
     startX: number;
@@ -300,6 +376,7 @@ export function createPhotoCanvas(
     ow: number;
     oh: number;
     boxEl: HTMLElement;
+    dirty: boolean;
   } | null = null;
   let activeMaskDrag: {
     maskId: string;
@@ -309,15 +386,35 @@ export function createPhotoCanvas(
     ringEl: HTMLElement;
     centerEl: HTMLElement;
     edgeEl: HTMLElement | null;
+    pillEl: HTMLElement | null;
   } | null = null;
   let paintingBrush = false;
+
+  const positionRadialEdgeAndPill = (
+    m: MaskLayer,
+    x: number,
+    y: number,
+    rx: number,
+    ry: number,
+    edgeEl: HTMLElement | null,
+    pillEl: HTMLElement | null,
+  ) => {
+    if (edgeEl) {
+      edgeEl.style.left = `${clamp(x + Math.cos(SE_ANGLE) * rx, 0.02, 0.98) * 100}%`;
+      edgeEl.style.top = `${clamp(y + Math.sin(SE_ANGLE) * ry, 0.02, 0.98) * 100}%`;
+    }
+    if (pillEl && m.type === 'radial') {
+      pillEl.style.left = `${x * 100}%`;
+      pillEl.style.top = `${clamp(y + ry + 0.025, 0.06, 0.96) * 100}%`;
+    }
+  };
 
   const renderOverlays = () => {
     if (activeMaskDrag || activeCropDrag) return;
     overlay.innerHTML = '';
     const edits = cb.getEdits();
-    overlay.classList.toggle('is-interactive', isInteractiveTool());
-    overlay.classList.toggle('is-crosshair', lastState.isPickingColor || lastState.isRetouchMode);
+    overlay.classList.toggle('is-interactive', isOverlayInteractive());
+    overlay.classList.toggle('is-crosshair', lastState.isRetouchMode);
 
     if (lastState.isCropMode && source) {
       const r = edits.crop.rect;
@@ -346,48 +443,73 @@ export function createPhotoCanvas(
       overlay.appendChild(box);
     }
 
-    if (lastState.isMaskMode && lastState.selectedMaskId) {
-      const m = edits.masks.find((x) => x.id === lastState.selectedMaskId);
-      if (m && (m.type === 'radial' || m.type === 'linear')) {
-        const ring = document.createElement('div');
-        ring.className = `oms-mask-pin${m.type === 'radial' ? ' is-radial' : ' is-linear'}`;
-        ring.style.left = `${m.x * 100}%`;
-        ring.style.top = `${m.y * 100}%`;
-        if (m.type === 'radial') {
-          ring.style.width = `${m.radiusX * 200}%`;
-          ring.style.height = `${m.radiusY * 200}%`;
-        } else {
-          // Linear gradient angle=90 points top->bottom, so its iso-line is horizontal (0deg).
-          ring.style.transform = `translate(-50%, -50%) rotate(${m.angle - 90}deg)`;
+    if (lastState.isMaskMode) {
+      for (const m of edits.masks) {
+        if (m.id === lastState.selectedMaskId) continue;
+        if (m.type !== 'radial' && m.type !== 'linear') continue;
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'oms-mask-inactive-dot';
+        dot.dataset.maskSelect = m.id;
+        dot.setAttribute('aria-label', `Select ${m.name}`);
+        dot.style.left = `${m.x * 100}%`;
+        dot.style.top = `${m.y * 100}%`;
+        overlay.appendChild(dot);
+      }
+
+      if (lastState.selectedMaskId) {
+        const m = edits.masks.find((x) => x.id === lastState.selectedMaskId);
+        if (m && (m.type === 'radial' || m.type === 'linear')) {
+          const ring = document.createElement('div');
+          ring.className = `oms-mask-pin${m.type === 'radial' ? ' is-radial' : ' is-linear'}`;
+          ring.style.left = `${m.x * 100}%`;
+          ring.style.top = `${m.y * 100}%`;
+          if (m.type === 'radial') {
+            ring.style.width = `${m.radiusX * 200}%`;
+            ring.style.height = `${m.radiusY * 200}%`;
+          } else {
+            ring.style.transform = `translate(-50%, -50%) rotate(${m.angle - 90}deg)`;
+          }
+
+          const centerBtn = document.createElement('button');
+          centerBtn.type = 'button';
+          centerBtn.className = 'oms-mask-handle is-center';
+          centerBtn.dataset.maskHandle = 'center';
+          centerBtn.setAttribute('aria-label', m.type === 'radial' ? 'Move spot center' : 'Move gradient center');
+          centerBtn.style.left = `${m.x * 100}%`;
+          centerBtn.style.top = `${m.y * 100}%`;
+          centerBtn.innerHTML = '<span class="oms-mask-center-core"></span>';
+
+          const edgeBtn = document.createElement('button');
+          edgeBtn.type = 'button';
+          if (m.type === 'radial') {
+            edgeBtn.className = 'oms-mask-handle is-radius';
+            edgeBtn.dataset.maskHandle = 'radius';
+            edgeBtn.setAttribute('aria-label', 'Resize radial spot');
+          } else {
+            const rad = (m.angle * Math.PI) / 180;
+            edgeBtn.className = 'oms-mask-handle is-linear-end';
+            edgeBtn.dataset.maskHandle = 'linear-end';
+            edgeBtn.setAttribute('aria-label', 'Adjust gradient angle and span');
+            edgeBtn.style.left = `${clamp(m.x + Math.cos(rad) * m.radiusX, 0.02, 0.98) * 100}%`;
+            edgeBtn.style.top = `${clamp(m.y + Math.sin(rad) * m.radiusX, 0.02, 0.98) * 100}%`;
+          }
+
+          let pill: HTMLElement | null = null;
+          if (lastState.spotReadoutLabel) {
+            pill = document.createElement('span');
+            pill.className = 'oms-spot-pill oms-fade-on-scrub tabular-nums';
+            pill.textContent = lastState.spotReadoutLabel;
+            if (m.type === 'linear') {
+              pill.style.left = `${m.x * 100}%`;
+              pill.style.top = `${clamp(m.y + 0.08, 0.06, 0.95) * 100}%`;
+            }
+          }
+          if (m.type === 'radial') positionRadialEdgeAndPill(m, m.x, m.y, m.radiusX, m.radiusY, edgeBtn, pill);
+
+          overlay.append(ring, centerBtn, edgeBtn);
+          if (pill) overlay.appendChild(pill);
         }
-
-        const centerBtn = document.createElement('button');
-        centerBtn.type = 'button';
-        centerBtn.className = 'oms-mask-handle is-center';
-        centerBtn.dataset.maskHandle = 'center';
-        centerBtn.setAttribute('aria-label', m.type === 'radial' ? 'Move mask center' : 'Move gradient center');
-        centerBtn.style.left = `${m.x * 100}%`;
-        centerBtn.style.top = `${m.y * 100}%`;
-        centerBtn.innerHTML = '<span class="oms-mask-center-core"></span>';
-
-        const edgeBtn = document.createElement('button');
-        edgeBtn.type = 'button';
-        if (m.type === 'radial') {
-          edgeBtn.className = 'oms-mask-handle is-radius';
-          edgeBtn.dataset.maskHandle = 'radius';
-          edgeBtn.setAttribute('aria-label', 'Resize radial mask');
-          edgeBtn.style.left = `${clamp(m.x + m.radiusX, 0.02, 0.98) * 100}%`;
-          edgeBtn.style.top = `${m.y * 100}%`;
-        } else {
-          const rad = (m.angle * Math.PI) / 180;
-          edgeBtn.className = 'oms-mask-handle is-linear-end';
-          edgeBtn.dataset.maskHandle = 'linear-end';
-          edgeBtn.setAttribute('aria-label', 'Adjust gradient angle and span');
-          edgeBtn.style.left = `${clamp(m.x + Math.cos(rad) * m.radiusX, 0.02, 0.98) * 100}%`;
-          edgeBtn.style.top = `${clamp(m.y + Math.sin(rad) * m.radiusX, 0.02, 0.98) * 100}%`;
-        }
-
-        overlay.append(ring, centerBtn, edgeBtn);
       }
     }
 
@@ -403,11 +525,35 @@ export function createPhotoCanvas(
         overlay.appendChild(ring);
       }
     }
+
+    if (lastState.colorSampleMarker && lastState.directColorPick) {
+      const mk = lastState.colorSampleMarker;
+      const wrap = document.createElement('div');
+      wrap.className = 'oms-color-dot-marker oms-fade-on-scrub';
+      wrap.style.left = `${clamp(mk.x, 0.04, 0.96) * 100}%`;
+      wrap.style.top = `${clamp(mk.y, 0.06, 0.94) * 100}%`;
+      const pill = document.createElement('span');
+      pill.className = 'oms-color-dot-pill tabular-nums';
+      pill.textContent = mk.label;
+      const dot = document.createElement('span');
+      dot.className = 'oms-color-dot-circle';
+      dot.style.background = mk.hex;
+      wrap.append(pill, dot);
+      overlay.appendChild(wrap);
+    }
   };
 
-  // Unified persistent overlay pointer handlers for Mask handles, Crop box, Brush, Spot Heal, and HSL Eyedropper
   overlay.addEventListener('pointerdown', (e) => {
     const target = e.target as HTMLElement;
+
+    const selDot = target.closest<HTMLElement>('[data-mask-select]');
+    if (selDot && lastState.isMaskMode) {
+      const id = selDot.dataset.maskSelect!;
+      cb.onSelectMask?.(id);
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
 
     const maskBtn = target.closest<HTMLElement>('[data-mask-handle]');
     if (maskBtn && lastState.isMaskMode && lastState.selectedMaskId) {
@@ -415,6 +561,7 @@ export function createPhotoCanvas(
       const ringEl = overlay.querySelector<HTMLElement>('.oms-mask-pin');
       const centerEl = overlay.querySelector<HTMLElement>('.oms-mask-handle.is-center');
       const edgeEl = overlay.querySelector<HTMLElement>('.oms-mask-handle.is-radius, .oms-mask-handle.is-linear-end');
+      const pillEl = overlay.querySelector<HTMLElement>('.oms-spot-pill');
       if (m && ringEl && centerEl) {
         activeMaskDrag = {
           maskId: m.id,
@@ -424,6 +571,7 @@ export function createPhotoCanvas(
           ringEl,
           centerEl,
           edgeEl,
+          pillEl,
         };
         overlay.setPointerCapture(e.pointerId);
         e.stopPropagation();
@@ -445,6 +593,7 @@ export function createPhotoCanvas(
         ow,
         oh,
         boxEl: cropBox,
+        dirty: false,
       };
       overlay.setPointerCapture(e.pointerId);
       e.stopPropagation();
@@ -456,30 +605,6 @@ export function createPhotoCanvas(
     if (fr.width <= 0 || fr.height <= 0) return;
     const nx = clamp((e.clientX - fr.left) / fr.width, 0, 1);
     const ny = clamp((e.clientY - fr.top) / fr.height, 0, 1);
-
-    if (lastState.isPickingColor && source) {
-      const tmp = document.createElement('canvas');
-      tmp.width = 1;
-      tmp.height = 1;
-      const ctx = tmp.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(
-          editedCanvas,
-          clamp(Math.floor(nx * editedCanvas.width), 0, Math.max(0, editedCanvas.width - 1)),
-          clamp(Math.floor(ny * editedCanvas.height), 0, Math.max(0, editedCanvas.height - 1)),
-          1,
-          1,
-          0,
-          0,
-          1,
-          1,
-        );
-        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-        const [h, s, l] = rgbToHsl(r, g, b);
-        cb.onPickColor({ hue: Math.round(h), sat: s, lum: l, hex: hslToHex(h, s, l) });
-      }
-      return;
-    }
 
     if (lastState.isRetouchMode) {
       const radius = clamp(lastState.healSize / 800, 0.012, 0.08);
@@ -504,8 +629,11 @@ export function createPhotoCanvas(
         paintingBrush = true;
         overlay.setPointerCapture(e.pointerId);
         const r = clamp(m.brushSize / 700, 0.02, 0.16);
-        const nextStrokes = [...(m.strokes || []), { x: nx, y: ny, r }];
-        cb.onUpdateMask(m.id, { strokes: nextStrokes }, false);
+        cb.onUpdateMask(m.id, { strokes: [...(m.strokes || []), { x: nx, y: ny, r }] }, false);
+        return;
+      }
+      if (lastState.tapToCreateSpot && cb.getEdits().masks.length < 8) {
+        cb.onTapCreateSpot?.(nx, ny);
       }
     }
   });
@@ -527,27 +655,28 @@ export function createPhotoCanvas(
         drag.ringEl.style.top = `${y * 100}%`;
         drag.centerEl.style.left = `${x * 100}%`;
         drag.centerEl.style.top = `${y * 100}%`;
-        if (drag.edgeEl) {
-          if (m.type === 'radial') {
-            drag.edgeEl.style.left = `${clamp(x + m.radiusX, 0.02, 0.98) * 100}%`;
-            drag.edgeEl.style.top = `${y * 100}%`;
-          } else {
+        if (m.type === 'radial') {
+          positionRadialEdgeAndPill(m, x, y, m.radiusX, m.radiusY, drag.edgeEl, drag.pillEl);
+        } else {
+          if (drag.edgeEl) {
             const rad = (m.angle * Math.PI) / 180;
             drag.edgeEl.style.left = `${clamp(x + Math.cos(rad) * m.radiusX, 0.02, 0.98) * 100}%`;
             drag.edgeEl.style.top = `${clamp(y + Math.sin(rad) * m.radiusX, 0.02, 0.98) * 100}%`;
           }
+          if (drag.pillEl) {
+            drag.pillEl.style.left = `${x * 100}%`;
+            drag.pillEl.style.top = `${clamp(y + 0.08, 0.06, 0.95) * 100}%`;
+          }
         }
         cb.onUpdateMask(m.id, { x, y }, false);
       } else if (drag.mode === 'radius') {
-        const nextRX = clamp(Math.hypot(nx - m.x, ny - m.y), 0.06, 0.85);
-        const ratio = drag.origRY / Math.max(0.01, drag.origRX);
-        const nextRY = clamp(nextRX * ratio, 0.06, 0.85);
+        // Keep radial spot visually circular across rectangular aspect ratios!
+        const rPx = Math.hypot((nx - m.x) * fr.width, (ny - m.y) * fr.height);
+        const nextRX = clamp(rPx / fr.width, 0.06, 0.85);
+        const nextRY = clamp(rPx / fr.height, 0.06, 0.85);
         drag.ringEl.style.width = `${nextRX * 200}%`;
         drag.ringEl.style.height = `${nextRY * 200}%`;
-        if (drag.edgeEl) {
-          drag.edgeEl.style.left = `${clamp(m.x + nextRX, 0.02, 0.98) * 100}%`;
-          drag.edgeEl.style.top = `${m.y * 100}%`;
-        }
+        positionRadialEdgeAndPill(m, m.x, m.y, nextRX, nextRY, drag.edgeEl, drag.pillEl);
         cb.onUpdateMask(m.id, { radiusX: nextRX, radiusY: nextRY }, false);
       } else if (drag.mode === 'linear-end') {
         const angle = Math.round((Math.atan2(ny - m.y, nx - m.x) * 180) / Math.PI);
@@ -592,6 +721,7 @@ export function createPhotoCanvas(
         const ar = getAspectRatioValue(c.aspectRatio, c.orientation, drag.ow, drag.oh);
         if (ar) next = constrainCropRect(next, ar, drag.ow, drag.oh);
       }
+      drag.dirty = true;
       drag.boxEl.style.left = `${next.x * 100}%`;
       drag.boxEl.style.top = `${next.y * 100}%`;
       drag.boxEl.style.width = `${next.width * 100}%`;
@@ -630,7 +760,9 @@ export function createPhotoCanvas(
       return;
     }
     if (activeCropDrag) {
+      const wasDirty = activeCropDrag.dirty;
       activeCropDrag = null;
+      if (wasDirty) cb.onCropCommit?.();
       renderOverlays();
       return;
     }
@@ -660,7 +792,7 @@ export function createPhotoCanvas(
   splitLine.addEventListener('pointerup', () => (dragSplit = false));
   splitLine.addEventListener('pointercancel', () => (dragSplit = false));
 
-  // Multi-touch Pinch-to-Zoom, Pan when zoomed, Double-Tap 2.5× Zoom, and 0ms Press-and-Hold Original
+  // Multi-touch Pinch-to-Zoom, Pan, Press-and-Hold Original (>=180ms), AND quick tap for Spot / Colour pick!
   const pointers = new Map<number, { x: number; y: number }>();
   let pinchStartDist = 0;
   let pinchStartScale = 1;
@@ -668,15 +800,15 @@ export function createPhotoCanvas(
   let pinchStartPan = { x: 0, y: 0 };
   let panStartPt = { x: 0, y: 0 };
   let panStartOffset = { x: 0, y: 0 };
-  let singleDownPt: { x: number; y: number } | null = null;
+  let singleDownPt: { x: number; y: number; ts: number } | null = null;
   let lastTapTs = 0;
   let lastTouchZoomTs = 0;
 
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 
   el.addEventListener('pointerdown', (e) => {
-    if ((e.target as HTMLElement).closest('button, .oms-split-line, .oms-crop-box, .oms-mask-pin')) return;
-    if (lastState.isMaskMode || lastState.isRetouchMode || lastState.isPickingColor) return;
+    if ((e.target as HTMLElement).closest('button, .oms-split-line, .oms-crop-box, .oms-mask-pin, .oms-mask-inactive-dot')) return;
+    if (isOverlayInteractive()) return;
 
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -691,18 +823,18 @@ export function createPhotoCanvas(
     }
 
     if (pointers.size === 1 && (e.target === editedCanvas || e.target === frame || e.target === el)) {
-      singleDownPt = { x: e.clientX, y: e.clientY };
+      singleDownPt = { x: e.clientX, y: e.clientY, ts: Date.now() };
       panStartPt = { x: e.clientX, y: e.clientY };
       panStartOffset = { x: panX, y: panY };
 
-      if (!isInteractiveTool() && !lastState.splitCompare && (e.target === editedCanvas || e.target === frame)) {
+      if (!lastState.splitCompare && (e.target === editedCanvas || e.target === frame)) {
         clearTimeout(holdTimer);
         holdTimer = window.setTimeout(() => {
           if (pointers.size === 1 && singleDownPt) {
             holdingOrig = true;
             syncCompareVisual();
           }
-        }, 110);
+        }, 180);
       }
     }
   });
@@ -727,7 +859,7 @@ export function createPhotoCanvas(
       const dist = Math.hypot(e.clientX - singleDownPt.x, e.clientY - singleDownPt.y);
       if (dist > 6) {
         cancelHoldOriginal();
-        if (zoomScale > 1.02 && !isInteractiveTool()) {
+        if (zoomScale > 1.02) {
           panX = panStartOffset.x + (e.clientX - panStartPt.x);
           panY = panStartOffset.y + (e.clientY - panStartPt.y);
           applyZoomTransform();
@@ -738,12 +870,36 @@ export function createPhotoCanvas(
 
   const onPointerRelease = (e: PointerEvent) => {
     const hadOne = pointers.size === 1;
-    const wasTap = hadOne && singleDownPt && !holdingOrig && Math.hypot(e.clientX - singleDownPt.x, e.clientY - singleDownPt.y) <= 6;
+    const down = singleDownPt;
+    const wasHolding = holdingOrig;
+    const elapsed = down ? Date.now() - down.ts : 9999;
+    const wasTap =
+      hadOne &&
+      down !== null &&
+      !wasHolding &&
+      elapsed < 220 &&
+      Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 6;
     pointers.delete(e.pointerId);
     cancelHoldOriginal();
     if (pointers.size === 0) singleDownPt = null;
 
-    if (wasTap && e.pointerType === 'touch' && !isInteractiveTool() && (e.target === editedCanvas || e.target === frame)) {
+    if (wasTap && (e.target === editedCanvas || e.target === frame) && zoomScale <= 1.05) {
+      const fr = frame.getBoundingClientRect();
+      if (fr.width > 0 && fr.height > 0) {
+        const nx = clamp((e.clientX - fr.left) / fr.width, 0, 1);
+        const ny = clamp((e.clientY - fr.top) / fr.height, 0, 1);
+        if (lastState.directColorPick && source) {
+          sampleColorFromEdited(nx, ny);
+          return;
+        }
+        if (lastState.tapToCreateSpot && !lastState.isMaskMode && source) {
+          cb.onTapCreateSpot?.(nx, ny);
+          return;
+        }
+      }
+    }
+
+    if (wasTap && e.pointerType === 'touch' && !lastState.tapToCreateSpot && !lastState.directColorPick && (e.target === editedCanvas || e.target === frame)) {
       const now = Date.now();
       if (now - lastTapTs < 280) {
         lastTapTs = 0;
@@ -762,15 +918,14 @@ export function createPhotoCanvas(
     if (pointers.size <= 1) cancelHoldOriginal();
   });
 
-  // Desktop double-click toggles 1x <-> 2.5x zoom
+  // Desktop double-click toggles 1x <-> 2.5x zoom (when not in Spot/Colour tap modes)
   frame.addEventListener('dblclick', (e) => {
     if (Date.now() - lastTouchZoomTs < 450) return;
-    if (isInteractiveTool() || (e.target as HTMLElement).closest('.oms-split-line, .oms-crop-box, .oms-mask-pin')) return;
+    if (isOverlayInteractive() || lastState.tapToCreateSpot || lastState.directColorPick || (e.target as HTMLElement).closest('.oms-split-line, .oms-crop-box, .oms-mask-pin')) return;
     if (zoomScale > 1.05) resetZoom();
     else setZoom(2.5, e.clientX, e.clientY);
   });
 
-  // Trackpad pinch / Ctrl+Wheel zoom
   el.addEventListener(
     'wheel',
     (e) => {
@@ -809,7 +964,6 @@ export function createPhotoCanvas(
       lastRenderSig = renderSig;
     }
 
-    // Keep original canvas hot for instant 0ms press-and-hold Original peek
     updateOriginalCanvas();
     syncCompareVisual();
     renderOverlays();
@@ -825,6 +979,7 @@ export function createPhotoCanvas(
       const px = samplePixelsFrom(source, 96);
       if (px) {
         cachedHueHist = computeHueHistogram60(px);
+        cachedLumaHist = computeLumaHist64(px);
         cachedSourceSig = srcSig;
       }
     }
@@ -840,10 +995,14 @@ export function createPhotoCanvas(
       resetZoom();
       engine.invalidateSource();
       const px = samplePixelsFrom(next, 96);
-      if (px) cachedHueHist = computeHueHistogram60(px);
+      if (px) {
+        cachedHueHist = computeHueHistogram60(px);
+        cachedLumaHist = computeLumaHist64(px);
+      }
     },
     render,
     getHueHistogram: () => cachedHueHist,
+    getLumaHistogram: () => cachedLumaHist,
     getOutputDimensions: () => outDims,
     getEditedCanvas: () => editedCanvas,
     zoomIn: () => setZoom(zoomScale * 1.35),
@@ -853,6 +1012,23 @@ export function createPhotoCanvas(
       if (peekingOrig === on) return;
       peekingOrig = on;
       syncCompareVisual();
+    },
+    setSpotReadout(label: string | null) {
+      lastState = { ...lastState, spotReadoutLabel: label };
+      const pill = overlay.querySelector<HTMLElement>('.oms-spot-pill');
+      if (pill && label) pill.textContent = label;
+    },
+    setColorMarkerLabel(label: string) {
+      if (lastState.colorSampleMarker) {
+        lastState = { ...lastState, colorSampleMarker: { ...lastState.colorSampleMarker, label } };
+      }
+      const pill = overlay.querySelector<HTMLElement>('.oms-color-dot-pill');
+      if (pill) pill.textContent = label;
+    },
+    syncFlags(flags: Partial<PhotoCanvasState>) {
+      lastState = { ...lastState, ...flags };
+      syncCompareVisual();
+      renderOverlays();
     },
     isGpuBusy: () => engine.isGpuBusy(),
     clearOverlays() {

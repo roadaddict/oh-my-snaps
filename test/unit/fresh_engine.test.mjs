@@ -428,3 +428,67 @@ test('hydrateHistory preserves mid-stack undo/redo, synthesizes Original for leg
   assert.equal(reconciled.entries[2].label, 'Restored edits');
   assert.equal(getPresentState(reconciled).shadows, 30);
 });
+
+import { inscribedRotateScale, isCropModified } from '../../src/engine/edit-math.ts';
+import { autoEnhanceParams } from '../../src/ts/color/auto-enhance.ts';
+
+test('inscribedRotateScale prevents black corners and is symmetric for +/- straighten angles', () => {
+  assert.equal(inscribedRotateScale(1200, 800, 0), 1);
+  const pos = inscribedRotateScale(1200, 800, 10);
+  const neg = inscribedRotateScale(1200, 800, -10);
+  assert.ok(pos > 1.1 && pos < 1.5, `Expected realistic auto-zoom factor, got ${pos}`);
+  assert.equal(pos, neg, 'Scale must be symmetric for +/- angles');
+});
+
+test('hydrateEditState defaults straighten and mask highlights/shadows and isCropModified tracks straighten', () => {
+  const def = createDefaultEditState(1200, 800);
+  assert.equal(def.crop.straighten, 0);
+  assert.equal(isCropModified(def), false);
+
+  const hydrated = hydrateEditState({
+    crop: { ...def.crop, straighten: -1.6 },
+    masks: [{
+      id: 'm1',
+      name: 'Spot 1',
+      type: 'radial',
+      enabled: true,
+      inverted: false,
+      x: 0.5,
+      y: 0.5,
+      radiusX: 0.2,
+      radiusY: 0.2,
+      angle: 0,
+      feather: 60,
+      brushSize: 40,
+      exposure: 0.5,
+      contrast: 0,
+      temperature: 0,
+      saturation: 0,
+    }],
+  }, 1200, 800);
+  assert.equal(hydrated.crop.straighten, -1.6);
+  assert.equal(isCropModified(hydrated), true);
+  assert.equal(hydrated.masks[0].highlights, 0);
+  assert.equal(hydrated.masks[0].shadows, 0);
+});
+
+test('autoEnhanceParams returns valid finite adjustments for dark and bright frames', () => {
+  const makeImg = (v) => {
+    const out = new Uint8ClampedArray(32 * 32 * 4);
+    for (let i = 0; i < out.length; i += 4) {
+      out[i] = v;
+      out[i + 1] = v;
+      out[i + 2] = v;
+      out[i + 3] = 255;
+    }
+    return out;
+  };
+  const dark = autoEnhanceParams(makeImg(28));
+  const bright = autoEnhanceParams(makeImg(225));
+  for (const k of ['exp', 'con', 'hi', 'sh', 'wh', 'bl', 'temp', 'tint', 'vib']) {
+    assert.ok(Number.isFinite(dark[k]), `dark.${k} must be finite`);
+    assert.ok(Number.isFinite(bright[k]), `bright.${k} must be finite`);
+  }
+  assert.ok(dark.exp > bright.exp, `Expected dark frame exp (${dark.exp}) > bright frame exp (${bright.exp})`);
+});
+

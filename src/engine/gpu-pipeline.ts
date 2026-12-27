@@ -12,7 +12,7 @@ import {
   bakePrintMediumLut33,
   resolveFilmGrainParams,
 } from './dehancer/film-chemistry.ts';
-import { HSL_CHANNELS, angularHueDistance, clamp } from './edit-math.ts';
+import { HSL_CHANNELS, angularHueDistance, clamp, inscribedRotateScale } from './edit-math.ts';
 import { getLookById } from './looks-catalog.ts';
 import { getPrintLutKey, loadBinaryLut, loadLookLut } from './lut-store.ts';
 import type { ColorWheelValue, EditState, FilmLook, HealSpot, MaskLayer } from './types.ts';
@@ -72,6 +72,7 @@ function buildGeomCanvas(
   applyHeal: boolean,
 ): HTMLCanvasElement {
   const { rotation, flipX, flipY, rect } = edits.crop;
+  const straighten = edits.crop.straighten ?? 0;
   const sw = src.width;
   const sh = src.height;
   const rot90 = rotation === 90 || rotation === 270;
@@ -85,6 +86,11 @@ function buildGeomCanvas(
   if (octx) {
     octx.save();
     octx.translate(ow / 2, oh / 2);
+    if (Math.abs(straighten) > 1e-4) {
+      const sc = inscribedRotateScale(ow, oh, straighten);
+      octx.scale(sc, sc);
+      octx.rotate((straighten * Math.PI) / 180);
+    }
     octx.rotate((rotation * Math.PI) / 180);
     octx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
     octx.drawImage(src, -sw / 2, -sh / 2, sw, sh);
@@ -242,6 +248,8 @@ function buildFxrParams(
     exp: m.exposure,
     con: m.contrast / 100,
     temp: m.temperature / 100,
+    hi: (m.highlights ?? 0) / 100,
+    sh: (m.shadows ?? 0) / 100,
     sat: m.saturation / 100,
   }));
 
@@ -373,7 +381,9 @@ export class GpuEditEngine {
     const applyCrop = !opts.isCropMode;
     const applyHeal = !opts.showOriginal;
     const healSig = applyHeal ? JSON.stringify(edits.healSpots) : 'noheal';
-    const cropSig = applyCrop ? JSON.stringify(edits.crop) : `${edits.crop.rotation}|${edits.crop.flipX}|${edits.crop.flipY}`;
+    const cropSig = applyCrop
+      ? JSON.stringify(edits.crop)
+      : `${edits.crop.rotation}|${edits.crop.flipX}|${edits.crop.flipY}|${(edits.crop.straighten ?? 0).toFixed(2)}`;
     const geomSig = `${source.width}x${source.height}|${cropSig}|${healSig}`;
 
     if (geomSig !== this.lastGeomSig || !this.preparedCanvas) {

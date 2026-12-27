@@ -173,6 +173,7 @@ export function createDefaultEditState(width = 3, height = 2): EditState {
       orientation,
       grid: 'thirds',
       rotation: 0,
+      straighten: 0,
       flipX: false,
       flipY: false,
     },
@@ -207,11 +208,19 @@ export function hydrateEditState(
       gamma: { ...base.wheels.gamma, ...(partial.wheels?.gamma ?? {}) },
       gain: { ...base.wheels.gain, ...(partial.wheels?.gain ?? {}) },
     },
-    masks: Array.isArray(partial.masks) ? partial.masks.map((m) => ({ ...m, strokes: m.strokes ? m.strokes.map((s) => ({ ...s })) : undefined })) : [],
+    masks: Array.isArray(partial.masks)
+      ? partial.masks.map((m) => ({
+          ...m,
+          highlights: m.highlights ?? 0,
+          shadows: m.shadows ?? 0,
+          strokes: m.strokes ? m.strokes.map((s) => ({ ...s })) : undefined,
+        }))
+      : [],
     healSpots: Array.isArray(partial.healSpots) ? partial.healSpots.map((h) => ({ ...h })) : [],
     crop: {
       ...base.crop,
       ...(partial.crop ?? {}),
+      straighten: partial.crop?.straighten ?? 0,
       rect: { ...base.crop.rect, ...(partial.crop?.rect ?? {}) },
     },
   };
@@ -275,10 +284,18 @@ export function isWheelsModified(wheels: ColorWheels): boolean {
   );
 }
 
+export function inscribedRotateScale(w: number, h: number, deg: number): number {
+  const a = Math.abs((deg * Math.PI) / 180);
+  if (a < 1e-5 || w <= 0 || h <= 0) return 1;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return Math.max(c + (h / w) * s, c + (w / h) * s);
+}
+
 export function isCropModified(edits: EditState): boolean {
   const c = edits.crop;
   return (
-    c.rotation !== 0 || c.flipX || c.flipY ||
+    c.rotation !== 0 || Math.abs(c.straighten ?? 0) > 0.05 || c.flipX || c.flipY ||
     Math.abs(c.rect.x) > 0.002 || Math.abs(c.rect.y) > 0.002 ||
     Math.abs(c.rect.width - 1) > 0.002 || Math.abs(c.rect.height - 1) > 0.002
   );

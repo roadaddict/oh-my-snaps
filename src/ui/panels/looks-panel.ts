@@ -9,7 +9,8 @@ import {
 } from '../../engine/lut-store.ts';
 import type { EditState, FilmLook } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createVernier } from '../vernier.ts';
+import { createHorizontalWheel, fmtTenths } from '../tactile-dial.ts';
+import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 
 // Heart icon placed directly beside All per user request.
 const CAT_TABS: readonly { id: LookFilterTab; label: string; iconOnly?: boolean }[] = [
@@ -29,11 +30,27 @@ export interface LooksPanelCallbacks {
   getFavouriteLookIds: () => string[];
   getThumbSource: () => HTMLCanvasElement | ImageBitmap | null;
   getScrollRoot?: () => HTMLElement | null;
+  getPadMode: () => boolean;
+  onTogglePadMode: () => void;
   onSelectLook: (look: FilmLook) => void;
-  onOpenStrength: (look: FilmLook) => void;
+  onStrengthInput: (val: number) => void;
+  onStrengthCommit: (look: FilmLook, val: number) => void;
+  onDreamyInput: (val: number) => void;
+  onDreamyCommit: (val: number) => void;
   onImportPreset: () => void;
   onSaveRecipe: (name: string) => void;
   onToggleFavouriteLook: (id: string) => void;
+  onDeleteUserLook: (id: string) => void;
+  /** Compact mode keeps header lean inside desktop persistent top rail. */
+  variant?: 'mobile' | 'desktop';
+}
+
+export interface LooksPanelHandle {
+  el: HTMLElement;
+  hydrateThumbs: () => void;
+  refresh: () => void;
+  syncSelection: () => void;
+  dispose: () => void;
 }
 
 let cachedCat: LookFilterTab = 'all';
@@ -79,22 +96,113 @@ function encodeThumbDataUrl(w: number, h: number, pixels: Uint8ClampedArray): st
   return encodeCanvas.toDataURL('image/jpeg', 0.84);
 }
 
-export function createLooksPanel(cb: LooksPanelCallbacks): {
-  el: HTMLElement;
-  hydrateThumbs: () => void;
-  refresh: () => void;
-  syncSelection: () => void;
-  dispose: () => void;
-} {
+export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
   const el = document.createElement('div');
-  el.className = 'oms-looks-panel oms-fade-on-scrub';
+  el.className = `oms-looks-panel${cb.variant === 'desktop' ? ' is-desktop' : ''}`;
+
+  let strengthOpen = false;
+
+  // Header row: Look name + spec + fav/delete/strength badge, OR inline Strength wheel!
+  const headerBar = document.createElement('div');
+  headerBar.className = 'oms-film-head oms-fade-on-scrub';
+
+  const infoWrap = document.createElement('div');
+  infoWrap.className = 'oms-film-head-info';
+
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'oms-film-title-wrap';
+  const titleEl = document.createElement('span');
+  titleEl.className = 'oms-film-title';
+  const specEl = document.createElement('span');
+  specEl.className = 'oms-film-spec';
+  titleWrap.append(titleEl, specEl);
+
+  const headActs = document.createElement('div');
+  headActs.className = 'oms-film-head-acts';
+
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'oms-circle-icon-btn oms-danger';
+  delBtn.setAttribute('aria-label', 'Delete custom look');
+  delBtn.innerHTML = ICONS.trash;
+  delBtn.hidden = true;
+
+  const favBtn = document.createElement('button');
+  favBtn.type = 'button';
+  favBtn.className = 'oms-circle-icon-btn';
+  favBtn.setAttribute('aria-label', 'Toggle favourite look');
+  favBtn.hidden = true;
+
+  const strengthChip = document.createElement('button');
+  strengthChip.type = 'button';
+  strengthChip.className = 'oms-film-strength-chip tabular-nums';
+  strengthChip.setAttribute('aria-label', 'Adjust look strength');
+  strengthChip.hidden = true;
+
+  const padBtn = document.createElement('button');
+  padBtn.type = 'button';
+  padBtn.className = 'oms-circle-icon-btn oms-pad-toggle';
+  padBtn.setAttribute('data-pad-toggle', 'film');
+
+  headActs.append(delBtn, favBtn, strengthChip, padBtn);
+  infoWrap.append(titleWrap, headActs);
+
+  const strengthRow = document.createElement('div');
+  strengthRow.className = 'oms-film-strength-row';
+  strengthRow.hidden = true;
+
+  const strengthWheel = createHorizontalWheel({
+    label: 'Strength',
+    icon: ICONS.gridExpand,
+    min: 0,
+    max: 100,
+    step: 1,
+    defaultValue: 85,
+    value: cb.getEdits().lookStrength,
+    displayScale: 10,
+    tickStep: 2,
+    minorTicks: 1,
+    majorPx: 30,
+    signed: false,
+    format: (v) => fmtTenths(v, 10, false),
+    onInput: (val) => {
+      cb.onStrengthInput(val);
+      const id = cb.getEdits().lookId;
+      const c = cardById.get(id);
+      if (c) {
+        const em = c.querySelector('.oms-look-sel-ov em');
+        if (em) em.textContent = fmtTenths(val, 10, false);
+      }
+      strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtTenths(val, 10, false)}</span>`;
+      padHandle?.setValues(val, cb.getEdits().bloom);
+    },
+    onCommit: (val) => {
+      const look = getLookById(cb.getEdits().lookId, cb.getUserLooks());
+      cb.onStrengthCommit(look, val);
+    },
+  });
+
+  // Clicking the Strength icon/label closes the inline wheel back to the look title row.
+  const strengthMeta = strengthWheel.el.querySelector('.oms-hwheel-meta');
+  if (strengthMeta) {
+    strengthMeta.classList.add('is-clickable');
+    strengthMeta.setAttribute('role', 'button');
+    strengthMeta.setAttribute('title', 'Show look details');
+    strengthMeta.addEventListener('click', () => {
+      strengthOpen = false;
+      syncHeader();
+    });
+  }
+  strengthRow.appendChild(strengthWheel.el);
+
+  headerBar.append(infoWrap, strengthRow);
 
   const catsRow = document.createElement('div');
-  catsRow.className = 'oms-cat-row no-scrollbar';
+  catsRow.className = 'oms-cat-row no-scrollbar oms-fade-on-scrub';
   catsRow.setAttribute('role', 'tablist');
 
   const saveForm = document.createElement('form');
-  saveForm.className = 'oms-save-look-form';
+  saveForm.className = 'oms-save-look-form oms-fade-on-scrub';
   saveForm.hidden = true;
   saveForm.innerHTML = `<input type="text" maxlength="24" placeholder="Name your preset…" aria-label="Preset name" />
     <button type="submit" class="oms-save-look-btn" disabled>Save</button>`;
@@ -114,18 +222,169 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
     cachedCat = 'custom';
     renderCats();
     renderGrid();
+    syncHeader();
   });
 
+  const stripRow = document.createElement('div');
+  stripRow.className = 'oms-film-strip-row oms-fade-on-scrub';
   const grid = document.createElement('div');
-  grid.className = 'oms-looks-grid no-scrollbar';
+  grid.className = 'oms-looks-grid no-scrollbar oms-fade-on-scrub';
+  const padHost = document.createElement('div');
+  padHost.className = 'oms-film-pad-host';
+  padHost.hidden = true;
+  let padHandle: TactilePadHandle | null = null;
 
-  el.append(catsRow, saveForm, grid);
+  const stripPadBtn = document.createElement('button');
+  stripPadBtn.type = 'button';
+  stripPadBtn.className = 'oms-circle-icon-btn oms-pad-toggle oms-film-strip-toggle';
+  stripPadBtn.setAttribute('data-pad-toggle', 'film-strip');
+  stripPadBtn.setAttribute('aria-label', 'Switch to Dials mode');
+  stripPadBtn.innerHTML = ICONS.dialsToggle;
+  stripPadBtn.hidden = true;
+
+  stripRow.append(grid, stripPadBtn);
+
+  // Desktop persistent rail places Categories -> Grid -> inline Strength/Pad cleanly.
+  if (cb.variant === 'desktop') {
+    el.append(catsRow, saveForm, stripRow, headerBar, padHost);
+  } else {
+    el.append(catsRow, saveForm, headerBar, stripRow, padHost);
+  }
 
   let renderGen = 0;
   let observer: IntersectionObserver | null = null;
   let pending = new Map<Element, { look: FilmLook; img: HTMLImageElement; card: HTMLElement }>();
   let mountedCards: { look: FilmLook; img: HTMLImageElement; card: HTMLElement }[] = [];
   const cardById = new Map<string, HTMLElement>();
+
+  const mountOrSyncPad = () => {
+    const isPad = cb.getPadMode();
+    const edits = cb.getEdits();
+    const look = getLookById(edits.lookId, cb.getUserLooks());
+    padHost.hidden = !isPad;
+    if (!isPad) {
+      if (padHandle) {
+        padHandle.dispose();
+        padHandle = null;
+        padHost.innerHTML = '';
+      }
+      return;
+    }
+    if (!padHandle) {
+      padHandle = createTactilePad({
+        title: look.shortName,
+        theme: 'film',
+        xAxis: {
+          min: 0,
+          max: 100,
+          step: 1,
+          defaultValue: 100,
+          value: edits.lookStrength,
+          displayScale: 10,
+          negLabel: 'Less',
+          posLabel: 'More film',
+        },
+        yAxis: {
+          min: 0,
+          max: 100,
+          step: 1,
+          defaultValue: 0,
+          value: edits.bloom,
+          displayScale: 10,
+          negLabel: 'Clean',
+          posLabel: 'Dreamy',
+        },
+        onInput: (strength, dreamy) => {
+          cb.onStrengthInput(strength);
+          cb.onDreamyInput(dreamy);
+          const id = cb.getEdits().lookId;
+          const c = cardById.get(id);
+          if (c) {
+            const em = c.querySelector('.oms-look-sel-ov em');
+            if (em) em.textContent = fmtTenths(strength, 10, false);
+          }
+          strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtTenths(strength, 10, false)}</span>`;
+        },
+        onCommit: (strength, dreamy) => {
+          const curLook = getLookById(cb.getEdits().lookId, cb.getUserLooks());
+          cb.onStrengthCommit(curLook, strength);
+          cb.onDreamyCommit(dreamy);
+        },
+      });
+      padHost.appendChild(padHandle.el);
+    } else {
+      padHandle.setTitle(look.shortName);
+      padHandle.setValues(edits.lookStrength, edits.bloom);
+    }
+  };
+
+  const syncHeader = () => {
+    const edits = cb.getEdits();
+    const look = getLookById(edits.lookId, cb.getUserLooks());
+    const isOrig = look.id === 'original';
+    const isPad = cb.getPadMode();
+    if (isOrig) strengthOpen = false;
+
+    const isMobilePad = isPad && cb.variant !== 'desktop';
+    el.classList.toggle('is-pad-mode', isPad);
+    headerBar.hidden = isMobilePad;
+    catsRow.hidden = isMobilePad && saveForm.hidden;
+    stripPadBtn.hidden = !isMobilePad;
+    infoWrap.hidden = strengthOpen && !isOrig;
+    strengthRow.hidden = !(strengthOpen && !isOrig);
+
+    padBtn.innerHTML = isPad ? ICONS.dialsToggle : ICONS.padDots;
+    padBtn.setAttribute('aria-label', isPad ? 'Switch to Dials mode' : 'Switch to Pad mode');
+    padBtn.classList.toggle('is-on', isPad);
+
+    titleEl.textContent = look.shortName;
+    specEl.textContent = isOrig ? '' : (look.stockSpec || look.category.toUpperCase());
+    specEl.hidden = isOrig;
+
+    const isFav = cb.getFavouriteLookIds().includes(look.id);
+    favBtn.hidden = isOrig;
+    favBtn.classList.toggle('is-fav', isFav);
+    favBtn.innerHTML = isFav ? ICONS.heartFill : ICONS.heart;
+
+    delBtn.hidden = isOrig || !look.isUser;
+    strengthChip.hidden = isOrig;
+    if (!isOrig) {
+      strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtTenths(edits.lookStrength, 10, false)}</span>`;
+      strengthWheel.setValue(edits.lookStrength);
+    }
+    mountOrSyncPad();
+  };
+
+  const togglePad = () => {
+    strengthOpen = false;
+    cb.onTogglePadMode();
+    syncHeader();
+  };
+  padBtn.addEventListener('click', togglePad);
+  stripPadBtn.addEventListener('click', togglePad);
+
+  favBtn.addEventListener('click', () => {
+    const id = cb.getEdits().lookId;
+    if (id === 'original') return;
+    cb.onToggleFavouriteLook(id);
+    syncHeader();
+    syncCardSelectionOnly();
+  });
+
+  delBtn.addEventListener('click', () => {
+    const look = getLookById(cb.getEdits().lookId, cb.getUserLooks());
+    if (!look.isUser) return;
+    strengthOpen = false;
+    cb.onDeleteUserLook(look.id);
+    renderGrid();
+    syncHeader();
+  });
+
+  strengthChip.addEventListener('click', () => {
+    if (cb.getEdits().lookId === 'original') return;
+    strengthOpen = !strengthOpen;
+    syncHeader();
+  });
 
   const syncCardBadge = (card: HTMLElement, lookId: string, isSel: boolean, isFav: boolean, strength: number) => {
     card.classList.toggle('is-sel', isSel);
@@ -137,13 +396,21 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
     if (isSel && lookId !== 'original') {
       const ov = document.createElement('span');
       ov.className = 'oms-look-sel-ov tabular-nums';
-      ov.innerHTML = `${ICONS.slidersTiny}<em>${Math.round(strength)}</em>`;
+      ov.innerHTML = `${ICONS.strengthKnob}<em>${fmtTenths(strength, 10, false)}</em>`;
       thumb.appendChild(ov);
     } else if (lookId !== 'original' && isFav) {
       const badge = document.createElement('span');
       badge.className = 'oms-look-fav-dot';
       badge.innerHTML = ICONS.heartFill;
       thumb.appendChild(badge);
+    }
+  };
+
+  const syncCardSelectionOnly = () => {
+    const edits = cb.getEdits();
+    const favs = new Set(cb.getFavouriteLookIds());
+    for (const { look, card } of mountedCards) {
+      syncCardBadge(card, look.id, edits.lookId === look.id, favs.has(look.id), edits.lookStrength);
     }
   };
 
@@ -273,11 +540,11 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
     observer = null;
     pending.clear();
 
-    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    const isDesktop = cb.variant === 'desktop' || (typeof window !== 'undefined' && window.innerWidth >= 1024);
     const ioRoot = isDesktop
-      ? (cb.getScrollRoot?.() ?? el.closest<HTMLElement>('.oms-panel-host') ?? null)
+      ? (cb.getScrollRoot?.() ?? grid)
       : grid;
-    const eagerLimit = isDesktop ? 12 : 6;
+    const eagerLimit = isDesktop ? 16 : 6;
 
     const CONCURRENCY = 4;
     const queue: { look: FilmLook; img: HTMLImageElement; card: HTMLElement }[] = [];
@@ -383,8 +650,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
       frag.append(imp, save);
     }
 
-    for (let idx = 0; idx < looks.length; idx++) {
-      const look = looks[idx];
+    for (const look of looks) {
       const isSel = edits.lookId === look.id;
       const isFav = favs.has(look.id);
       const card = document.createElement('div');
@@ -413,15 +679,18 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
       card.addEventListener('click', () => {
         const curEdits = cb.getEdits();
         if (curEdits.lookId === look.id && look.id !== 'original') {
-          cb.onOpenStrength(look);
+          strengthOpen = !strengthOpen;
+          syncHeader();
         } else {
           const prevId = curEdits.lookId;
+          strengthOpen = false;
           cb.onSelectLook(look);
           const nextEdits = cb.getEdits();
           const curFavs = new Set(cb.getFavouriteLookIds());
           const prevCard = cardById.get(prevId);
           if (prevCard) syncCardBadge(prevCard, prevId, false, curFavs.has(prevId), nextEdits.lookStrength);
           syncCardBadge(card, look.id, true, curFavs.has(look.id), nextEdits.lookStrength);
+          syncHeader();
         }
       });
       card.addEventListener('keydown', (e) => {
@@ -438,7 +707,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
     if (cachedCat === 'favs' && looks.length <= 1) {
       const hint = document.createElement('p');
       hint.className = 'oms-looks-empty';
-      hint.textContent = 'Tap any selected look to star favourites here.';
+      hint.textContent = 'Select any look and tap the heart to pin favourites here.';
       frag.appendChild(hint);
     }
 
@@ -448,6 +717,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
 
   renderCats();
   renderGrid();
+  syncHeader();
 
   return {
     el,
@@ -455,13 +725,11 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
     refresh() {
       renderCats();
       renderGrid();
+      syncHeader();
     },
     syncSelection() {
-      const edits = cb.getEdits();
-      const favs = new Set(cb.getFavouriteLookIds());
-      for (const { look, card } of mountedCards) {
-        syncCardBadge(card, look.id, edits.lookId === look.id, favs.has(look.id), edits.lookStrength);
-      }
+      syncCardSelectionOnly();
+      syncHeader();
     },
     dispose() {
       renderGen++;
@@ -470,85 +738,8 @@ export function createLooksPanel(cb: LooksPanelCallbacks): {
       pending.clear();
       mountedCards = [];
       cardById.clear();
+      padHandle?.dispose();
+      padHandle = null;
     },
   };
-}
-
-/** Focused Look Strength sub-sheet matching reference Screenshot 13.10.05. */
-export function createLookStrengthSheet(
-  look: FilmLook,
-  getStrength: () => number,
-  isFav: () => boolean,
-  onInput: (val: number) => void,
-  onToggleFav: () => void,
-  onDeleteUserLook: ((id: string) => void) | undefined,
-  onCancel: () => void,
-  onDone: () => void,
-): HTMLElement {
-  const el = document.createElement('div');
-  el.className = 'oms-subsheet';
-
-  const head = document.createElement('div');
-  head.className = 'oms-strength-head oms-fade-on-scrub';
-  const info = document.createElement('div');
-  info.className = 'oms-strength-info';
-  info.innerHTML = `<div class="oms-strength-title-row">
-    <h3 class="font-display">${look.name}</h3>
-    ${look.stockSpec ? `<span class="oms-stock-spec">${look.stockSpec}</span>` : ''}
-  </div>
-  <p class="oms-strength-desc">${look.description}</p>`;
-
-  const actions = document.createElement('div');
-  actions.className = 'oms-strength-acts';
-
-  if (look.isUser && onDeleteUserLook) {
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'oms-fav-squircle oms-danger';
-    delBtn.setAttribute('aria-label', `Delete custom look ${look.name}`);
-    delBtn.innerHTML = ICONS.trash;
-    delBtn.addEventListener('click', () => {
-      onDeleteUserLook(look.id);
-      onCancel();
-    });
-    actions.appendChild(delBtn);
-  }
-
-  const favBtn = document.createElement('button');
-  favBtn.type = 'button';
-  favBtn.className = `oms-fav-squircle${isFav() ? ' is-fav' : ''}`;
-  favBtn.setAttribute('aria-label', 'Toggle favourite look');
-  favBtn.innerHTML = isFav() ? ICONS.heartFill : ICONS.heart;
-  favBtn.addEventListener('click', () => {
-    onToggleFav();
-    const nowFav = isFav();
-    favBtn.classList.toggle('is-fav', nowFav);
-    favBtn.innerHTML = nowFav ? ICONS.heartFill : ICONS.heart;
-  });
-
-  actions.appendChild(favBtn);
-  head.append(info, actions);
-
-  const dial = createVernier({
-    label: 'STRENGTH',
-    min: 0,
-    max: 100,
-    step: 1,
-    defaultValue: 85,
-    value: getStrength(),
-    format: (v) => `${Math.round(v)}%`,
-    onInput,
-  });
-
-  const footer = document.createElement('div');
-  footer.className = 'oms-sub-footer oms-fade-on-scrub';
-  footer.innerHTML = `
-    <button type="button" class="oms-foot-cancel" data-cancel>${ICONS.x} Cancel</button>
-    <span class="oms-foot-title">INTENSITY</span>
-    <button type="button" class="oms-foot-done" data-done>${ICONS.check} Done</button>`;
-  footer.querySelector('[data-cancel]')?.addEventListener('click', onCancel);
-  footer.querySelector('[data-done]')?.addEventListener('click', onDone);
-
-  el.append(head, dial.el, footer);
-  return el;
 }

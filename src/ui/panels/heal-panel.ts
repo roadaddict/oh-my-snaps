@@ -1,23 +1,21 @@
 import type { EditState, HealSpot } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createParamStrip } from '../param-strip.ts';
-import { createVernier } from '../vernier.ts';
+import { createHorizontalWheel } from '../tactile-dial.ts';
 
 export interface HealPanelState {
   brushSize: number;
   feather: number;
 }
 
+/** Modeless Spot Heal panel embedded inside Fix → [⊞] → Heal. */
 export function createHealPanel(
   getEdits: () => EditState,
   state: HealPanelState,
   onStateChange: (next: HealPanelState) => void,
-  onSpotsChange: (spots: HealSpot[]) => void,
-  onCancel: () => void,
-  onDone: () => void,
+  onSpotsChange: (spots: HealSpot[], commitLabel?: string) => void,
 ): { el: HTMLElement; refreshCount: () => void } {
   const el = document.createElement('div');
-  el.className = 'oms-subsheet oms-heal-panel';
+  el.className = 'oms-heal-panel';
 
   const topRow = document.createElement('div');
   topRow.className = 'oms-heal-top oms-fade-on-scrub';
@@ -34,7 +32,7 @@ export function createHealPanel(
   undoBtn.addEventListener('click', () => {
     const s = getEdits().healSpots;
     if (s.length) {
-      onSpotsChange(s.slice(0, -1));
+      onSpotsChange(s.slice(0, -1), 'Removed heal pin');
       refreshCount();
     }
   });
@@ -43,40 +41,56 @@ export function createHealPanel(
   clearBtn.className = 'oms-preset-chip oms-danger';
   clearBtn.textContent = 'Clear All';
   clearBtn.addEventListener('click', () => {
-    onSpotsChange([]);
+    onSpotsChange([], 'Cleared heal pins');
     refreshCount();
   });
   acts.append(undoBtn, clearBtn);
   topRow.append(countEl, acts);
 
-  let activeKey: 'size' | 'feather' = 'size';
-  const cfg = (k: 'size' | 'feather') =>
-    k === 'size'
-      ? { min: 10, max: 100, def: 32, value: state.brushSize, fmt: (v: number) => String(Math.round(v)) }
-      : { min: 0, max: 100, def: 55, value: state.feather, fmt: (v: number) => String(Math.round(v)) };
+  const wheels = document.createElement('div');
+  wheels.className = 'oms-hwheel-stack';
 
-  const strip = createParamStrip(
-    [
-      { key: 'size', label: 'Size', isModified: () => state.brushSize !== 32, displayValue: () => String(Math.round(state.brushSize)) },
-      { key: 'feather', label: 'Feather', isModified: () => state.feather !== 55, displayValue: () => String(Math.round(state.feather)) },
-    ],
-    activeKey,
-    (k) => {
-      activeKey = k as 'size' | 'feather';
-      dial.updateConfig({ ...cfg(activeKey), step: 1 });
-    },
-  );
-
-  const dial = createVernier({
-    ...cfg(activeKey),
+  const sizeWheel = createHorizontalWheel({
+    label: 'Size',
+    icon: ICONS.heal,
+    min: 10,
+    max: 100,
     step: 1,
-    compact: true,
+    defaultValue: 32,
+    value: state.brushSize,
+    displayScale: 10,
+    tickStep: 2,
+    minorTicks: 1,
+    majorPx: 28,
+    signed: false,
+    format: (v) => String(Math.round(v)),
     onInput: (val) => {
-      state = activeKey === 'size' ? { ...state, brushSize: val } : { ...state, feather: val };
+      state = { ...state, brushSize: val };
       onStateChange(state);
-      strip.sync(activeKey);
     },
   });
+
+  const featherWheel = createHorizontalWheel({
+    label: 'Feather',
+    icon: ICONS.fade,
+    min: 0,
+    max: 100,
+    step: 1,
+    defaultValue: 55,
+    value: state.feather,
+    displayScale: 10,
+    tickStep: 2,
+    minorTicks: 1,
+    majorPx: 28,
+    signed: false,
+    format: (v) => String(Math.round(v)),
+    onInput: (val) => {
+      state = { ...state, feather: val };
+      onStateChange(state);
+    },
+  });
+
+  wheels.append(sizeWheel.el, featherWheel.el);
 
   const refreshCount = () => {
     const n = getEdits().healSpots.length;
@@ -85,16 +99,7 @@ export function createHealPanel(
     clearBtn.disabled = n === 0;
   };
 
-  const footer = document.createElement('div');
-  footer.className = 'oms-sub-footer oms-fade-on-scrub';
-  footer.innerHTML = `
-    <button type="button" class="oms-foot-cancel" data-cancel>${ICONS.x} Cancel</button>
-    <span class="oms-foot-title">SPOT HEAL</span>
-    <button type="button" class="oms-foot-done" data-done>${ICONS.check} Done</button>`;
-  footer.querySelector('[data-cancel]')?.addEventListener('click', onCancel);
-  footer.querySelector('[data-done]')?.addEventListener('click', onDone);
-
-  el.append(topRow, strip.el, dial.el, footer);
+  el.append(topRow, wheels);
   refreshCount();
   return { el, refreshCount };
 }

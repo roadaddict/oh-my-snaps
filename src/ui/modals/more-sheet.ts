@@ -8,6 +8,8 @@ export interface MoreSheetCallbacks {
   dims: { width: number; height: number };
   hasCopiedEdits: boolean;
   historyCount: number;
+  showHistogram: boolean;
+  onToggleHistogram: () => void;
   onToggleFavourite: () => void;
   onOpenStyles: () => void;
   onImportPreset: () => void;
@@ -44,6 +46,10 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
     <div class="oms-more-list">
       <button type="button" class="oms-more-row" data-act="fav">
         <span class="oms-more-row-l"><span class="${cb.photo.favourite ? 'oms-accent-ic' : ''}">${cb.photo.favourite ? ICONS.heartFill : ICONS.heart}</span><span>${cb.photo.favourite ? 'Remove from favourites' : 'Add to favourites'}</span></span>
+      </button>
+      <button type="button" class="oms-more-row" data-act="histogram">
+        <span class="oms-more-row-l"><span class="${cb.showHistogram ? 'oms-accent-ic' : ''}">${ICONS.histogram}</span><span>Histogram overlay</span></span>
+        <span class="oms-more-meta">${cb.showHistogram ? 'On' : 'Off'}</span>
       </button>
       <button type="button" class="oms-more-row" data-act="styles">
         <span class="oms-more-row-l"><span class="oms-accent-ic">${ICONS.palette}</span><span>Interface &amp; toolbar style</span></span>
@@ -96,6 +102,7 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
     ov.remove();
     switch (act) {
       case 'fav': cb.onToggleFavourite(); break;
+      case 'histogram': cb.onToggleHistogram(); break;
       case 'styles': cb.onOpenStyles(); break;
       case 'import': cb.onImportPreset(); break;
       case 'colorcopy': cb.onOpenColorCopy(); break;

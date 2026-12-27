@@ -2,9 +2,10 @@ import { ICONS } from './icons.ts';
 import type { EditorTab } from '../engine/types.ts';
 
 const TABS: readonly { id: EditorTab; label: string; icon: string }[] = [
-  { id: 'looks', label: 'Looks', icon: ICONS.aperture },
-  { id: 'adjust', label: 'Adjust', icon: ICONS.sliders },
   { id: 'film', label: 'Film', icon: ICONS.filmRoll },
+  { id: 'effects', label: 'Effects', icon: ICONS.halation },
+  { id: 'fix', label: 'Fix', icon: ICONS.sliders },
+  { id: 'colour', label: 'Colour', icon: ICONS.droplet },
   { id: 'crop', label: 'Crop', icon: ICONS.crop },
 ];
 
@@ -17,16 +18,17 @@ export interface ToolbarNavHandle {
 export function createToolbarNav(
   initialTab: EditorTab,
   onSelect: (tab: EditorTab) => void,
+  opts: { desktopExcludeFilm?: boolean } = {},
 ): ToolbarNavHandle {
   const el = document.createElement('nav');
-  el.className = 'oms-toolbar-nav oms-fade-on-scrub';
+  el.className = `oms-toolbar-nav oms-fade-on-scrub${opts.desktopExcludeFilm ? ' is-desktop-no-film' : ''}`;
   el.setAttribute('aria-label', 'Editor tools');
 
   const btnMap = new Map<EditorTab, HTMLButtonElement>();
   for (const t of TABS) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'oms-nav-btn';
+    btn.className = `oms-nav-btn${t.id === 'film' ? ' is-film-tab' : ''}`;
     btn.dataset.tab = t.id;
     btn.innerHTML = `<span class="oms-nav-led" aria-hidden="true"></span><span class="oms-nav-ic">${t.icon}</span><span class="oms-nav-lbl">${t.label}</span><span class="oms-nav-dot" aria-hidden="true"></span><span class="oms-nav-mod" aria-hidden="true"></span>`;
     btn.addEventListener('click', () => onSelect(t.id));
