@@ -142,11 +142,11 @@ async function run() {
     await mp.waitForFunction(() => document.querySelectorAll('.oms-look-card.is-ready').length >= 4, null, { timeout: 15000 });
     await mp.waitForTimeout(400);
 
-    // Unified modeless topbar (Back left; Undo, Compare, More, Save right; Redo hidden initially)
+    // Unified modeless topbar (Back left; Undo, Redo, Compare, More, Save right; Redo disabled initially for zero-shift)
     const mTabs = await mp.evaluate(() => Array.from(document.querySelectorAll('.oms-nav-btn')).map((b) => b.dataset.tab));
     assert.deepEqual(mTabs, ['film', 'effects', 'fix', 'colour', 'crop'], `Unexpected mobile tabs: ${JSON.stringify(mTabs)}`);
     assert.equal(await mp.locator('[data-tb="export"]').textContent(), 'Save', 'Primary export button should be labeled Save');
-    assert.equal(await mp.locator('[data-tb="redo"]:visible').count(), 0, 'Redo button should be hidden when nothing to redo');
+    assert.equal(await mp.locator('[data-tb="redo"]:visible:disabled').count(), 1, 'Redo button should stay mounted and disabled when nothing to redo');
 
     // Safe unzoomed framing + borderless glass top/bottom
     const mLayout = await mp.evaluate(() => {
@@ -200,10 +200,13 @@ async function run() {
     await mp.click('[data-pad-toggle="film-strip"]');
     await mp.waitForSelector('.oms-looks-panel:not(.is-pad-mode)');
 
-    // Undo / Redo pill feedback
+    // Undo / Redo pill feedback & zero-shift topbar button position
+    const undoBefore = await mp.locator('[data-tb="undo"]').boundingBox();
     await mp.click('[data-tb="undo"]');
     await mp.waitForSelector('.oms-history-pill.is-show');
-    assert.equal(await mp.locator('[data-tb="redo"]:visible').count(), 1, 'Redo button should appear after Undo');
+    assert.equal(await mp.locator('[data-tb="redo"]:not([disabled])').count(), 1, 'Redo button should enable after Undo');
+    const undoAfter = await mp.locator('[data-tb="undo"]').boundingBox();
+    assert.ok(undoBefore && undoAfter && Math.abs(undoAfter.x - undoBefore.x) < 1, `Undo button shifted horizontally: before=${undoBefore?.x} after=${undoAfter?.x}`);
     await mp.click('[data-tb="redo"]');
     await mp.waitForTimeout(200);
 

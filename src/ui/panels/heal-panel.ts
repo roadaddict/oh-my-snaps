@@ -28,7 +28,7 @@ export function createHealPanel(
   const undoBtn = document.createElement('button');
   undoBtn.type = 'button';
   undoBtn.className = 'oms-preset-chip';
-  undoBtn.textContent = 'Undo Pin';
+  undoBtn.textContent = 'Remove Last';
   undoBtn.addEventListener('click', () => {
     const s = getEdits().healSpots;
     if (s.length) {

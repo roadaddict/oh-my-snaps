@@ -586,6 +586,10 @@ button { cursor: pointer; }
 .oms-top-ic.is-on { color: var(--oms-accent); background: color-mix(in srgb, var(--oms-accent) 18%, transparent); }
 
 .oms-export-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   border: 0;
   border-radius: 999px;
   background: #F7F5F0;

@@ -123,7 +123,7 @@ export function mountEditorView(
     </div>
     <div class="oms-topbar-r">
       <button type="button" class="oms-top-ic" data-tb="undo" aria-label="Undo">${ICONS.undo}</button>
-      <button type="button" class="oms-top-ic" data-tb="redo" aria-label="Redo" hidden>${ICONS.redo}</button>
+      <button type="button" class="oms-top-ic" data-tb="redo" aria-label="Redo">${ICONS.redo}</button>
       <button type="button" class="oms-top-ic" data-tb="split" aria-label="Split compare">${ICONS.split}</button>
       <button type="button" class="oms-top-ic" data-tb="more" aria-label="More options">${ICONS.more}</button>
       <button type="button" class="oms-export-pill" data-tb="export">Save</button>
@@ -560,10 +560,7 @@ export function mountEditorView(
     const redoBtn = topBar.querySelector<HTMLButtonElement>('[data-tb="redo"]');
     const splitBtn = topBar.querySelector<HTMLButtonElement>('[data-tb="split"]');
     if (undoBtn) undoBtn.disabled = !canUndo;
-    if (redoBtn) {
-      redoBtn.hidden = !canRedo;
-      redoBtn.disabled = !canRedo;
-    }
+    if (redoBtn) redoBtn.disabled = !canRedo;
     if (splitBtn) splitBtn.disabled = isCrop;
     splitBtn?.classList.toggle('is-on', splitCompare && !isCrop);
 

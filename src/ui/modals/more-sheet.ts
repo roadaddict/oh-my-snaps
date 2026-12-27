@@ -41,7 +41,7 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
     <div class="oms-sheet-handle" aria-hidden="true"></div>
     <div class="oms-modal-head">
       <h2 class="font-display">Options</h2>
-      <button type="button" class="oms-icon-ghost" data-close aria-label="Close options">${ICONS.x}</button>
+      <button type="button" class="oms-icon-circle" data-close aria-label="Close options">${ICONS.x}</button>
     </div>
     <div class="oms-more-list">
       <button type="button" class="oms-more-row" data-act="fav">

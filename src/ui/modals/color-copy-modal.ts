@@ -30,7 +30,7 @@ export function openColorCopyModal(
     <div class="oms-cc-dial-host"></div>
     <div class="oms-modal-foot">
       <button type="button" class="oms-preset-chip oms-danger" data-clear>Clear</button>
-      <button type="button" class="oms-foot-done" data-apply>${ICONS.check} Apply</button>
+      <button type="button" class="oms-export-pill" data-apply>${ICONS.check} Apply</button>
     </div>
   </div>`;
 

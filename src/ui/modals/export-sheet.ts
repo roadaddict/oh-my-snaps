@@ -42,7 +42,7 @@ export function openExportSheet(
         <h2 class="font-display">Export photo</h2>
         <p class="oms-exp-hdr-meta tabular-nums" data-meta></p>
       </div>
-      <button type="button" class="oms-icon-ghost" data-close aria-label="Close export">${ICONS.x}</button>
+      <button type="button" class="oms-icon-circle" data-close aria-label="Close export">${ICONS.x}</button>
     </div>
     <div class="oms-exp-body">
       <div class="oms-exp-group">
