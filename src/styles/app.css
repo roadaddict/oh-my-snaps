@@ -197,6 +197,7 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 .oms-preset-chip:hover, .oms-chip-btn:hover { background: rgba(255, 255, 255, 0.13); color: #FFFFFF; }
+.oms-preset-chip.is-on { background: rgba(255, 255, 255, 0.2); color: #FFFFFF; }
 .oms-preset-chip:disabled { opacity: 0.32; cursor: default; }
 .oms-danger { color: #F87171 !important; }
 .oms-accent-ic { color: var(--oms-accent); display: inline-flex; }
@@ -1918,10 +1919,12 @@ button { cursor: pointer; }
 
 /* ── HiDPI Responsive Curves Panel ────────────────────────────────────────── */
 .oms-curves-panel { display: flex; flex-direction: column; gap: 4px; }
-.oms-curves-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-.oms-curves-acts { display: flex; align-items: center; gap: 6px; }
+.oms-curves-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; }
+.oms-curves-top .oms-inline-tabs { gap: 8px; flex-shrink: 0; }
+.oms-curves-acts { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .oms-inline-tabs { display: flex; align-items: center; gap: 10px; }
 .oms-inline-presets { display: flex; align-items: center; gap: 4px; }
+.oms-curves-top .oms-preset-chip { font-size: 10.5px; padding: 4px 8px; }
 .oms-curves-canvas-wrap {
   width: 100%;
   height: 140px;
@@ -1937,13 +1940,24 @@ button { cursor: pointer; }
   touch-action: none;
 }
 .oms-curves-zones {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 10px;
+  position: relative;
+  height: 13px;
+  margin: 0 12px;
   font-family: var(--font-mono);
   font-size: 8.5px;
   color: #71717A;
 }
+.oms-curves-zones span {
+  position: absolute;
+  top: 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+.oms-curves-zones span:nth-child(1) { left: 0; }
+.oms-curves-zones span:nth-child(2) { left: 25%; transform: translateX(-50%); }
+.oms-curves-zones span:nth-child(3) { left: 50%; transform: translateX(-50%); }
+.oms-curves-zones span:nth-child(4) { left: 75%; transform: translateX(-50%); }
+.oms-curves-zones span:nth-child(5) { right: 0; }
 
 /* ── Heal Panel (Inline inside Fix → [⊞] → Heal) ──────────────────────────── */
 .oms-heal-panel { display: flex; flex-direction: column; gap: 8px; }

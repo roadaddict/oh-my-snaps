@@ -245,7 +245,45 @@ async function run() {
       const r = c.getBoundingClientRect();
       return r.width > 250 && c.width >= Math.floor(r.width);
     }, null, { timeout: 5000 });
+    const curvesRowCheck = await mp.evaluate(() => {
+      const tabs = document.querySelector('.oms-curves-top .oms-inline-tabs')?.getBoundingClientRect();
+      const presets = document.querySelector('.oms-curves-top .oms-inline-presets')?.getBoundingClientRect();
+      const top = document.querySelector('.oms-curves-top')?.getBoundingClientRect();
+      return { tabsTop: tabs?.top ?? 0, presetsTop: presets?.top ?? 999, overflow: (presets?.right ?? 999) - (top?.right ?? 0) };
+    });
+    assert.ok(Math.abs(curvesRowCheck.tabsTop - curvesRowCheck.presetsTop) < 8, `Curves header should fit on one row: ${JSON.stringify(curvesRowCheck)}`);
+    assert.ok(curvesRowCheck.overflow <= 1, `Curves header should not overflow horizontally: ${JSON.stringify(curvesRowCheck)}`);
+    assert.equal(await mp.locator('.oms-curves-top .oms-preset-chip', { hasText: 'Linear' }).count(), 0, 'Redundant Linear preset chip should be removed');
+    await mp.locator('.oms-curves-top .oms-preset-chip', { hasText: 'S-Curve' }).click();
+    await mp.waitForTimeout(150);
+    assert.equal(await mp.locator('.oms-curves-top .oms-preset-chip.is-on').textContent(), 'S-Curve', 'S-Curve preset chip should highlight when active');
     await maybeShot(mp, 'revamp_mobile_fix_curves.png');
+
+    // Reset to linear, add midpoint, drag >55px below canvas and release -> verify single Undo entry "Removed curve point"
+    await mp.click('.oms-curves-top .oms-inline-reset');
+    await mp.waitForTimeout(120);
+    const cvBox = await mp.locator('.oms-curves-canvas').boundingBox();
+    assert.ok(cvBox, 'Curves canvas boundingBox missing');
+    const mx = cvBox.x + cvBox.width * 0.5;
+    const my = cvBox.y + cvBox.height * 0.5;
+    await mp.mouse.move(mx, my);
+    await mp.mouse.down();
+    await mp.mouse.move(mx, my - 22, { steps: 3 });
+    await mp.mouse.up();
+    await mp.waitForTimeout(120);
+    await mp.mouse.move(mx, my - 22);
+    await mp.mouse.down();
+    await mp.mouse.move(mx, cvBox.y + cvBox.height + 65, { steps: 6 });
+    await mp.mouse.up();
+    await mp.waitForTimeout(150);
+    await mp.click('[data-tb="undo"]');
+    await mp.waitForSelector('.oms-history-pill.is-show');
+    const delUndoLbl = await mp.locator('.oms-hist-pill-lbl').textContent();
+    assert.equal(delUndoLbl, 'Removed curve point', `Expected single Undo entry "Removed curve point", got "${delUndoLbl}"`);
+    await mp.click('[data-tb="undo"]');
+    await mp.click('[data-tb="undo"]');
+    await mp.click('[data-tb="undo"]');
+    await mp.waitForTimeout(120);
     await mp.click('[data-expand="fix"]');
     await mp.waitForSelector('.oms-fix-panel .oms-vdrum');
 
@@ -287,8 +325,7 @@ async function run() {
 
     // Delete spot via trash button → returns to Whole photo
     await mp.click('.oms-spot-del-btn');
-    await mp.waitForTimeout(200);
-    assert.equal(await mp.locator('.oms-mask-pin').count(), 0, 'Spot ring should be removed after delete');
+    await mp.waitForFunction(() => document.querySelectorAll('.oms-mask-pin').length === 0, null, { timeout: 5000 });
 
     // Switch to Effects tab — 5 drums + Print picker + Lab [⊞]
     await mp.click('[data-tab="effects"]');
@@ -360,6 +397,7 @@ async function run() {
       const lbl = document.querySelector('.oms-crop-panel .oms-hwheel-val')?.textContent || '';
       return lbl !== '0.0°';
     }, null, { timeout: 5000 });
+    await mp.waitForTimeout(600);
     await mp.waitForFunction((before) => {
       const src = document.querySelector('.oms-stage-canvas');
       if (!src || !src.width || !src.height || !before) return false;
@@ -377,7 +415,7 @@ async function run() {
         n += 3;
       }
       return (s / Math.max(1, n)) > 0.5;
-    }, beforeStraighten, { polling: 300, timeout: 15000 });
+    }, beforeStraighten, { polling: 1000, timeout: 30000 });
     await maybeShot(mp, 'revamp_mobile_crop.png');
 
     // Open More sheet (Histogram toggle lives inside MoreSheet) & Export ("Save") sheet

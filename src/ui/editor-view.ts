@@ -175,11 +175,13 @@ export function mountEditorView(
       fixState = { ...fixState, mode: 'spot', selectedMaskId: m.id, showMaskOverlay: false };
       commitEdits(`Added ${m.name}`, workingEdits);
       if (activeTab === 'fix') renderToolPanel();
+      syncStageFlags();
       renderStage(false);
     },
     onSelectMask: (maskId) => {
       fixState = { ...fixState, mode: 'spot', selectedMaskId: maskId };
       if (activeTab === 'fix') renderToolPanel();
+      syncStageFlags();
       renderStage(false);
     },
     onAddHealSpot: (spot) => {
@@ -609,6 +611,7 @@ export function mountEditorView(
     workingEdits = { ...workingEdits, masks: [...workingEdits.masks, m] };
     fixState = { ...fixState, mode: 'spot', selectedMaskId: m.id };
     commitEdits(`Added ${m.name}`, workingEdits);
+    syncStageFlags();
     renderStage(false);
   };
 
@@ -623,6 +626,7 @@ export function mountEditorView(
       fixState = { ...fixState, selectedMaskId: nextMasks[0].id };
     }
     commitEdits('Removed spot', workingEdits);
+    syncStageFlags();
     renderStage(false);
   };
 
@@ -683,7 +687,10 @@ export function mountEditorView(
             const selMask = workingEdits.masks.find((m) => m.id === fixState.selectedMaskId) ?? workingEdits.masks[0];
             photoCanvas.setSpotReadout(selMask ? formatSpotPillLabel(selMask, fixState.activeParamKey) : null);
           }
-          if (rerender) renderStage(false);
+          if (rerender) {
+            syncStageFlags();
+            renderStage(false);
+          }
         },
         onHealStateChange: (next) => {
           healState = next;
@@ -696,6 +703,7 @@ export function mountEditorView(
           }
           if (commitLabel) commitEdits(commitLabel, workingEdits);
           else syncChrome();
+          if (commitLabel === 'Added spot') syncStageFlags();
           renderStage(false);
         },
         onAddMask: addMaskByType,
@@ -775,6 +783,7 @@ export function mountEditorView(
     fixHandle?.syncValues();
     colourHandle?.syncValues();
     cropHandle?.syncValues();
+    syncStageFlags();
   };
 
   const applyUndo = () => {
