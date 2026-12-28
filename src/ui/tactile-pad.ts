@@ -18,6 +18,8 @@ export interface TactilePadConfig {
   theme: TactilePadTheme;
   /** Base hue (0..360) used by the 'colour' theme dot matrix field. */
   hueDeg?: number;
+  /** Optional photo source sampled into a 19×7 color grid mirroring the active frame. */
+  getSampleSource?: () => HTMLCanvasElement | ImageBitmap | null;
   xAxis: TactilePadAxis;
   yAxis: TactilePadAxis;
   onInput: (xVal: number, yVal: number, dominant: 'x' | 'y') => void;
@@ -33,10 +35,44 @@ export interface TactilePadHandle {
   dispose: () => void;
 }
 
-const COLS = 15;
-const ROWS = 6;
-const PAD_X = 16;
-const PAD_Y = 14;
+const COLS = 19;
+const ROWS = 7;
+const PAD_X = 12;
+const PAD_Y = 12;
+const LOUPE_R = 21;
+const LOUPE_ZOOM = 1.18;
+const LOUPE_DOT_SCALE = 1.48;
+
+let sampleCv: HTMLCanvasElement | null = null;
+let cachedSrc: HTMLCanvasElement | ImageBitmap | null = null;
+let cachedSrcW = 0;
+let cachedSrcH = 0;
+let cachedGrid: Uint8ClampedArray | null = null;
+
+function sampleGridRgb(src: HTMLCanvasElement | ImageBitmap | null): Uint8ClampedArray | null {
+  if (!src || !src.width || !src.height) return null;
+  if (src === cachedSrc && src.width === cachedSrcW && src.height === cachedSrcH && cachedGrid) {
+    return cachedGrid;
+  }
+  if (!sampleCv) {
+    sampleCv = document.createElement('canvas');
+    sampleCv.width = COLS;
+    sampleCv.height = ROWS;
+  }
+  const ctx = sampleCv.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, COLS, ROWS);
+  ctx.drawImage(src, 0, 0, COLS, ROWS);
+  try {
+    cachedGrid = ctx.getImageData(0, 0, COLS, ROWS).data;
+    cachedSrc = src;
+    cachedSrcW = src.width;
+    cachedSrcH = src.height;
+    return cachedGrid;
+  } catch {
+    return null;
+  }
+}
 
 function snap(raw: number, axis: TactilePadAxis): number {
   const s = Math.max(1e-5, axis.step);
@@ -51,54 +87,95 @@ function setScrubbing(on: boolean): void {
 }
 
 function fmtAbs(val: number, scale: number): string {
-  const n = Math.abs(val / scale);
-  return n.toFixed(1);
+  return Math.abs(val / scale).toFixed(1);
 }
 
-function sampleFieldHsl(
+function hslToRgb(hDeg: number, sPct: number, lPct: number): [number, number, number] {
+  const h = (((hDeg % 360) + 360) % 360) / 360;
+  const s = clamp(sPct / 100, 0, 1);
+  const l = clamp(lPct / 100, 0, 1);
+  if (s === 0) {
+    const v = Math.round(l * 255);
+    return [v, v, v];
+  }
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const hue = (t: number) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  return [
+    Math.round(hue(h + 1 / 3) * 255),
+    Math.round(hue(h) * 255),
+    Math.round(hue(h - 1 / 3) * 255),
+  ];
+}
+
+function computeDotRgb(
   theme: TactilePadTheme,
+  col: number,
+  row: number,
   u: number,
   v: number,
   glow: number,
   hueDeg: number,
+  photoRgb: Uint8ClampedArray | null,
+  brightBoost = 0,
 ): [number, number, number] {
-  if (theme === 'film') {
-    const h = 30;
-    const s = 18 + u * 44 + glow * 12;
-    const l = 15 + u * 30 + v * 19 + glow * 26;
-    return [h, clamp(s, 0, 82), clamp(l, 12, 84)];
+  const pIdx = (row * COLS + col) * 4;
+  if (theme === 'film' || theme === 'effects') {
+    if (photoRgb) {
+      let r = photoRgb[pIdx];
+      let g = photoRgb[pIdx + 1];
+      let b = photoRgb[pIdx + 2];
+      // Gentle saturation boost so photo colors read cleanly as muted darkroom dots.
+      const lum = r * 0.299 + g * 0.587 + b * 0.114;
+      r = clamp(lum + (r - lum) * 1.18, 0, 255);
+      g = clamp(lum + (g - lum) * 1.18, 0, 255);
+      b = clamp(lum + (b - lum) * 1.18, 0, 255);
+      // Warm amber / cool blue slight cinematic floor so low-sat regions stay rich.
+      const mul = clamp(0.36 + u * 0.34 + v * 0.30 + glow * 0.16 + brightBoost, 0.22, 1.28);
+      return [
+        Math.round(clamp(r * mul + 10 * glow, 16, 255)),
+        Math.round(clamp(g * mul + 8 * glow, 16, 255)),
+        Math.round(clamp(b * mul + 8 * glow, 18, 255)),
+      ];
+    }
+    const h = u < 0.5 ? 28 + (0.5 - u) * 10 : 210 + (u - 0.5) * 14;
+    const s = 26 + Math.abs(u - 0.5) * 58 + glow * 14;
+    const l = 18 + v * 30 + glow * 26 + brightBoost * 24;
+    return hslToRgb(h, s, l);
   }
   if (theme === 'fix') {
     const t = clamp(u, 0, 1);
-    let h: number;
-    let s: number;
-    if (t < 0.5) {
-      const k = 1 - t * 2;
-      h = 212;
-      s = k * 34 + glow * 8;
-    } else {
-      const k = (t - 0.5) * 2;
-      h = 34;
-      s = k * 48 + glow * 10;
+    const h = t < 0.5 ? 212 : 34;
+    const s = (t < 0.5 ? (1 - t * 2) * 38 : (t - 0.5) * 2 * 52) + glow * 10;
+    const l = 16 + v * 46 + glow * 22 + brightBoost * 20;
+    const base = hslToRgb(h, s, l);
+    if (photoRgb) {
+      const m = 0.18;
+      return [
+        Math.round(clamp(base[0] * (1 - m) + photoRgb[pIdx] * m, 14, 255)),
+        Math.round(clamp(base[1] * (1 - m) + photoRgb[pIdx + 1] * m, 14, 255)),
+        Math.round(clamp(base[2] * (1 - m) + photoRgb[pIdx + 2] * m, 16, 255)),
+      ];
     }
-    const l = 16 + v * 46 + glow * 22;
-    return [h, clamp(s, 0, 76), clamp(l, 12, 84)];
-  }
-  if (theme === 'effects') {
-    const h = 14 + u * 22;
-    const s = 12 + v * 54 + glow * 10;
-    const l = 15 + v * 34 + u * 18 + glow * 24;
-    return [h, clamp(s, 0, 82), clamp(l, 12, 84)];
+    return base;
   }
   // 'colour'
   const s = 12 + u * 72;
-  const l = 20 + v * 48 + glow * 16;
-  return [((hueDeg % 360) + 360) % 360, clamp(s, 10, 92), clamp(l, 14, 82)];
+  const l = 20 + v * 48 + glow * 16 + brightBoost * 20;
+  return hslToRgb(hueDeg, s, l);
 }
 
 /**
- * Interactive 2D Dot-Matrix Tactile Pad matching C Film, C Fix: a spot, and C Colour mockups.
- * Drag horizontally/vertically across the luminous dot field; double-tap to reset both axes.
+ * Interactive 19×7 Photo-Sampled Dot-Matrix Tactile Pad with HiDPI canvas optical magnifying loupe puck.
+ * Drag horizontally/vertically across the dot field; double-tap to reset both axes.
  */
 export function createTactilePad(initial: TactilePadConfig): TactilePadHandle {
   let title = initial.title ?? '';
@@ -133,14 +210,10 @@ export function createTactilePad(initial: TactilePadConfig): TactilePadHandle {
   const lblRight = document.createElement('span');
   lblRight.className = 'oms-pad-lbl is-right tabular-nums';
 
-  const puck = document.createElement('span');
-  puck.className = 'oms-pad-puck';
-  puck.setAttribute('aria-hidden', 'true');
-
-  el.append(titleEl, lblTop, lblBot, lblLeft, lblRight, puck);
+  el.append(titleEl, lblTop, lblBot, lblLeft, lblRight);
 
   let cssW = 320;
-  let cssH = 124;
+  let cssH = 132;
 
   const measure = () => {
     const r = el.getBoundingClientRect();
@@ -202,38 +275,99 @@ export function createTactilePad(initial: TactilePadConfig): TactilePadHandle {
     const ctx = cv.getContext('2d');
     const pu = toNorm(xVal, xAxis);
     const pv = toNorm(yVal, yAxis);
+    const photoRgb = sampleGridRgb(initial.getSampleSource?.() ?? null);
 
     const innerW = Math.max(1, cssW - PAD_X * 2);
     const innerH = Math.max(1, cssH - PAD_Y * 2);
+    const puckX = clamp(PAD_X + pu * innerW, LOUPE_R + 3, Math.max(LOUPE_R + 3, cssW - LOUPE_R - 3));
+    const puckY = clamp(PAD_Y + (1 - pv) * innerH, LOUPE_R + 3, Math.max(LOUPE_R + 3, cssH - LOUPE_R - 3));
 
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssW, cssH);
 
+      // Base 19×7 luminous dot matrix
       for (let row = 0; row < ROWS; row++) {
-        const v = 1 - row / (ROWS - 1); // 1 top -> 0 bottom
+        const v = 1 - row / (ROWS - 1);
         const py = PAD_Y + (1 - v) * innerH;
         for (let col = 0; col < COLS; col++) {
           const u = col / (COLS - 1);
           const px = PAD_X + u * innerW;
           const dist = Math.hypot((u - pu) * 1.4, v - pv);
           const glow = Math.exp(-dist * dist * 10);
-          const radius = 2.55 + glow * 1.35;
-          const [h, s, l] = sampleFieldHsl(initial.theme, u, v, glow, hueDeg);
+          const radius = 2.05 + glow * 0.85;
+          const [r, g, b] = computeDotRgb(initial.theme, col, row, u, v, glow, hueDeg, photoRgb);
           ctx.beginPath();
           ctx.arc(px, py, radius, 0, Math.PI * 2);
-          ctx.fillStyle = `hsl(${h.toFixed(0)} ${s.toFixed(0)}% ${l.toFixed(0)}%)`;
+          ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
           ctx.fill();
         }
       }
-    }
 
-    const puckX = PAD_X + pu * innerW;
-    const puckY = PAD_Y + (1 - pv) * innerH;
-    const [ph, ps, pl] = sampleFieldHsl(initial.theme, pu, pv, 0.85, hueDeg);
-    puck.style.left = `${puckX.toFixed(1)}px`;
-    puck.style.top = `${puckY.toFixed(1)}px`;
-    puck.style.background = `hsla(${ph.toFixed(0)}, ${ps.toFixed(0)}%, ${Math.max(24, pl - 8).toFixed(0)}%, 0.62)`;
+      // Soft drop shadow beneath optical loupe
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(puckX, puckY + 2, LOUPE_R + 1, 0, Math.PI * 2);
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 4;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+      ctx.fill();
+      ctx.restore();
+
+      // Magnifying glass loupe: clip, fill dark obsidian lens, redraw cluster of magnified nearby dots
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(puckX, puckY, LOUPE_R, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = '#0D0E12';
+      ctx.fillRect(puckX - LOUPE_R - 2, puckY - LOUPE_R - 2, LOUPE_R * 2 + 4, LOUPE_R * 2 + 4);
+
+      for (let row = 0; row < ROWS; row++) {
+        const v = 1 - row / (ROWS - 1);
+        const py = PAD_Y + (1 - v) * innerH;
+        const my = puckY + (py - puckY) * LOUPE_ZOOM;
+        if (Math.abs(my - puckY) > LOUPE_R + 10) continue;
+        for (let col = 0; col < COLS; col++) {
+          const u = col / (COLS - 1);
+          const px = PAD_X + u * innerW;
+          const mx = puckX + (px - puckX) * LOUPE_ZOOM;
+          if (Math.abs(mx - puckX) > LOUPE_R + 10) continue;
+          const dist = Math.hypot((u - pu) * 1.4, v - pv);
+          const glow = Math.exp(-dist * dist * 10);
+          const radius = (2.05 + glow * 0.85) * LOUPE_DOT_SCALE;
+          const [r, g, b] = computeDotRgb(initial.theme, col, row, u, v, glow, hueDeg, photoRgb, 0.1);
+          ctx.beginPath();
+          ctx.arc(mx, my, radius, 0, Math.PI * 2);
+          ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+          ctx.fill();
+        }
+      }
+
+      // Subtle optical lens specular sheen (top-left)
+      const sheen = ctx.createRadialGradient(
+        puckX - LOUPE_R * 0.35,
+        puckY - LOUPE_R * 0.4,
+        1,
+        puckX,
+        puckY,
+        LOUPE_R,
+      );
+      sheen.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+      sheen.addColorStop(0.55, 'rgba(255, 255, 255, 0.02)');
+      sheen.addColorStop(1, 'rgba(0, 0, 0, 0.26)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(puckX - LOUPE_R, puckY - LOUPE_R, LOUPE_R * 2, LOUPE_R * 2);
+      ctx.restore();
+
+      // Crisp 2.6px solid white loupe rim
+      ctx.beginPath();
+      ctx.arc(puckX, puckY, LOUPE_R, 0, Math.PI * 2);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
 
     syncAxisLabels(xVal, xAxis, lblLeft, lblRight);
     syncAxisLabels(yVal, yAxis, lblBot, lblTop);
@@ -259,7 +393,6 @@ export function createTactilePad(initial: TactilePadConfig): TactilePadHandle {
 
     if (Math.abs(nextX - xVal) < 1e-5 && Math.abs(nextY - yVal) < 1e-5) return;
 
-    // Zero-detent haptic on bipolar axes
     if (xAxis.min < 0 && xAxis.max > 0 && Math.sign(xVal - xAxis.defaultValue) !== 0 && nextX === xAxis.defaultValue) {
       try { navigator.vibrate?.(4); } catch { /* ignore */ }
     }

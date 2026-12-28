@@ -19,6 +19,7 @@ import {
 } from '../engine/edit-math.ts';
 import { GpuEditEngine } from '../engine/gpu-pipeline.ts';
 import { getPhotoOriginalBlob } from '../engine/library-store.ts';
+import { getLookById } from '../engine/looks-catalog.ts';
 import { parseCubeLut, parseXmpPreset, lut33ToBytes } from '../engine/lut-store.ts';
 import type { EditorTab, EditState, FilmLook, HslChannelId, MaskLayer, PhotoRecord } from '../engine/types.ts';
 import { ICONS } from './icons.ts';
@@ -657,6 +658,11 @@ export function mountEditorView(
         getPadMode: () => padModes.effects,
         onTogglePadMode: () => {
           padModes.effects = !padModes.effects;
+        },
+        getWorkSource: () => workSource,
+        getActiveLook: () => {
+          const l = getLookById(workingEdits.lookId, cb.getUserLooks());
+          return { name: l.name, isOriginal: l.id === 'original' };
         },
         onPatch: (patch, commitLabel) => {
           workingEdits = { ...workingEdits, ...patch };

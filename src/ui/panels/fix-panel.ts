@@ -31,6 +31,7 @@ interface DrumSpec {
   key: FixDrumKey;
   label: string;
   icon: string;
+  dotColor: string;
   min: number;
   max: number;
   step: number;
@@ -43,27 +44,27 @@ interface DrumSpec {
 }
 
 const FIX_DRUMS: readonly DrumSpec[] = [
-  { key: 'light', label: 'Light', icon: ICONS.sunSm, min: -2, max: 2, step: 0.04, defaultValue: 0, displayScale: 0.2, tickStep: 2, signed: true, minorTicks: 1, editField: 'exposure' },
-  { key: 'contrast', label: 'Contrast', icon: ICONS.contrast, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'contrast' },
-  { key: 'warmth', label: 'Warmth', icon: ICONS.warmth, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'temperature' },
-  { key: 'highlights', label: 'Highlights', icon: ICONS.highlights, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'highlights' },
-  { key: 'shadows', label: 'Shadows', icon: ICONS.shadows, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'shadows' },
-  { key: 'colour', label: 'Colour', icon: ICONS.droplet, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'saturation' },
+  { key: 'light', label: 'Light', icon: ICONS.sunSm, dotColor: '#E8E3D8', min: -2, max: 2, step: 0.04, defaultValue: 0, displayScale: 0.2, tickStep: 2, signed: true, minorTicks: 1, editField: 'exposure' },
+  { key: 'contrast', label: 'Contrast', icon: ICONS.contrast, dotColor: '#B9BCC4', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'contrast' },
+  { key: 'warmth', label: 'Warmth', icon: ICONS.warmth, dotColor: '#E09A58', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'temperature' },
+  { key: 'highlights', label: 'Highlights', icon: ICONS.highlights, dotColor: '#EAE6DC', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'highlights' },
+  { key: 'shadows', label: 'Shadows', icon: ICONS.shadows, dotColor: '#7F8694', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'shadows' },
+  { key: 'colour', label: 'Colour', icon: ICONS.droplet, dotColor: '#D67C6E', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'saturation' },
 ];
 
 const TONE_EXTRA = [
-  { key: 'whites' as const, label: 'Whites', icon: ICONS.highlights, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'blacks' as const, label: 'Blacks', icon: ICONS.shadows, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'tint' as const, label: 'Tint', icon: ICONS.droplet, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'vibrance' as const, label: 'Vibrance', icon: ICONS.sparkle, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'skinTone' as const, label: 'Skin', icon: ICONS.sunSm, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'whites' as const, label: 'Whites', icon: ICONS.highlights, dotColor: '#F2F1EC', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'blacks' as const, label: 'Blacks', icon: ICONS.shadows, dotColor: '#6E7480', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'tint' as const, label: 'Tint', icon: ICONS.droplet, dotColor: '#C98BB8', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'vibrance' as const, label: 'Vibrance', icon: ICONS.sparkle, dotColor: '#6AB8D4', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'skinTone' as const, label: 'Skin', icon: ICONS.sunSm, dotColor: '#D9A07E', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
 ];
 
 const DETAIL_EXTRA = [
-  { key: 'clarity' as const, label: 'Clarity', icon: ICONS.contrast, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: true },
-  { key: 'dehaze' as const, label: 'Dehaze', icon: ICONS.fade, min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: true },
-  { key: 'sharpen' as const, label: 'Sharpen', icon: ICONS.highlights, min: 0, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: false },
-  { key: 'denoise' as const, label: 'Denoise', icon: ICONS.grain, min: 0, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: false },
+  { key: 'clarity' as const, label: 'Clarity', icon: ICONS.contrast, dotColor: '#C4C8D0', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: true },
+  { key: 'dehaze' as const, label: 'Dehaze', icon: ICONS.fade, dotColor: '#8CA4C2', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: true },
+  { key: 'sharpen' as const, label: 'Sharpen', icon: ICONS.highlights, dotColor: '#E4E5EA', min: 0, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: false },
+  { key: 'denoise' as const, label: 'Denoise', icon: ICONS.grain, dotColor: '#989FA8', min: 0, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: false },
 ];
 
 export function createCircularRadialMask(
@@ -269,7 +270,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     autoBtn.classList.toggle('is-on', Boolean(st.autoAppliedSnapshot));
     resetBtn.hidden = isSpot || !isWholeFixModified(edits);
     delSpotBtn.hidden = !isSpot || edits.masks.length === 0;
-    padBtn.innerHTML = isPad ? ICONS.dialsToggle : ICONS.padDots;
+    padBtn.innerHTML = isPad ? ICONS.drumsToggle : ICONS.padDots;
     padBtn.setAttribute('aria-label', isPad ? 'Switch to Dials mode' : 'Switch to Pad mode');
     padBtn.classList.toggle('is-on', isPad);
     expandBtn.classList.toggle('is-on', st.expanded);
@@ -291,6 +292,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       const handle = createVerticalDrum({
         label: spec.label,
         icon: spec.icon,
+        dotColor: spec.dotColor,
         min: spec.min,
         max: spec.max,
         step: spec.step,
@@ -383,6 +385,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         const h = createVerticalDrum({
           label: spec.label,
           icon: spec.icon,
+          dotColor: spec.dotColor,
           min: spec.min,
           max: spec.max,
           step: spec.step,
@@ -416,6 +419,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         const h = createVerticalDrum({
           label: spec.label,
           icon: spec.icon,
+          dotColor: spec.dotColor,
           min: spec.min,
           max: spec.max,
           step: spec.step,
@@ -644,6 +648,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
 
     padHandle = createTactilePad({
       theme: 'fix',
+      getSampleSource: cb.getWorkSource,
       xAxis: {
         min: -100,
         max: 100,

@@ -18,6 +18,8 @@ export interface TactileDialConfig {
   minorTicks?: number;
   /** Pixels between consecutive major ticks. */
   majorPx?: number;
+  /** Optional accent dot color for skeuomorphic vertical drum barrels. */
+  dotColor?: string;
   /** Override value formatter (e.g. "-1.6°", "42°", "1.5×"). */
   format?: (val: number) => string;
   /** Override major tick label formatter. */
@@ -67,6 +69,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
 
   const el = document.createElement('div');
   el.className = 'oms-vdrum';
+  el.style.setProperty('--vdrum-dot', cfg.dotColor ?? '#D4D6DC');
 
   const head = document.createElement('div');
   head.className = 'oms-vdrum-head';
@@ -81,14 +84,23 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
 
   head.append(icEl, valEl);
 
+  const shell = document.createElement('div');
+  shell.className = 'oms-vdrum-shell';
+
   const track = document.createElement('div');
   track.className = 'oms-vdrum-track';
   track.setAttribute('role', 'slider');
   track.setAttribute('tabindex', '0');
   track.setAttribute('aria-label', cfg.label);
 
+  const knurl = document.createElement('div');
+  knurl.className = 'oms-vdrum-knurl';
+  knurl.setAttribute('aria-hidden', 'true');
+
   const ruler = document.createElement('div');
   ruler.className = 'oms-vdrum-ruler';
+
+  track.append(knurl, ruler);
 
   const needleL = document.createElement('span');
   needleL.className = 'oms-vdrum-needle is-l';
@@ -98,19 +110,20 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   needleR.className = 'oms-vdrum-needle is-r';
   needleR.setAttribute('aria-hidden', 'true');
 
-  track.append(ruler, needleL, needleR);
+  shell.append(track, needleL, needleR);
 
   const lblEl = document.createElement('span');
   lblEl.className = 'oms-vdrum-lbl';
   lblEl.textContent = cfg.label;
 
-  el.append(head, track, lblEl);
+  el.append(head, shell, lblEl);
 
   let majorPx = cfg.majorPx ?? 19;
   let dispScale = cfg.displayScale ?? 10;
   let tickStep = cfg.tickStep ?? 2;
   let dMin = cfg.min / dispScale;
   let dMax = cfg.max / dispScale;
+  let tickRefs: { yFromMax: number; el: HTMLElement; dot: HTMLElement; num: HTMLElement }[] = [];
 
   const formatReadout = (v: number) =>
     cfg.format ? cfg.format(v) : fmtTenths(v, dispScale, cfg.signed ?? true);
@@ -121,9 +134,9 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
     majorPx = cfg.majorPx ?? 19;
     dMin = cfg.min / dispScale;
     dMax = cfg.max / dispScale;
-    const minorCount = cfg.minorTicks ?? 1;
 
     ruler.innerHTML = '';
+    tickRefs = [];
     const startIdx = Math.ceil(dMin / tickStep - 1e-6);
     const endIdx = Math.floor(dMax / tickStep + 1e-6);
     for (let i = startIdx; i <= endIdx; i++) {
@@ -134,18 +147,14 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
       tick.className = `oms-vdrum-tick${Math.abs(dv) < 1e-4 ? ' is-zero' : ''}`;
       tick.style.top = `${yFromMax}px`;
       const lbl = cfg.formatTick ? cfg.formatTick(dv) : String(Math.abs(dv) < 1e-4 ? 0 : dv);
-      tick.innerHTML = `<i class="oms-vt-dot"></i><span>${lbl}</span><i class="oms-vt-dot"></i>`;
+      const dot = document.createElement('i');
+      dot.className = 'oms-vdrum-dot';
+      const num = document.createElement('span');
+      num.className = 'oms-vdrum-num';
+      num.textContent = lbl;
+      tick.append(dot, num);
       ruler.appendChild(tick);
-
-      if (i < endIdx && minorCount > 0) {
-        for (let m = 1; m <= minorCount; m++) {
-          const my = yFromMax + (m / (minorCount + 1)) * majorPx;
-          const mt = document.createElement('span');
-          mt.className = 'oms-vdrum-minor';
-          mt.style.top = `${my}px`;
-          ruler.appendChild(mt);
-        }
-      }
+      tickRefs.push({ yFromMax, el: tick, dot, num });
     }
     ruler.style.height = `${Math.max(1, ((dMax - dMin) / tickStep) * majorPx)}px`;
   };
@@ -154,6 +163,17 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
     const dv = value / dispScale;
     const yFromMax = ((dMax - dv) / tickStep) * majorPx;
     ruler.style.transform = `translate3d(0, ${-yFromMax.toFixed(2)}px, 0)`;
+    knurl.style.backgroundPositionY = `${(-yFromMax).toFixed(1)}px`;
+    for (const t of tickRefs) {
+      const absDist = Math.abs(t.yFromMax - yFromMax);
+      const dist = Math.min(1, absDist / 48);
+      const curve = Math.cos(dist * Math.PI * 0.48);
+      t.dot.style.transform = `scale(${(0.45 + curve * 0.78).toFixed(2)})`;
+      t.dot.style.opacity = (0.22 + curve * 0.78).toFixed(2);
+      t.num.style.transform = `scale(${(0.76 + curve * 0.24).toFixed(2)})`;
+      t.num.style.opacity = (0.22 + curve * 0.78).toFixed(2);
+      t.el.classList.toggle('is-center', absDist < majorPx * 0.45);
+    }
     valEl.textContent = formatReadout(value);
     const mod = isModified(value, cfg.defaultValue, cfg.step);
     el.classList.toggle('is-mod', mod);
@@ -291,6 +311,9 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
       if (patch.icon !== undefined) {
         icEl.innerHTML = cfg.icon ?? '';
         icEl.hidden = !cfg.icon;
+      }
+      if (patch.dotColor !== undefined) {
+        el.style.setProperty('--vdrum-dot', cfg.dotColor ?? '#D4D6DC');
       }
       value = snapValue(patch.value ?? value, cfg.min, cfg.max, cfg.step);
       buildRuler();

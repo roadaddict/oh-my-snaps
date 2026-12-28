@@ -274,6 +274,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
       padHandle = createTactilePad({
         title: look.shortName,
         theme: 'film',
+        getSampleSource: cb.getThumbSource,
         xAxis: {
           min: 0,
           max: 100,

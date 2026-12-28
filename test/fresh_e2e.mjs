@@ -338,14 +338,16 @@ async function run() {
     await dragVerticalDrum(mp, '[data-effect-key="grain"]', -40);
     await maybeShot(mp, 'revamp_mobile_effects.png');
 
-    // Effects 2D Pad mode: Grainy × Glow
+    // Effects 2D Pad mode (Gold 200 active -> film-aware More film × Dreamy + live subtitle)
     await mp.click('[data-pad-toggle="effects"]');
     await mp.waitForSelector('.oms-effects-panel .oms-pad');
-    await dragPad(mp, '.oms-effects-panel .oms-pad', 0.72, 0.3);
+    await dragPad(mp, '.oms-effects-panel .oms-pad', 0.84, 0.25);
     const fxPadR = await mp.locator('.oms-effects-panel .oms-pad-lbl.is-right').textContent();
     const fxPadT = await mp.locator('.oms-effects-panel .oms-pad-lbl.is-top').textContent();
-    assert.ok(/^Grainy \d+\.\d$/.test(fxPadR || ''), `Expected Effects pad right label "Grainy X.X", got "${fxPadR}"`);
-    assert.ok(/^Glow \d+\.\d$/.test(fxPadT || ''), `Expected Effects pad top label "Glow X.X", got "${fxPadT}"`);
+    const fxSub = await mp.locator('.oms-effects-panel .oms-effects-sub:visible').textContent();
+    assert.ok(/^More film \d+\.\d$/.test(fxPadR || ''), `Expected film-aware Effects pad right label "More film X.X", got "${fxPadR}"`);
+    assert.ok(/^Dreamy \d+\.\d$/.test(fxPadT || ''), `Expected film-aware Effects pad top label "Dreamy X.X", got "${fxPadT}"`);
+    assert.ok(fxSub && /Halation/i.test(fxSub) && /grain/i.test(fxSub), `Expected live Effects summary subtitle with Halation & grain, got "${fxSub}"`);
     await maybeShot(mp, 'revamp_mobile_effects_pad.png');
     await mp.click('[data-pad-toggle="effects"]');
     await mp.waitForSelector('.oms-effects-panel .oms-vdrum');
