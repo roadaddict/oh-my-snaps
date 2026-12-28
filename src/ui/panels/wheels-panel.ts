@@ -22,7 +22,7 @@ export function createWheelsPanel(
   onWheelsChange: (next: ColorWheels, commitLabel?: string) => void,
 ): WheelsPanelHandle {
   const el = document.createElement('div');
-  el.className = 'oms-wheels-panel oms-fade-on-scrub';
+  el.className = 'oms-wheels-panel';
 
   let zone: Zone = 'lift';
 
@@ -32,7 +32,7 @@ export function createWheelsPanel(
   };
 
   const zoneRow = document.createElement('div');
-  zoneRow.className = 'oms-wheels-zone-row';
+  zoneRow.className = 'oms-wheels-zone-row oms-fade-on-scrub';
   const zoneTabs = document.createElement('div');
   zoneTabs.className = 'oms-inline-tabs';
   const zoneBtns = new Map<Zone, HTMLButtonElement>();
@@ -69,7 +69,7 @@ export function createWheelsPanel(
   body.className = 'oms-wheels-body';
 
   const cv = document.createElement('canvas');
-  cv.className = 'oms-wheel-canvas';
+  cv.className = 'oms-wheel-canvas oms-fade-on-scrub';
   cv.width = 112;
   cv.height = 112;
 
@@ -77,7 +77,7 @@ export function createWheelsPanel(
   rightCol.className = 'oms-wheels-right';
 
   const metaRow = document.createElement('div');
-  metaRow.className = 'oms-wheel-meta-row';
+  metaRow.className = 'oms-wheel-meta-row oms-fade-on-scrub';
   const tintLabel = document.createElement('span');
   tintLabel.className = 'oms-wheel-tint tabular-nums';
   const zoneResetBtn = document.createElement('button');

@@ -104,10 +104,10 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
 
   // Header row: Look name + spec + fav/delete/strength badge, OR inline Strength wheel!
   const headerBar = document.createElement('div');
-  headerBar.className = 'oms-film-head oms-fade-on-scrub';
+  headerBar.className = 'oms-film-head';
 
   const infoWrap = document.createElement('div');
-  infoWrap.className = 'oms-film-head-info';
+  infoWrap.className = 'oms-film-head-info oms-fade-on-scrub';
 
   const titleWrap = document.createElement('div');
   titleWrap.className = 'oms-film-title-wrap';
