@@ -256,7 +256,7 @@ export function mountEditorView(
   // Right Inspector (Desktop: persistent top Film 4-col grid -> middle 4-tab bar -> bottom tool panel)
   // Bottom Dock (Mobile: active panel -> 5-tab bar)
   const dock = document.createElement('div');
-  dock.className = 'oms-dock oms-dock-scrub-clear';
+  dock.className = 'oms-dock';
 
   const desktopFilmHost = document.createElement('div');
   desktopFilmHost.className = 'oms-desktop-film-host';

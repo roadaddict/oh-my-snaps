@@ -102,12 +102,12 @@ button { cursor: pointer; }
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* Global scrub-fade: smoothly dims surrounding chrome to 0.24 while keeping darkroom surface anchored */
+/* Global scrub-fade: smoothly dims surrounding chrome to 0.28 while keeping darkroom surface anchored */
 .oms-fade-on-scrub {
-  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 [data-scrubbing="true"] .oms-fade-on-scrub {
-  opacity: 0.24 !important;
+  opacity: 0.28 !important;
   pointer-events: none !important;
 }
 
@@ -1168,10 +1168,10 @@ button { cursor: pointer; }
   gap: 5px;
   min-width: 0;
   user-select: none;
-  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 [data-scrubbing="true"] .oms-vdrum:not(.is-dragging) {
-  opacity: 0.24;
+  opacity: 0.28;
   pointer-events: none;
 }
 .oms-vdrum-head {
@@ -1362,10 +1362,10 @@ button { cursor: pointer; }
   align-items: center;
   gap: 10px;
   user-select: none;
-  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 [data-scrubbing="true"] .oms-hwheel:not(.is-dragging) {
-  opacity: 0.24;
+  opacity: 0.28;
   pointer-events: none;
 }
 .oms-hwheel-meta {
@@ -1667,8 +1667,7 @@ button { cursor: pointer; }
   transition: background 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
 }
 .oms-pad.is-dragging {
-  background: transparent;
-  border-color: transparent;
+  border-color: rgba(255, 255, 255, 0.12);
   box-shadow: none;
 }
 .oms-pad:focus-visible:not(.is-dragging) {

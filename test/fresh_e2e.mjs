@@ -361,9 +361,9 @@ async function run() {
     await mp.mouse.move(grainBox.x + grainBox.width * 0.5, grainBox.y + grainBox.height * 0.5);
     await mp.mouse.down();
     await mp.mouse.move(grainBox.x + grainBox.width * 0.5, grainBox.y + grainBox.height * 0.5 - 40, { steps: 6 });
-    await mp.waitForTimeout(220);
+    await mp.waitForTimeout(320);
     const navOpacity = await mp.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.oms-toolbar-nav')).opacity));
-    assert.ok(navOpacity >= 0.15 && navOpacity <= 0.35, `Expected dimmed nav opacity around 0.24 during scrub, got ${navOpacity}`);
+    assert.ok(navOpacity >= 0.20 && navOpacity <= 0.35, `Expected dimmed nav opacity around 0.28 during scrub, got ${navOpacity}`);
     await maybeShot(mp, 'revamp_mobile_scrub_fade.png');
     await mp.mouse.up();
     await mp.waitForTimeout(200);

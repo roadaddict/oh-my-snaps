@@ -230,7 +230,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
   const stripRow = document.createElement('div');
   stripRow.className = 'oms-film-strip-row oms-fade-on-scrub';
   const grid = document.createElement('div');
-  grid.className = 'oms-looks-grid no-scrollbar oms-fade-on-scrub';
+  grid.className = 'oms-looks-grid no-scrollbar';
   const padHost = document.createElement('div');
   padHost.className = 'oms-film-pad-host';
   padHost.hidden = true;
