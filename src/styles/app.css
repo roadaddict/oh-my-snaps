@@ -1201,13 +1201,16 @@ button { cursor: pointer; }
 .oms-vdrum-shell {
   position: relative;
   width: 100%;
+  max-width: 46px;
 }
+.oms-vdrum-grid.is-cols-6 .oms-vdrum-shell { max-width: 40px; }
+.oms-vdrum-grid.is-cols-4 .oms-vdrum-shell { max-width: 46px; }
 
 .oms-vdrum-track {
   position: relative;
   width: 100%;
-  height: 104px;
-  border-radius: 10px;
+  height: 100px;
+  border-radius: 9px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   overflow: hidden;
   cursor: ns-resize;
@@ -1245,7 +1248,7 @@ button { cursor: pointer; }
   top: 0;
   bottom: 0;
   left: 0;
-  width: 9px;
+  width: 8px;
   background-image: repeating-linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.14) 0px,
@@ -1257,11 +1260,12 @@ button { cursor: pointer; }
   pointer-events: none;
   z-index: 1;
 }
-.oms-vdrum-grid.is-cols-6 .oms-vdrum-knurl { width: 7px; }
+.oms-vdrum-grid.is-cols-6 .oms-vdrum-knurl { width: 6px; }
 
 @media (min-width: 1024px) {
-  .oms-vdrum-track { height: 118px; }
+  .oms-vdrum-track { height: 112px; }
   .oms-vdrum-grid { gap: 7px; }
+  .oms-vdrum-grid.is-cols-6 .oms-vdrum-shell { max-width: 42px; }
 }
 .oms-vdrum.is-dragging .oms-vdrum-track {
   border-color: transparent;
@@ -1294,11 +1298,11 @@ button { cursor: pointer; }
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding-left: 11px;
-  padding-right: 4px;
+  gap: 4px;
+  padding-left: 10px;
+  padding-right: 3px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 600;
   line-height: 1;
   color: rgba(244, 244, 248, 0.72);
@@ -1306,43 +1310,46 @@ button { cursor: pointer; }
 .oms-vdrum-grid.is-cols-6 .oms-vdrum-tick {
   padding-left: 8px;
   padding-right: 2px;
-  gap: 4px;
+  gap: 3px;
   font-size: 8.5px;
 }
 .oms-vdrum-dot {
-  width: 6.5px;
-  height: 6.5px;
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
   background: var(--vdrum-dot, #D4D6DC);
   flex-shrink: 0;
   will-change: transform, opacity;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.55);
 }
-.oms-vdrum-grid.is-cols-6 .oms-vdrum-dot { width: 5.5px; height: 5.5px; }
+.oms-vdrum-grid.is-cols-6 .oms-vdrum-dot { width: 5px; height: 5px; }
 .oms-vdrum-num {
   position: static;
   transform: none;
-  min-width: 15px;
+  min-width: 14px;
   text-align: center;
   font-variant-numeric: tabular-nums;
   will-change: transform, opacity;
 }
-.oms-vdrum-grid.is-cols-6 .oms-vdrum-num { min-width: 12px; }
+.oms-vdrum-grid.is-cols-6 .oms-vdrum-num { min-width: 11px; }
 .oms-vdrum-tick.is-center .oms-vdrum-num,
 .oms-vdrum-tick.is-zero .oms-vdrum-num { color: #FFFFFF; font-weight: 700; }
 .oms-vdrum-needle {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 5px;
+  width: 4px;
   height: 2px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.34);
   pointer-events: none;
   z-index: 5;
 }
-.oms-vdrum-needle.is-l { left: -3px; }
-.oms-vdrum-needle.is-r { right: -3px; }
+.oms-vdrum-needle.is-l { left: -6px; }
+.oms-vdrum-needle.is-r { right: -6px; }
+.oms-vdrum-grid.is-cols-6 .oms-vdrum-needle { width: 3.5px; }
+.oms-vdrum-grid.is-cols-6 .oms-vdrum-needle.is-l { left: -5px; }
+.oms-vdrum-grid.is-cols-6 .oms-vdrum-needle.is-r { right: -5px; }
 .oms-vdrum.is-active .oms-vdrum-needle,
 .oms-vdrum.is-dragging .oms-vdrum-needle {
   background: #FFFFFF;
@@ -1362,7 +1369,7 @@ button { cursor: pointer; }
 .oms-vdrum.is-active .oms-vdrum-lbl { color: #FFFFFF; }
 
 /* ── Machined Horizontal Barrel Wheel (Film Strength, Colour, Crop Straighten) ── */
-.oms-hwheel-stack { display: flex; flex-direction: column; gap: 9px; }
+.oms-hwheel-stack { display: flex; flex-direction: column; gap: 4px; }
 
 .oms-hwheel {
   display: grid;
@@ -1382,19 +1389,26 @@ button { cursor: pointer; }
   gap: 7px;
   min-width: 0;
   color: rgba(244, 244, 248, 0.78);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 .oms-hwheel-meta.is-clickable { cursor: pointer; }
 .oms-hwheel-meta.is-clickable:hover { color: #FFFFFF; }
 .oms-hwheel-ic { display: inline-flex; line-height: 0; flex-shrink: 0; color: rgba(244, 244, 248, 0.72); }
-.oms-hwheel-ic svg { width: 14px; height: 14px; }
+.oms-hwheel-ic svg { width: 13px; height: 13px; }
 .oms-hwheel-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+.oms-hwheel-hit {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 0;
+  cursor: ew-resize;
+  touch-action: none;
+}
 .oms-hwheel-track {
   position: relative;
-  height: 34px;
-  border-radius: 9px;
+  height: 24px;
+  border-radius: 7px;
   overflow: hidden;
   cursor: ew-resize;
   touch-action: none;
@@ -1441,9 +1455,9 @@ button { cursor: pointer; }
 }
 .oms-hwheel-ruler {
   position: absolute;
-  top: calc(50% + 1px);
+  top: 50%;
   left: 50%;
-  height: 19px;
+  height: 15px;
   will-change: transform;
   pointer-events: none;
 }
@@ -1455,20 +1469,21 @@ button { cursor: pointer; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 2px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 600;
   line-height: 1;
   color: rgba(244, 244, 248, 0.62);
 }
 .oms-hwheel-tick.is-zero { color: #FFFFFF; font-weight: 700; }
-.oms-ht-dot { width: 2px; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.28); }
+.oms-ht-dot { width: 2px; height: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.28); }
 .oms-hwheel-minor {
   position: absolute;
-  bottom: 1px;
+  bottom: 0;
   transform: translateX(-50%);
-  width: 2px;
+  width: 1.5px;
   height: 2px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.24);
@@ -1478,14 +1493,14 @@ button { cursor: pointer; }
   left: 50%;
   transform: translateX(-50%);
   width: 2px;
-  height: 4px;
+  height: 3px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.6);
   pointer-events: none;
   z-index: 4;
 }
-.oms-hwheel-pip.is-t { top: 1px; }
-.oms-hwheel-pip.is-b { bottom: 1px; }
+.oms-hwheel-pip.is-t { top: 0.5px; }
+.oms-hwheel-pip.is-b { bottom: 0.5px; }
 .oms-hwheel.is-mod .oms-hwheel-pip,
 .oms-hwheel.is-dragging .oms-hwheel-pip {
   background: var(--oms-dial-needle);
@@ -1493,7 +1508,7 @@ button { cursor: pointer; }
 }
 .oms-hwheel-val {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: rgba(244, 244, 248, 0.62);
   text-align: right;
@@ -2078,9 +2093,9 @@ button { cursor: pointer; }
 .oms-vernier { padding: 2px 0 8px; outline: none; user-select: none; touch-action: none; cursor: grab; }
 .oms-vernier-viewport {
   position: relative;
-  height: 34px;
+  height: 26px;
   width: 100%;
-  border-radius: 9px;
+  border-radius: 7px;
   overflow: hidden;
   background: linear-gradient(90deg, #050507 0%, #15161A 18%, #22242A 50%, #15161A 82%, #050507 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
@@ -2095,14 +2110,14 @@ button { cursor: pointer; }
 .oms-vernier-dome, .oms-vernier-vignette { position: absolute; inset: 0; pointer-events: none; }
 .oms-vernier-marks { position: absolute; inset: 0; pointer-events: none; }
 .oms-vt-mark { position: absolute; top: 0; bottom: 0; left: 50%; }
-.oms-vt-major { position: absolute; top: 4px; left: 0; width: 1px; height: 8px; background: rgba(255, 255, 255, 0.45); }
-.oms-vt-minor { position: absolute; bottom: 4px; left: 0; width: 1px; height: 5px; background: rgba(255, 255, 255, 0.22); }
-.oms-vt-num { position: absolute; bottom: 3px; left: 0; transform: translateX(-50%); font-family: var(--font-mono); font-size: 9px; color: rgba(200, 200, 210, 0.72); }
+.oms-vt-major { position: absolute; top: 3px; left: 0; width: 1px; height: 6px; background: rgba(255, 255, 255, 0.45); }
+.oms-vt-minor { position: absolute; bottom: 3px; left: 0; width: 1px; height: 4px; background: rgba(255, 255, 255, 0.22); }
+.oms-vt-num { position: absolute; bottom: 2px; left: 0; transform: translateX(-50%); font-family: var(--font-mono); font-size: 8.5px; color: rgba(200, 200, 210, 0.72); }
 .oms-vernier-needle { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%); background: var(--oms-dial-needle); pointer-events: none; }
 .oms-vernier-inset-label { position: absolute; top: 50%; left: 10px; transform: translateY(-50%); font-family: var(--font-mono); font-size: 9px; font-weight: 600; color: #9A9AA8; pointer-events: none; }
 .oms-vernier-val-wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.oms-vernier-val { padding: 2px 7px; border-radius: 4px; background: rgba(9, 10, 14, 0.9); font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; color: #F7F5F0; }
-.oms-vernier-reset { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 24px; height: 24px; border: 0; border-radius: 4px; background: rgba(14, 15, 20, 0.85); color: #9A9AA8; display: inline-flex; align-items: center; justify-content: center; }
+.oms-vernier-val { padding: 1px 6px; border-radius: 4px; background: rgba(9, 10, 14, 0.9); font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: #F7F5F0; }
+.oms-vernier-reset { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 20px; height: 20px; border: 0; border-radius: 4px; background: rgba(14, 15, 20, 0.85); color: #9A9AA8; display: inline-flex; align-items: center; justify-content: center; }
 
 
 

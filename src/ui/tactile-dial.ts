@@ -344,6 +344,9 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   lblEl.textContent = cfg.label;
   meta.append(icEl, lblEl);
 
+  const hit = document.createElement('div');
+  hit.className = 'oms-hwheel-hit';
+
   const track = document.createElement('div');
   track.className = 'oms-hwheel-track';
   track.setAttribute('role', 'slider');
@@ -361,11 +364,12 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   pipB.setAttribute('aria-hidden', 'true');
 
   track.append(ruler, pipT, pipB);
+  hit.appendChild(track);
 
   const valEl = document.createElement('span');
   valEl.className = 'oms-hwheel-val tabular-nums';
 
-  el.append(meta, track, valEl);
+  el.append(meta, hit, valEl);
 
   let majorPx = cfg.majorPx ?? 32;
   let dispScale = cfg.displayScale ?? 10;
@@ -439,7 +443,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   let changed = false;
   let lastTapTs = 0;
 
-  track.addEventListener('pointerdown', (e) => {
+  hit.addEventListener('pointerdown', (e) => {
     cfg.onFocus?.();
     const now = Date.now();
     if (e.pointerType === 'touch' && now - lastTapTs < 280) {
@@ -453,13 +457,13 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     changed = false;
     startX = e.clientX;
     startVal = value;
-    track.setPointerCapture(e.pointerId);
+    hit.setPointerCapture(e.pointerId);
     el.classList.add('is-dragging');
     setScrubbing(true);
     e.preventDefault();
   });
 
-  track.addEventListener('pointermove', (e) => {
+  hit.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     const dx = e.clientX - startX;
     // Direct intuitive slider motion: drag RIGHT increases value.
@@ -488,15 +492,15 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
       cfg.onCommit?.(value);
     }
   };
-  track.addEventListener('pointerup', endDrag);
-  track.addEventListener('pointercancel', endDrag);
+  hit.addEventListener('pointerup', endDrag);
+  hit.addEventListener('pointercancel', endDrag);
 
-  track.addEventListener('dblclick', (e) => {
+  hit.addEventListener('dblclick', (e) => {
     e.preventDefault();
     emitReset();
   });
 
-  track.addEventListener('wheel', (e) => {
+  hit.addEventListener('wheel', (e) => {
     e.preventDefault();
     cfg.onFocus?.();
     const dir = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY) > 0 ? 1 : -1;

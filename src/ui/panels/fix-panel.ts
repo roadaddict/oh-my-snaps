@@ -456,6 +456,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         cb.getLumaHistogram,
       );
       body.appendChild(curvesHandle.el);
+      curvesHandle.redraw();
     } else if (st.wholeProTab === 'heal') {
       healHandle = createHealPanel(
         cb.getEdits,

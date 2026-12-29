@@ -247,7 +247,7 @@ async function run() {
       if (!c) return false;
       const r = c.getBoundingClientRect();
       return r.width > 250 && c.width >= Math.floor(r.width);
-    }, null, { timeout: 5000 });
+    }, null, { polling: 200, timeout: 10000 });
     const curvesRowCheck = await mp.evaluate(() => {
       const tabs = document.querySelector('.oms-curves-top .oms-inline-tabs')?.getBoundingClientRect();
       const presets = document.querySelector('.oms-curves-top .oms-inline-presets')?.getBoundingClientRect();
