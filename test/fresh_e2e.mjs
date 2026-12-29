@@ -186,7 +186,17 @@ async function run() {
     await maybeShot(mp, 'revamp_mobile_film.png');
     await mp.click('[data-look-id="gold-200"]');
     await mp.waitForSelector('.oms-film-strength-row:not([hidden])');
-    await dragHorizontalWheel(mp, '.oms-film-strength-row', -45);
+    const strBox = await mp.locator('.oms-film-strength-row .oms-hwheel-track').boundingBox();
+    assert.ok(strBox, 'Strength horizontal wheel track missing');
+    await mp.mouse.move(strBox.x + strBox.width * 0.5, strBox.y + strBox.height * 0.5);
+    await mp.mouse.down();
+    await mp.mouse.move(strBox.x + strBox.width * 0.5 - 45, strBox.y + strBox.height * 0.5, { steps: 6 });
+    await mp.waitForTimeout(320);
+    const strDragBorder = await mp.evaluate(() => getComputedStyle(document.querySelector('.oms-film-strength-row .oms-hwheel-track')).borderTopColor);
+    assert.ok(/,\s*0\)$/.test(strDragBorder), `Expected transparent border on active Strength wheel, got ${strDragBorder}`);
+    await maybeShot(mp, 'revamp_mobile_strength_scrub.png');
+    await mp.mouse.up();
+    await mp.waitForTimeout(180);
     const goldStrength = await mp.locator('.oms-film-strength-row .oms-hwheel-val').textContent();
     assert.ok(Number(goldStrength) < 10.0, `Expected reduced strength readout, got ${goldStrength}`);
     await maybeShot(mp, 'revamp_mobile_film_strength.png');
@@ -363,7 +373,9 @@ async function run() {
     await mp.mouse.move(grainBox.x + grainBox.width * 0.5, grainBox.y + grainBox.height * 0.5 - 40, { steps: 6 });
     await mp.waitForTimeout(320);
     const navOpacity = await mp.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.oms-toolbar-nav')).opacity));
+    const grainDragBorder = await mp.evaluate(() => getComputedStyle(document.querySelector('[data-effect-key="grain"] .oms-vdrum-track')).borderTopColor);
     assert.ok(navOpacity >= 0.20 && navOpacity <= 0.35, `Expected dimmed nav opacity around 0.28 during scrub, got ${navOpacity}`);
+    assert.ok(/,\s*0\)$/.test(grainDragBorder), `Expected transparent border on active Grain drum, got ${grainDragBorder}`);
     await maybeShot(mp, 'revamp_mobile_scrub_fade.png');
     await mp.mouse.up();
     await mp.waitForTimeout(200);
