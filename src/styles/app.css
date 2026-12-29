@@ -2296,6 +2296,137 @@ button { cursor: pointer; }
   text-transform: uppercase;
   color: rgba(244, 244, 248, 0.48);
 }
+.oms-pro-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px 20px 12px;
+}
+.oms-pro-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  min-height: 70px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.055);
+  color: #F7F5F0;
+  text-align: left;
+  transition: background 120ms ease, transform 100ms ease;
+}
+.oms-pro-tile:hover { background: rgba(255, 255, 255, 0.1); }
+.oms-pro-tile:active { transform: scale(0.98); }
+.oms-pro-tile.is-active {
+  background: color-mix(in srgb, var(--oms-accent) 16%, rgba(255, 255, 255, 0.04));
+}
+.oms-pro-tile.is-active::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--oms-accent);
+}
+.oms-pro-tile-ic {
+  display: inline-flex;
+  color: var(--oms-accent);
+  line-height: 0;
+}
+.oms-pro-tile-ic svg {
+  width: 24px;
+  height: 24px;
+}
+.oms-pro-tile-lbl {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.oms-more-quick-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 20px 10px;
+}
+.oms-more-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.055);
+  color: #F7F5F0;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background 120ms ease;
+}
+.oms-more-quick-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.oms-more-quick-btn:disabled { opacity: 0.34; cursor: default; }
+.oms-more-quick-btn.oms-danger {
+  background: rgba(239, 68, 68, 0.11);
+  color: #F87171;
+}
+.oms-more-quick-btn.oms-danger:hover { background: rgba(239, 68, 68, 0.18); }
+.oms-more-clean-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 12px 6px;
+}
+.oms-more-clean-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #F7F5F0;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 120ms ease;
+}
+.oms-more-clean-row:hover { background: rgba(255, 255, 255, 0.06); }
+.oms-more-pill-val {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #A1A1AA;
+}
+.oms-more-pill-val.is-on {
+  background: color-mix(in srgb, var(--oms-accent) 18%, transparent);
+  color: var(--oms-accent);
+}
+.oms-more-meta-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 22px 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: rgba(244, 244, 248, 0.42);
+}
+.oms-more-meta-foot span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .oms-more-list {
   margin: 4px 20px 14px;
   border-radius: 8px;

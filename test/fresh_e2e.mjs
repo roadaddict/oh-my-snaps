@@ -535,9 +535,28 @@ async function run() {
     }, beforeStraighten, { polling: 1000, timeout: 30000 });
     await maybeShot(mp, 'revamp_mobile_crop.png');
 
-    // Open More sheet (Histogram toggle lives inside MoreSheet) & Export ("Share") sheet
+    // Open More sheet (cleaned-up 2-col Pro Tools grid, no favourites, zero scroll) & Export ("Share") sheet
     await mp.click('[data-tb="more"]');
-    await mp.waitForSelector('[data-act="histogram"]');
+    await mp.waitForSelector('.oms-pro-grid .oms-pro-tile');
+    assert.equal(await mp.locator('.oms-pro-grid .oms-pro-tile').count(), 6, 'Options must show 6 Pro Tools tiles');
+    assert.equal(await mp.locator('[data-act="fav"]').count(), 0, 'Options must not render Favourites row');
+    const optCheck = await mp.evaluate(() => {
+      const grid = document.querySelector('.oms-pro-grid');
+      const card = document.querySelector('.oms-more-ov .oms-modal-card');
+      const icon = document.querySelector('.oms-pro-tile-ic svg');
+      const cols = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0;
+      const iconW = icon ? icon.getBoundingClientRect().width : 0;
+      return {
+        cols,
+        iconW,
+        scrollH: card ? card.scrollHeight : 0,
+        clientH: card ? card.clientHeight : 0,
+      };
+    });
+    assert.equal(optCheck.cols, 2, `Options Pro Tools grid must have 2 columns, got ${optCheck.cols}`);
+    assert.ok(optCheck.iconW >= 22, `Options Pro Tools icons should be >= 22px, got ${optCheck.iconW}`);
+    assert.ok(optCheck.scrollH <= optCheck.clientH + 2, `Options sheet should fit without scrolling: ${JSON.stringify(optCheck)}`);
+    await maybeShot(mp, 'revamp_mobile_options.png');
     await mp.click('[data-act="histogram"]');
     await mp.waitForSelector('.oms-hist-overlay:not([hidden])');
     await mp.click('[data-tb="export"]');
