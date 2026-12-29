@@ -3,12 +3,12 @@ import { ICONS } from '../icons.ts';
 import { createVerticalDrum, fmtTenths, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 
-const PRINT_MEDIA: readonly { id: PrintMediumId; label: string; short: string }[] = [
-  { id: 'auto', label: 'Auto', short: 'Auto' },
-  { id: 'kodak-2383', label: 'Kodak 2383', short: '2383' },
-  { id: 'kodak-endura', label: 'Endura', short: 'Endura' },
-  { id: 'fuji-3513', label: 'Fuji 3513', short: '3513' },
-  { id: 'linear-scan', label: 'Scan', short: 'Scan' },
+const PRINT_MEDIA: readonly { id: PrintMediumId; label: string; short: string; desc: string }[] = [
+  { id: 'auto', label: 'Auto', short: 'Auto', desc: 'Stock default paper' },
+  { id: 'kodak-2383', label: 'Kodak 2383', short: '2383', desc: 'Cinema print · teal/amber' },
+  { id: 'kodak-endura', label: 'Kodak Endura', short: 'Endura', desc: 'Metallic C-41 print' },
+  { id: 'fuji-3513', label: 'Fuji 3513', short: '3513', desc: 'Cool cinema print' },
+  { id: 'linear-scan', label: 'Linear Scan', short: 'Scan', desc: 'Flat negative scan' },
 ];
 
 type EffectParamKey =
@@ -28,6 +28,7 @@ interface EffectSpec {
   label: string;
   icon: string;
   dotColor: string;
+  dotColorForValue?: (dv: number) => string;
   min: number;
   max: number;
   step: number;
@@ -40,12 +41,88 @@ interface EffectSpec {
   formatTick?: (dv: number) => string;
 }
 
+const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.max(0, Math.min(1, t));
+const mixHex = (c1: [number, number, number], c2: [number, number, number], t: number) => {
+  const k = Math.max(0, Math.min(1, t));
+  return `rgb(${Math.round(lerp(c1[0], c2[0], k))}, ${Math.round(lerp(c1[1], c2[1], k))}, ${Math.round(lerp(c1[2], c2[2], k))})`;
+};
+
 const PRIMARY_EFFECTS: readonly EffectSpec[] = [
-  { key: 'halation', label: 'Halation', icon: ICONS.halation, dotColor: '#D95838', min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 10, tickStep: 1, signed: false, minorTicks: 0 },
-  { key: 'bloom', label: 'Bloom', icon: ICONS.bloom, dotColor: '#B8AFA3', min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 10, tickStep: 1, signed: false, minorTicks: 0 },
-  { key: 'grain', label: 'Grain', icon: ICONS.grain, dotColor: '#A2A6AE', min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 10, tickStep: 1, signed: false, minorTicks: 0 },
-  { key: 'fade', label: 'Fade', icon: ICONS.fade, dotColor: '#858992', min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 10, tickStep: 1, signed: false, minorTicks: 0 },
-  { key: 'vignette', label: 'Vignette', icon: ICONS.vignette, dotColor: '#E4E5EA', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1 },
+  {
+    key: 'halation',
+    label: 'Halation',
+    icon: ICONS.halation,
+    dotColor: '#D95838',
+    dotColorForValue: (dv) => mixHex([115, 72, 64], [230, 86, 52], dv / 10),
+    min: 0,
+    max: 100,
+    step: 1,
+    defaultValue: 0,
+    displayScale: 10,
+    tickStep: 1,
+    signed: false,
+    minorTicks: 0,
+  },
+  {
+    key: 'bloom',
+    label: 'Bloom',
+    icon: ICONS.bloom,
+    dotColor: '#B8AFA3',
+    dotColorForValue: (dv) => mixHex([118, 114, 108], [236, 224, 206], dv / 10),
+    min: 0,
+    max: 100,
+    step: 1,
+    defaultValue: 0,
+    displayScale: 10,
+    tickStep: 1,
+    signed: false,
+    minorTicks: 0,
+  },
+  {
+    key: 'grain',
+    label: 'Grain',
+    icon: ICONS.grain,
+    dotColor: '#A2A6AE',
+    dotColorForValue: (dv) => mixHex([98, 102, 110], [218, 222, 228], dv / 10),
+    min: 0,
+    max: 100,
+    step: 1,
+    defaultValue: 0,
+    displayScale: 10,
+    tickStep: 1,
+    signed: false,
+    minorTicks: 0,
+  },
+  {
+    key: 'fade',
+    label: 'Fade',
+    icon: ICONS.fade,
+    dotColor: '#858992',
+    dotColorForValue: (dv) => mixHex([90, 94, 104], [220, 222, 226], dv / 10),
+    min: 0,
+    max: 100,
+    step: 1,
+    defaultValue: 0,
+    displayScale: 10,
+    tickStep: 1,
+    signed: false,
+    minorTicks: 0,
+  },
+  {
+    key: 'vignette',
+    label: 'Vignette',
+    icon: ICONS.vignette,
+    dotColor: '#E4E5EA',
+    dotColorForValue: (dv) => mixHex([88, 92, 100], [238, 239, 244], (dv + 10) / 20),
+    min: -100,
+    max: 100,
+    step: 2,
+    defaultValue: 0,
+    displayScale: 10,
+    tickStep: 2,
+    signed: true,
+    minorTicks: 1,
+  },
 ];
 
 const LAB_EFFECTS: readonly EffectSpec[] = [
@@ -54,6 +131,10 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     label: 'Push/Pull',
     icon: ICONS.sunSm,
     dotColor: '#E8A85A',
+    dotColorForValue: (dv) =>
+      dv < 0
+        ? mixHex([200, 204, 212], [108, 158, 226], -dv / 2)
+        : mixHex([200, 204, 212], [238, 162, 82], dv / 2),
     min: -2,
     max: 2,
     step: 0.1,
@@ -65,13 +146,42 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     format: (v) => `${v > 0.04 ? '+' : ''}${Math.abs(v) < 0.05 ? '0.0' : v.toFixed(1)}`,
     formatTick: (dv) => `${dv > 0 ? '+' : ''}${dv}`,
   },
-  { key: 'filmDensity', label: 'Density', icon: ICONS.droplet, dotColor: '#C46E4E', min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 10, tickStep: 2, signed: false, minorTicks: 1 },
-  { key: 'filmCompression', label: 'Compress', icon: ICONS.highlights, dotColor: '#B8B0A4', min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 10, tickStep: 2, signed: false, minorTicks: 1 },
+  {
+    key: 'filmDensity',
+    label: 'Density',
+    icon: ICONS.droplet,
+    dotColor: '#C46E4E',
+    dotColorForValue: (dv) => mixHex([116, 98, 92], [218, 108, 74], dv / 10),
+    min: 0,
+    max: 100,
+    step: 1,
+    defaultValue: 0,
+    displayScale: 10,
+    tickStep: 2,
+    signed: false,
+    minorTicks: 1,
+  },
+  {
+    key: 'filmCompression',
+    label: 'Compress',
+    icon: ICONS.highlights,
+    dotColor: '#B8B0A4',
+    dotColorForValue: (dv) => mixHex([112, 110, 108], [228, 220, 208], dv / 10),
+    min: 0,
+    max: 100,
+    step: 1,
+    defaultValue: 0,
+    displayScale: 10,
+    tickStep: 2,
+    signed: false,
+    minorTicks: 1,
+  },
   {
     key: 'grainSize',
     label: 'Grain Size',
     icon: ICONS.grain,
     dotColor: '#9AA0AA',
+    dotColorForValue: (dv) => mixHex([100, 104, 112], [220, 224, 232], (dv - 1) / 2),
     min: 1,
     max: 3,
     step: 0.1,
@@ -83,7 +193,21 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     format: (v) => `${v.toFixed(1)}×`,
     formatTick: (dv) => `${dv.toFixed(1)}`,
   },
-  { key: 'lightLeak', label: 'Light Leak', icon: ICONS.sparkle, dotColor: '#E07A48', min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 10, tickStep: 2, signed: false, minorTicks: 1 },
+  {
+    key: 'lightLeak',
+    label: 'Light Leak',
+    icon: ICONS.sparkle,
+    dotColor: '#E07A48',
+    dotColorForValue: (dv) => mixHex([122, 82, 62], [242, 126, 62], dv / 10),
+    min: 0,
+    max: 100,
+    step: 1,
+    defaultValue: 0,
+    displayScale: 10,
+    tickStep: 2,
+    signed: false,
+    minorTicks: 1,
+  },
 ];
 
 export function isEffectsModified(e: EditState): boolean {
@@ -110,12 +234,14 @@ export interface EffectsPanelCallbacks {
   onTogglePadMode: () => void;
   getWorkSource?: () => HTMLCanvasElement | null;
   getActiveLook?: () => { name: string; isOriginal: boolean };
+  initialProMode?: boolean;
   onPatch: (patch: Partial<EditState>, commitLabel?: string) => void;
 }
 
 export interface EffectsPanelHandle {
   el: HTMLElement;
   syncValues: () => void;
+  setProMode: (on: boolean) => void;
   dispose: () => void;
 }
 
@@ -135,16 +261,23 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   const el = document.createElement('div');
   el.className = 'oms-tool-panel oms-effects-panel';
 
-  let expanded = false;
-  let printPickerOpen = false;
-  let activeKey: EffectParamKey = 'halation';
-  let mountedFilmPadMode: boolean | null = null;
+  let proMode = Boolean(cb.initialProMode);
+  let printMenuOpen = false;
+  let activeKey: EffectParamKey = proMode ? 'pushPull' : 'halation';
 
   const head = document.createElement('div');
   head.className = 'oms-panel-head oms-fade-on-scrub';
 
   const headL = document.createElement('div');
   headL.className = 'oms-panel-head-l';
+
+  const proBackBtn = document.createElement('button');
+  proBackBtn.type = 'button';
+  proBackBtn.className = 'oms-pro-back-pill';
+  proBackBtn.dataset.proBack = 'film';
+  proBackBtn.innerHTML = `${ICONS.back}<span>Film</span>`;
+  proBackBtn.hidden = !proMode;
+
   const headStack = document.createElement('div');
   headStack.className = 'oms-effects-head-stack';
   const titleRow = document.createElement('div');
@@ -156,7 +289,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   const resetBtn = document.createElement('button');
   resetBtn.type = 'button';
   resetBtn.className = 'oms-inline-reset';
-  resetBtn.setAttribute('aria-label', 'Reset effects');
+  resetBtn.setAttribute('aria-label', 'Reset film effects');
   resetBtn.innerHTML = ICONS.resetSmall;
   titleRow.append(activeLbl, activeVal, resetBtn);
 
@@ -164,48 +297,83 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   subLbl.className = 'oms-effects-sub tabular-nums';
   subLbl.hidden = true;
   headStack.append(titleRow, subLbl);
-  headL.appendChild(headStack);
+  headL.append(proBackBtn, headStack);
 
   const headR = document.createElement('div');
   headR.className = 'oms-panel-head-r';
+
+  const printAnchor = document.createElement('div');
+  printAnchor.className = 'oms-popover-anchor';
+
   const printBtn = document.createElement('button');
   printBtn.type = 'button';
   printBtn.className = 'oms-pill-btn oms-print-toggle';
-  printBtn.setAttribute('aria-label', 'Select optical print medium');
+  printBtn.setAttribute('aria-label', 'Select optical paper type');
+  printBtn.setAttribute('aria-haspopup', 'menu');
+  printBtn.setAttribute('aria-expanded', 'false');
+
+  const printMenu = document.createElement('div');
+  printMenu.className = 'oms-popover-menu';
+  printMenu.setAttribute('role', 'menu');
+  printMenu.hidden = true;
+
+  const printItems = new Map<PrintMediumId, HTMLButtonElement>();
+  for (const pm of PRINT_MEDIA) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'oms-popover-item';
+    b.setAttribute('role', 'menuitemradio');
+    b.dataset.print = pm.id;
+    b.innerHTML = `<span class="oms-popover-item-txt"><strong>${pm.label}</strong><small>${pm.desc}</small></span><span class="oms-popover-check">${ICONS.check}</span>`;
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cb.onPatch({ printMedium: pm.id }, `Print: ${pm.label}`);
+      closePrintMenu();
+      syncHeaderAndPrint();
+    });
+    printMenu.appendChild(b);
+    printItems.set(pm.id, b);
+  }
+  printAnchor.append(printBtn);
+  document.body.appendChild(printMenu);
 
   const padBtn = document.createElement('button');
   padBtn.type = 'button';
   padBtn.className = 'oms-circle-icon-btn oms-pad-toggle';
   padBtn.setAttribute('data-pad-toggle', 'effects');
 
-  const expandBtn = document.createElement('button');
-  expandBtn.type = 'button';
-  expandBtn.className = 'oms-circle-icon-btn oms-expand-btn';
-  expandBtn.setAttribute('aria-label', 'Toggle film lab controls');
-  expandBtn.setAttribute('data-expand', 'effects');
-  expandBtn.innerHTML = ICONS.gridExpand;
-
-  headR.append(printBtn, padBtn, expandBtn);
+  headR.append(printAnchor, padBtn);
   head.append(headL, headR);
 
-  // Inline 5-pill Print Medium strip (shown when tapping Print pill OR in expanded Lab mode)
-  const printRow = document.createElement('div');
-  printRow.className = 'oms-print-strip oms-fade-on-scrub';
-  const printPills = new Map<PrintMediumId, HTMLButtonElement>();
-  for (const pm of PRINT_MEDIA) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'oms-sub-pill';
-    b.dataset.print = pm.id;
-    b.textContent = pm.short;
-    b.addEventListener('click', () => {
-      cb.onPatch({ printMedium: pm.id }, `Print: ${pm.label}`);
-      printPickerOpen = false;
-      syncHeaderAndPrint();
-    });
-    printRow.appendChild(b);
-    printPills.set(pm.id, b);
-  }
+  const positionPrintMenu = () => {
+    const r = printBtn.getBoundingClientRect();
+    printMenu.style.right = `${Math.max(12, window.innerWidth - r.right)}px`;
+    printMenu.style.bottom = `${Math.max(12, window.innerHeight - r.top + 8)}px`;
+    printMenu.style.top = 'auto';
+    printMenu.style.left = 'auto';
+  };
+
+  const closePrintMenu = () => {
+    if (!printMenuOpen) return;
+    printMenuOpen = false;
+    printMenu.hidden = true;
+    printBtn.setAttribute('aria-expanded', 'false');
+    printBtn.classList.toggle('is-on', cb.getEdits().printMedium !== 'auto');
+  };
+
+  const onDocClick = (e: MouseEvent) => {
+    const t = e.target as Node;
+    if (printMenuOpen && !printBtn.contains(t) && !printMenu.contains(t)) closePrintMenu();
+  };
+  const onDocKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && printMenuOpen) closePrintMenu();
+  };
+  const onWinResize = () => {
+    if (printMenuOpen) closePrintMenu();
+  };
+  document.addEventListener('click', onDocClick);
+  document.addEventListener('keydown', onDocKey);
+  window.addEventListener('resize', onWinResize);
 
   const body = document.createElement('div');
   body.className = 'oms-effects-body';
@@ -215,23 +383,17 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   const formatEffectVal = (spec: EffectSpec, v: number) =>
     spec.format ? spec.format(v) : fmtTenths(v, spec.displayScale, spec.signed);
 
-  const getLookMeta = () => cb.getActiveLook?.() ?? { name: 'Original', isOriginal: cb.getEdits().lookId === 'original' };
-
   const syncHeaderAndPrint = () => {
     const edits = cb.getEdits();
-    const isPad = cb.getPadMode() && !expanded;
-    const lookMeta = getLookMeta();
-    const isFilmPad = isPad && !lookMeta.isOriginal;
+    const isPad = cb.getPadMode() && !proMode;
     const spec = [...PRIMARY_EFFECTS, ...LAB_EFFECTS].find((s) => s.key === activeKey) ?? PRIMARY_EFFECTS[0];
     const v = edits[spec.key];
 
-    if (isFilmPad) {
-      activeLbl.textContent = lookMeta.name;
-      activeVal.textContent = fmtTenths(edits.lookStrength, 10, false);
-      subLbl.textContent = formatEffectsSummary(edits);
-      subLbl.hidden = false;
-    } else if (isPad) {
-      activeLbl.textContent = 'Effects';
+    proBackBtn.hidden = !proMode;
+    padBtn.hidden = proMode;
+
+    if (isPad) {
+      activeLbl.textContent = 'Film';
       activeVal.textContent = '';
       subLbl.textContent = formatEffectsSummary(edits);
       subLbl.hidden = false;
@@ -243,16 +405,20 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
     resetBtn.hidden = !isEffectsModified(edits);
 
     const pm = PRINT_MEDIA.find((p) => p.id === edits.printMedium) ?? PRINT_MEDIA[0];
-    printBtn.textContent = `Print ${pm.short}`;
-    printBtn.classList.toggle('is-on', edits.printMedium !== 'auto' || printPickerOpen);
+    printBtn.innerHTML = `<span>Print ${pm.short}</span><span class="oms-pill-chev">${ICONS.chevronDown}</span>`;
+    printBtn.classList.toggle('is-on', edits.printMedium !== 'auto' || printMenuOpen);
+    printBtn.setAttribute('aria-expanded', String(printMenuOpen));
+    if (printMenuOpen) positionPrintMenu();
+    printMenu.hidden = !printMenuOpen;
+
     padBtn.innerHTML = isPad ? ICONS.drumsToggle : ICONS.padDots;
     padBtn.setAttribute('aria-label', isPad ? 'Switch to Dials mode' : 'Switch to Pad mode');
     padBtn.classList.toggle('is-on', isPad);
-    expandBtn.classList.toggle('is-on', expanded);
-    printRow.hidden = !(expanded || printPickerOpen);
 
-    for (const [id, b] of printPills) {
-      b.classList.toggle('is-active', id === edits.printMedium);
+    for (const [id, b] of printItems) {
+      const on = id === edits.printMedium;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-checked', String(on));
     }
     for (const d of mountedDrums) {
       d.handle.setActive(d.spec.key === activeKey);
@@ -262,101 +428,56 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   const disposeBody = () => {
     padHandle?.dispose();
     padHandle = null;
-    mountedFilmPadMode = null;
     mountedDrums = [];
     body.innerHTML = '';
   };
 
   const mountBody = () => {
     disposeBody();
-    const isPad = cb.getPadMode() && !expanded;
+    const isPad = cb.getPadMode() && !proMode;
     const edits = cb.getEdits();
 
     if (isPad) {
-      const lookMeta = getLookMeta();
-      const useFilmAxes = !lookMeta.isOriginal;
-      mountedFilmPadMode = useFilmAxes;
       padHandle = createTactilePad({
         theme: 'effects',
         getSampleSource: cb.getWorkSource,
-        xAxis: useFilmAxes
-          ? {
-              min: 0,
-              max: 100,
-              step: 1,
-              defaultValue: 100,
-              value: edits.lookStrength,
-              displayScale: 10,
-              negLabel: 'Less',
-              posLabel: 'More film',
-            }
-          : {
-              min: 0,
-              max: 100,
-              step: 1,
-              defaultValue: 0,
-              value: edits.grain,
-              displayScale: 10,
-              negLabel: 'Clean',
-              posLabel: 'Grainy',
-            },
-        yAxis: useFilmAxes
-          ? {
-              min: 0,
-              max: 100,
-              step: 1,
-              defaultValue: 0,
-              value: edits.halation,
-              displayScale: 10,
-              negLabel: 'Clean',
-              posLabel: 'Dreamy',
-            }
-          : {
-              min: 0,
-              max: 100,
-              step: 1,
-              defaultValue: 0,
-              value: edits.halation,
-              displayScale: 10,
-              negLabel: 'Crisp',
-              posLabel: 'Glow',
-            },
+        xAxis: {
+          min: 0,
+          max: 100,
+          step: 1,
+          defaultValue: 0,
+          value: edits.grain,
+          displayScale: 10,
+          negLabel: 'Clean',
+          posLabel: 'Grainy',
+        },
+        yAxis: {
+          min: 0,
+          max: 100,
+          step: 1,
+          defaultValue: 0,
+          value: edits.halation,
+          displayScale: 10,
+          negLabel: 'Clean',
+          posLabel: 'Dreamy',
+        },
         onInput: (xVal, yVal) => {
-          if (useFilmAxes) {
-            cb.onPatch({
-              lookStrength: Math.round(xVal),
-              halation: Math.round(yVal),
-              bloom: Math.round(yVal * 0.62),
-            });
-          } else {
-            cb.onPatch({
-              grain: Math.round(xVal),
-              halation: Math.round(yVal),
-              bloom: Math.round(yVal * 0.62),
-            });
-          }
+          cb.onPatch({
+            grain: Math.round(xVal),
+            halation: Math.round(yVal),
+            bloom: Math.round(yVal * 0.65),
+          });
           syncHeaderAndPrint();
         },
         onCommit: (xVal, yVal) => {
-          if (useFilmAxes) {
-            cb.onPatch(
-              {
-                lookStrength: Math.round(xVal),
-                halation: Math.round(yVal),
-                bloom: Math.round(yVal * 0.62),
-              },
-              `${lookMeta.name} ${fmtTenths(xVal, 10, false)} / Dreamy ${fmtTenths(yVal, 10, false)}`,
-            );
-          } else {
-            cb.onPatch(
-              {
-                grain: Math.round(xVal),
-                halation: Math.round(yVal),
-                bloom: Math.round(yVal * 0.62),
-              },
-              `Effects ${fmtTenths(yVal, 10, false)} / ${fmtTenths(xVal, 10, false)}`,
-            );
-          }
+          cb.onPatch(
+            {
+              grain: Math.round(xVal),
+              halation: Math.round(yVal),
+              bloom: Math.round(yVal * 0.65),
+            },
+            `Film ${fmtTenths(yVal, 10, false)} / ${fmtTenths(xVal, 10, false)}`,
+          );
           syncHeaderAndPrint();
         },
       });
@@ -367,7 +488,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
 
     const drumsGrid = document.createElement('div');
     drumsGrid.className = 'oms-vdrum-grid is-cols-5';
-    const specs = expanded ? LAB_EFFECTS : PRIMARY_EFFECTS;
+    const specs = proMode ? LAB_EFFECTS : PRIMARY_EFFECTS;
     if (!specs.some((s) => s.key === activeKey)) {
       activeKey = specs[0].key;
     }
@@ -376,6 +497,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
         label: spec.label,
         icon: spec.icon,
         dotColor: spec.dotColor,
+        dotColorForValue: spec.dotColorForValue,
         min: spec.min,
         max: spec.max,
         step: spec.step,
@@ -414,22 +536,23 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
     syncHeaderAndPrint();
   };
 
-  printBtn.addEventListener('click', () => {
-    if (expanded) return;
-    printPickerOpen = !printPickerOpen;
+  printBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    printMenuOpen = !printMenuOpen;
+    if (printMenuOpen) positionPrintMenu();
     syncHeaderAndPrint();
   });
 
-  padBtn.addEventListener('click', () => {
-    if (expanded) expanded = false;
-    cb.onTogglePadMode();
+  proBackBtn.addEventListener('click', () => {
+    proMode = false;
+    activeKey = 'halation';
     mountBody();
   });
 
-  expandBtn.addEventListener('click', () => {
-    if (cb.getPadMode()) cb.onTogglePadMode();
-    expanded = !expanded;
-    printPickerOpen = false;
+  padBtn.addEventListener('click', () => {
+    closePrintMenu();
+    if (proMode) proMode = false;
+    cb.onTogglePadMode();
     mountBody();
   });
 
@@ -448,22 +571,16 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
         vignette: 0,
         lightLeak: 0,
       },
-      'Reset effects',
+      'Reset film effects',
     );
     syncValues();
   });
 
   const syncValues = () => {
     const edits = cb.getEdits();
-    const isPad = cb.getPadMode() && !expanded;
+    const isPad = cb.getPadMode() && !proMode;
     if (isPad) {
-      const lookMeta = getLookMeta();
-      const useFilmAxes = !lookMeta.isOriginal;
-      if (mountedFilmPadMode !== null && mountedFilmPadMode !== useFilmAxes) {
-        mountBody();
-        return;
-      }
-      padHandle?.setValues(useFilmAxes ? edits.lookStrength : edits.grain, edits.halation);
+      padHandle?.setValues(edits.grain, edits.halation);
       syncHeaderAndPrint();
       return;
     }
@@ -473,7 +590,23 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
     syncHeaderAndPrint();
   };
 
-  el.append(head, printRow, body);
+  el.append(head, body);
   mountBody();
-  return { el, syncValues, dispose: disposeBody };
+  return {
+    el,
+    syncValues,
+    setProMode(on: boolean) {
+      proMode = on;
+      activeKey = on ? 'pushPull' : 'halation';
+      closePrintMenu();
+      mountBody();
+    },
+    dispose() {
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onDocKey);
+      window.removeEventListener('resize', onWinResize);
+      printMenu.remove();
+      disposeBody();
+    },
+  };
 }

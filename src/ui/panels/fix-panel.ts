@@ -27,11 +27,18 @@ export interface FixPanelState {
 
 export type FixDrumKey = 'light' | 'contrast' | 'warmth' | 'highlights' | 'shadows' | 'colour';
 
+const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.max(0, Math.min(1, t));
+const mixHex = (c1: [number, number, number], c2: [number, number, number], t: number) => {
+  const k = Math.max(0, Math.min(1, t));
+  return `rgb(${Math.round(lerp(c1[0], c2[0], k))}, ${Math.round(lerp(c1[1], c2[1], k))}, ${Math.round(lerp(c1[2], c2[2], k))})`;
+};
+
 interface DrumSpec {
   key: FixDrumKey;
   label: string;
   icon: string;
   dotColor: string;
+  dotColorForValue?: (dv: number) => string;
   min: number;
   max: number;
   step: number;
@@ -44,27 +51,27 @@ interface DrumSpec {
 }
 
 const FIX_DRUMS: readonly DrumSpec[] = [
-  { key: 'light', label: 'Light', icon: ICONS.sunSm, dotColor: '#E8E3D8', min: -2, max: 2, step: 0.04, defaultValue: 0, displayScale: 0.2, tickStep: 2, signed: true, minorTicks: 1, editField: 'exposure' },
-  { key: 'contrast', label: 'Contrast', icon: ICONS.contrast, dotColor: '#B9BCC4', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'contrast' },
-  { key: 'warmth', label: 'Warmth', icon: ICONS.warmth, dotColor: '#E09A58', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'temperature' },
-  { key: 'highlights', label: 'Highlights', icon: ICONS.highlights, dotColor: '#EAE6DC', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'highlights' },
-  { key: 'shadows', label: 'Shadows', icon: ICONS.shadows, dotColor: '#7F8694', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'shadows' },
-  { key: 'colour', label: 'Colour', icon: ICONS.droplet, dotColor: '#D67C6E', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'saturation' },
+  { key: 'light', label: 'Light', icon: ICONS.sunSm, dotColor: '#E8E3D8', dotColorForValue: (dv) => mixHex([112, 115, 124], [244, 238, 224], (dv + 10) / 20), min: -2, max: 2, step: 0.04, defaultValue: 0, displayScale: 0.2, tickStep: 2, signed: true, minorTicks: 1, editField: 'exposure' },
+  { key: 'contrast', label: 'Contrast', icon: ICONS.contrast, dotColor: '#B9BCC4', dotColorForValue: (dv) => mixHex([96, 102, 114], [234, 236, 242], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'contrast' },
+  { key: 'warmth', label: 'Warmth', icon: ICONS.warmth, dotColor: '#E09A58', dotColorForValue: (dv) => (dv < 0 ? mixHex([200, 204, 212], [92, 168, 246], -dv / 10) : mixHex([200, 204, 212], [242, 138, 56], dv / 10)), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'temperature' },
+  { key: 'highlights', label: 'Highlights', icon: ICONS.highlights, dotColor: '#EAE6DC', dotColorForValue: (dv) => mixHex([114, 116, 124], [248, 243, 230], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'highlights' },
+  { key: 'shadows', label: 'Shadows', icon: ICONS.shadows, dotColor: '#7F8694', dotColorForValue: (dv) => mixHex([82, 92, 112], [214, 220, 232], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'shadows' },
+  { key: 'colour', label: 'Colour', icon: ICONS.rgbVenn, dotColor: '#D67C6E', dotColorForValue: (dv) => mixHex([116, 118, 124], [232, 118, 102], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'saturation' },
 ];
 
 const TONE_EXTRA = [
-  { key: 'whites' as const, label: 'Whites', icon: ICONS.highlights, dotColor: '#F2F1EC', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'blacks' as const, label: 'Blacks', icon: ICONS.shadows, dotColor: '#6E7480', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'tint' as const, label: 'Tint', icon: ICONS.droplet, dotColor: '#C98BB8', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'vibrance' as const, label: 'Vibrance', icon: ICONS.sparkle, dotColor: '#6AB8D4', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'skinTone' as const, label: 'Skin', icon: ICONS.sunSm, dotColor: '#D9A07E', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'whites' as const, label: 'Whites', icon: ICONS.highlights, dotColor: '#F2F1EC', dotColorForValue: (dv: number) => mixHex([118, 120, 126], [248, 247, 242], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'blacks' as const, label: 'Blacks', icon: ICONS.shadows, dotColor: '#6E7480', dotColorForValue: (dv: number) => mixHex([72, 78, 92], [202, 206, 214], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'tint' as const, label: 'Tint', icon: ICONS.droplet, dotColor: '#C98BB8', dotColorForValue: (dv: number) => (dv < 0 ? mixHex([200, 204, 212], [84, 198, 140], -dv / 10) : mixHex([200, 204, 212], [224, 108, 190], dv / 10)), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'vibrance' as const, label: 'Vibrance', icon: ICONS.sparkle, dotColor: '#6AB8D4', dotColorForValue: (dv: number) => mixHex([116, 122, 130], [92, 188, 224], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'skinTone' as const, label: 'Skin', icon: ICONS.sunSm, dotColor: '#D9A07E', dotColorForValue: (dv: number) => mixHex([132, 122, 116], [226, 160, 120], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
 ];
 
 const DETAIL_EXTRA = [
-  { key: 'clarity' as const, label: 'Clarity', icon: ICONS.contrast, dotColor: '#C4C8D0', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: true },
-  { key: 'dehaze' as const, label: 'Dehaze', icon: ICONS.fade, dotColor: '#8CA4C2', min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: true },
-  { key: 'sharpen' as const, label: 'Sharpen', icon: ICONS.highlights, dotColor: '#E4E5EA', min: 0, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: false },
-  { key: 'denoise' as const, label: 'Denoise', icon: ICONS.grain, dotColor: '#989FA8', min: 0, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: false },
+  { key: 'clarity' as const, label: 'Clarity', icon: ICONS.contrast, dotColor: '#C4C8D0', dotColorForValue: (dv: number) => mixHex([100, 104, 112], [228, 232, 238], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: true },
+  { key: 'dehaze' as const, label: 'Dehaze', icon: ICONS.fade, dotColor: '#8CA4C2', dotColorForValue: (dv: number) => mixHex([112, 124, 142], [202, 214, 232], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: true },
+  { key: 'sharpen' as const, label: 'Sharpen', icon: ICONS.highlights, dotColor: '#E4E5EA', dotColorForValue: (dv: number) => mixHex([108, 112, 120], [240, 241, 245], dv / 10), min: 0, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: false },
+  { key: 'denoise' as const, label: 'Denoise', icon: ICONS.grain, dotColor: '#989FA8', dotColorForValue: (dv: number) => mixHex([96, 100, 108], [210, 214, 222], dv / 10), min: 0, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: false },
 ];
 
 export function createCircularRadialMask(
@@ -174,6 +181,13 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   const head = document.createElement('div');
   head.className = 'oms-panel-head oms-fade-on-scrub';
 
+  const proBackBtn = document.createElement('button');
+  proBackBtn.type = 'button';
+  proBackBtn.className = 'oms-pro-back-pill';
+  proBackBtn.dataset.proBack = 'fix';
+  proBackBtn.innerHTML = `${ICONS.back}<span>Fix</span>`;
+  proBackBtn.hidden = true;
+
   const seg = document.createElement('div');
   seg.className = 'oms-seg-pill';
   seg.setAttribute('role', 'tablist');
@@ -203,6 +217,22 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   resetBtn.setAttribute('aria-label', 'Reset whole photo adjustments');
   resetBtn.innerHTML = ICONS.resetSmall;
 
+  let spotMenuOpen = false;
+  const addSpotBtn = document.createElement('button');
+  addSpotBtn.type = 'button';
+  addSpotBtn.className = 'oms-circle-icon-btn oms-spot-add-btn';
+  addSpotBtn.dataset.spotAdd = '1';
+  addSpotBtn.setAttribute('aria-label', 'Add or configure spot');
+  addSpotBtn.setAttribute('aria-haspopup', 'menu');
+  addSpotBtn.setAttribute('aria-expanded', 'false');
+  addSpotBtn.innerHTML = ICONS.plus;
+
+  const spotMenu = document.createElement('div');
+  spotMenu.className = 'oms-popover-menu';
+  spotMenu.setAttribute('role', 'menu');
+  spotMenu.hidden = true;
+  document.body.appendChild(spotMenu);
+
   const delSpotBtn = document.createElement('button');
   delSpotBtn.type = 'button';
   delSpotBtn.className = 'oms-circle-icon-btn oms-spot-del-btn';
@@ -214,15 +244,38 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   padBtn.className = 'oms-circle-icon-btn oms-pad-toggle';
   padBtn.setAttribute('data-pad-toggle', 'fix');
 
-  const expandBtn = document.createElement('button');
-  expandBtn.type = 'button';
-  expandBtn.className = 'oms-circle-icon-btn oms-expand-btn';
-  expandBtn.setAttribute('aria-label', 'Toggle more adjustments');
-  expandBtn.setAttribute('data-expand', 'fix');
-  expandBtn.innerHTML = ICONS.gridExpand;
+  headR.append(autoBtn, resetBtn, addSpotBtn, delSpotBtn, padBtn);
+  head.append(proBackBtn, seg, headR);
 
-  headR.append(autoBtn, resetBtn, delSpotBtn, padBtn, expandBtn);
-  head.append(seg, headR);
+  const positionSpotMenu = () => {
+    const r = addSpotBtn.getBoundingClientRect();
+    spotMenu.style.right = `${Math.max(12, window.innerWidth - r.right)}px`;
+    spotMenu.style.bottom = `${Math.max(12, window.innerHeight - r.top + 8)}px`;
+    spotMenu.style.top = 'auto';
+    spotMenu.style.left = 'auto';
+  };
+
+  const closeSpotMenu = () => {
+    if (!spotMenuOpen) return;
+    spotMenuOpen = false;
+    spotMenu.hidden = true;
+    addSpotBtn.setAttribute('aria-expanded', 'false');
+    addSpotBtn.classList.remove('is-on');
+  };
+
+  const onSpotDocClick = (e: MouseEvent) => {
+    const t = e.target as Node;
+    if (spotMenuOpen && !addSpotBtn.contains(t) && !spotMenu.contains(t)) closeSpotMenu();
+  };
+  const onSpotDocKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && spotMenuOpen) closeSpotMenu();
+  };
+  const onSpotWinResize = () => {
+    if (spotMenuOpen) closeSpotMenu();
+  };
+  document.addEventListener('click', onSpotDocClick);
+  document.addEventListener('keydown', onSpotDocKey);
+  window.addEventListener('resize', onSpotWinResize);
 
   const body = document.createElement('div');
   body.className = 'oms-fix-body';
@@ -236,6 +289,8 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   let featherWheel: TactileDialHandle | null = null;
   let brushWheel: TactileDialHandle | null = null;
   let padHandle: TactilePadHandle | null = null;
+  let spotBarEl: HTMLElement | null = null;
+  let lastMaskSig = '';
 
   const disposeBody = () => {
     curvesHandle?.dispose();
@@ -247,6 +302,8 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     extraDrums = [];
     featherWheel = null;
     brushWheel = null;
+    spotBarEl = null;
+    lastMaskSig = '';
     body.innerHTML = '';
   };
 
@@ -256,24 +313,136 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     return masks.find((m) => m.id === st.selectedMaskId) ?? masks[0];
   };
 
+  const buildSpotMenu = () => {
+    const edits = cb.getEdits();
+    const st = cb.getState();
+    const cur = getSelectedMask();
+    const maxHit = edits.masks.length >= 8;
+    spotMenu.innerHTML = `
+      <button type="button" class="oms-popover-item" role="menuitem" data-add-mask="radial"${maxHit ? ' disabled' : ''}>
+        <span class="oms-popover-item-txt"><strong>Add Radial Spot</strong><small>Circular focus zone</small></span>
+      </button>
+      <button type="button" class="oms-popover-item" role="menuitem" data-add-mask="linear"${maxHit ? ' disabled' : ''}>
+        <span class="oms-popover-item-txt"><strong>Add Linear Gradient</strong><small>Directional falloff</small></span>
+      </button>
+      <button type="button" class="oms-popover-item" role="menuitem" data-add-mask="brush"${maxHit ? ' disabled' : ''}>
+        <span class="oms-popover-item-txt"><strong>Add Brush Mask</strong><small>Freehand paint</small></span>
+      </button>
+      <div class="oms-popover-divider" role="separator"></div>
+      <button type="button" class="oms-popover-item${cur?.inverted ? ' is-active' : ''}" role="menuitemcheckbox" aria-checked="${Boolean(cur?.inverted)}" data-mask-act="invert"${cur ? '' : ' disabled'}>
+        <span class="oms-popover-item-txt"><strong>Invert mask</strong></span>
+        <span class="oms-popover-check">${ICONS.check}</span>
+      </button>
+      <button type="button" class="oms-popover-item${st.showMaskOverlay ? ' is-active' : ''}" role="menuitemcheckbox" aria-checked="${st.showMaskOverlay}" data-mask-act="overlay">
+        <span class="oms-popover-item-txt"><strong>Show overlay</strong></span>
+        <span class="oms-popover-check">${ICONS.check}</span>
+      </button>
+      <button type="button" class="oms-popover-item" role="menuitem" data-spot-more="1"${cur ? '' : ' disabled'}>
+        <span class="oms-popover-item-txt"><strong>Feather &amp; Brush…</strong></span>
+      </button>`;
+  };
+
+  spotMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!btn || btn.disabled) return;
+    const addType = btn.dataset.addMask as 'radial' | 'linear' | 'brush' | undefined;
+    const act = btn.dataset.maskAct;
+    const more = btn.dataset.spotMore;
+    closeSpotMenu();
+    if (addType) {
+      cb.onAddMask(addType);
+      renderBody();
+      return;
+    }
+    const cur = getSelectedMask();
+    if (act === 'invert' && cur) {
+      cb.onPatch(
+        {
+          masks: cb.getEdits().masks.map((m) =>
+            m.id === cur.id ? { ...m, inverted: !m.inverted } : m,
+          ),
+        },
+        cur.inverted ? 'Uninvert spot' : 'Invert spot',
+      );
+      renderBody();
+      return;
+    }
+    if (act === 'overlay') {
+      cb.onStateChange({ showMaskOverlay: !cb.getState().showMaskOverlay }, true);
+      syncHeader();
+      return;
+    }
+    if (more) {
+      cb.onStateChange({ expanded: true, padMode: false }, true);
+      renderBody();
+    }
+  });
+
   const syncHeader = () => {
     const st = cb.getState();
     const edits = cb.getEdits();
     const isSpot = st.mode === 'spot';
     const isPad = st.padMode && !st.expanded;
+    const isExp = st.expanded;
+
+    proBackBtn.hidden = !isExp;
+    proBackBtn.innerHTML = `${ICONS.back}<span>${isSpot ? 'Spot' : 'Fix'}</span>`;
+    seg.hidden = isExp;
+
     wholeBtn.classList.toggle('is-active', !isSpot);
     wholeBtn.setAttribute('aria-selected', String(!isSpot));
     spotBtn.classList.toggle('is-active', isSpot);
     spotBtn.setAttribute('aria-selected', String(isSpot));
 
-    autoBtn.hidden = isSpot;
+    autoBtn.hidden = isSpot || isExp;
     autoBtn.classList.toggle('is-on', Boolean(st.autoAppliedSnapshot));
-    resetBtn.hidden = isSpot || !isWholeFixModified(edits);
-    delSpotBtn.hidden = !isSpot || edits.masks.length === 0;
+    resetBtn.hidden = isSpot || isExp || !isWholeFixModified(edits);
+    addSpotBtn.hidden = !isSpot || isExp;
+    addSpotBtn.classList.toggle('is-on', spotMenuOpen);
+    addSpotBtn.setAttribute('aria-expanded', String(spotMenuOpen));
+    delSpotBtn.hidden = !isSpot || edits.masks.length === 0 || isExp;
+    padBtn.hidden = isExp;
     padBtn.innerHTML = isPad ? ICONS.drumsToggle : ICONS.padDots;
     padBtn.setAttribute('aria-label', isPad ? 'Switch to Dials mode' : 'Switch to Pad mode');
     padBtn.classList.toggle('is-on', isPad);
-    expandBtn.classList.toggle('is-on', st.expanded);
+  };
+
+  const computeMaskSig = () => {
+    const st = cb.getState();
+    const cur = getSelectedMask();
+    return `${st.selectedMaskId ?? ''}|${cb.getEdits().masks.map((m) => `${m.id}:${m.name}:${m.enabled ? 1 : 0}`).join(',')}|${cur?.id ?? ''}`;
+  };
+
+  const renderSpotSwitcher = () => {
+    const edits = cb.getEdits();
+    const st = cb.getState();
+    if (st.mode !== 'spot' || st.expanded || edits.masks.length <= 1) {
+      spotBarEl?.remove();
+      spotBarEl = null;
+      lastMaskSig = computeMaskSig();
+      return;
+    }
+    const cur = getSelectedMask();
+    if (!spotBarEl) {
+      spotBarEl = document.createElement('div');
+      spotBarEl.className = 'oms-spot-bar no-scrollbar oms-fade-on-scrub';
+      body.prepend(spotBarEl);
+    }
+    spotBarEl.innerHTML = '';
+    edits.masks.forEach((m, idx) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `oms-sub-pill${m.id === cur?.id ? ' is-active' : ''}${m.enabled ? '' : ' is-muted'}`;
+      chip.dataset.spotChip = m.id;
+      chip.textContent = m.name || `Spot ${idx + 1}`;
+      chip.addEventListener('click', () => {
+        cb.onStateChange({ selectedMaskId: m.id }, true);
+        renderBody();
+      });
+      spotBarEl!.appendChild(chip);
+    });
+    lastMaskSig = computeMaskSig();
   };
 
   const renderPrimaryDrums = () => {
@@ -293,6 +462,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         label: spec.label,
         icon: spec.icon,
         dotColor: spec.dotColor,
+        dotColorForValue: spec.dotColorForValue,
         min: spec.min,
         max: spec.max,
         step: spec.step,
@@ -386,6 +556,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
           label: spec.label,
           icon: spec.icon,
           dotColor: spec.dotColor,
+          dotColorForValue: spec.dotColorForValue,
           min: spec.min,
           max: spec.max,
           step: spec.step,
@@ -420,6 +591,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
           label: spec.label,
           icon: spec.icon,
           dotColor: spec.dotColor,
+          dotColorForValue: spec.dotColorForValue,
           min: spec.min,
           max: spec.max,
           step: spec.step,
@@ -570,6 +742,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     featherWheel = createHorizontalWheel({
       label: 'Feather',
       icon: ICONS.fade,
+      dotColor: '#D4D6DC',
       min: 0,
       max: 100,
       step: 1,
@@ -578,7 +751,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       displayScale: 10,
       tickStep: 2,
       minorTicks: 1,
-      majorPx: 28,
+      majorPx: 36,
       signed: false,
       format: (v) => String(Math.round(v)),
       onInput: (val) => {
@@ -605,6 +778,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       brushWheel = createHorizontalWheel({
         label: 'Brush',
         icon: ICONS.heal,
+        dotColor: '#D4D6DC',
         min: 5,
         max: 100,
         step: 1,
@@ -613,7 +787,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         displayScale: 10,
         tickStep: 2,
         minorTicks: 1,
-        majorPx: 28,
+        majorPx: 36,
         signed: false,
         format: (v) => String(Math.round(v)),
         onInput: (val) => {
@@ -721,19 +895,23 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       if (st.mode === 'whole') renderWholeExpanded();
       else renderSpotExpanded();
     } else if (st.padMode) {
+      renderSpotSwitcher();
       renderPad();
     } else {
+      renderSpotSwitcher();
       renderPrimaryDrums();
     }
   };
 
   wholeBtn.addEventListener('click', () => {
+    closeSpotMenu();
     if (cb.getState().mode === 'whole') return;
     cb.onStateChange({ mode: 'whole', showMaskOverlay: false }, true);
     renderBody();
   });
 
   spotBtn.addEventListener('click', () => {
+    closeSpotMenu();
     const edits = cb.getEdits();
     if (edits.masks.length === 0) {
       const dims = cb.getOrientedDims();
@@ -818,26 +996,44 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   });
 
   delSpotBtn.addEventListener('click', () => {
+    closeSpotMenu();
     cb.onDeleteSelectedMask();
     renderBody();
   });
 
+  addSpotBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    spotMenuOpen = !spotMenuOpen;
+    if (spotMenuOpen) {
+      buildSpotMenu();
+      positionSpotMenu();
+      spotMenu.hidden = false;
+    } else {
+      spotMenu.hidden = true;
+    }
+    syncHeader();
+  });
+
   padBtn.addEventListener('click', () => {
+    closeSpotMenu();
     const st = cb.getState();
     const nextPad = !(st.padMode && !st.expanded);
     cb.onStateChange({ padMode: nextPad, expanded: false }, true);
     renderBody();
   });
 
-  expandBtn.addEventListener('click', () => {
-    const next = !cb.getState().expanded;
-    cb.onStateChange({ expanded: next, padMode: false }, true);
+  proBackBtn.addEventListener('click', () => {
+    closeSpotMenu();
+    cb.onStateChange({ expanded: false }, true);
     renderBody();
   });
 
   const syncValues = () => {
     const st = cb.getState();
     const edits = cb.getEdits();
+    if (computeMaskSig() !== lastMaskSig && !st.expanded) {
+      renderSpotSwitcher();
+    }
     const mask = st.mode === 'spot' ? getSelectedMask() : undefined;
     for (const d of primaryDrums) {
       const v = st.mode === 'spot'
@@ -866,6 +1062,12 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     el,
     syncValues,
     refreshHealCount: () => healHandle?.refreshCount(),
-    dispose: disposeBody,
+    dispose() {
+      document.removeEventListener('click', onSpotDocClick);
+      document.removeEventListener('keydown', onSpotDocKey);
+      window.removeEventListener('resize', onSpotWinResize);
+      spotMenu.remove();
+      disposeBody();
+    },
   };
 }

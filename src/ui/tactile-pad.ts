@@ -371,6 +371,29 @@ export function createTactilePad(initial: TactilePadConfig): TactilePadHandle {
 
     syncAxisLabels(xVal, xAxis, lblLeft, lblRight);
     syncAxisLabels(yVal, yAxis, lblBot, lblTop);
+
+    // Avoid loupe ring covering edge axis labels
+    lblTop.style.left = '';
+    lblBot.style.left = '';
+    lblLeft.style.top = '';
+    lblRight.style.top = '';
+
+    const padMidX = cssW * 0.5;
+    const padMidY = cssH * 0.5;
+    if (puckY < 16 + LOUPE_R + 14 && Math.abs(puckX - padMidX) < 64) {
+      const shift = puckX <= padMidX ? puckX + LOUPE_R + 48 : puckX - LOUPE_R - 48;
+      lblTop.style.left = `${clamp(shift, 52, Math.max(52, cssW - 52)).toFixed(0)}px`;
+    }
+    if (puckY > cssH - (16 + LOUPE_R + 14) && Math.abs(puckX - padMidX) < 64) {
+      const shift = puckX <= padMidX ? puckX + LOUPE_R + 48 : puckX - LOUPE_R - 48;
+      lblBot.style.left = `${clamp(shift, 52, Math.max(52, cssW - 52)).toFixed(0)}px`;
+    }
+    if (puckX > cssW - 112 && Math.abs(puckY - padMidY) < LOUPE_R + 14) {
+      lblRight.style.top = puckY > padMidY ? '26%' : '74%';
+    }
+    if (puckX < 104 && Math.abs(puckY - padMidY) < LOUPE_R + 14) {
+      lblLeft.style.top = puckY > padMidY ? '26%' : '74%';
+    }
   };
 
   let dragging = false;

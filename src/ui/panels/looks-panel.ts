@@ -16,7 +16,7 @@ import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 const CAT_TABS: readonly { id: LookFilterTab; label: string; iconOnly?: boolean }[] = [
   { id: 'all', label: 'All' },
   { id: 'favs', label: 'Favourites', iconOnly: true },
-  { id: 'dehancer', label: 'Dehancer' },
+  { id: 'dehancer', label: 'Lab' },
   { id: 'film', label: 'Film' },
   { id: 'cine', label: 'Cine' },
   { id: 'color', label: 'Color' },
@@ -153,7 +153,8 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
 
   const strengthWheel = createHorizontalWheel({
     label: 'Strength',
-    icon: ICONS.gridExpand,
+    icon: ICONS.filmFrame,
+    dotColor: '#D68854',
     min: 0,
     max: 100,
     step: 1,
@@ -162,7 +163,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     displayScale: 10,
     tickStep: 2,
     minorTicks: 1,
-    majorPx: 30,
+    majorPx: 36,
     signed: false,
     format: (v) => fmtTenths(v, 10, false),
     onInput: (val) => {
@@ -174,7 +175,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
         if (em) em.textContent = fmtTenths(val, 10, false);
       }
       strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtTenths(val, 10, false)}</span>`;
-      padHandle?.setValues(val, cb.getEdits().bloom);
+      padHandle?.setValues(val, cb.getEdits().halation);
     },
     onCommit: (val) => {
       const look = getLookById(cb.getEdits().lookId, cb.getUserLooks());
@@ -290,7 +291,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
           max: 100,
           step: 1,
           defaultValue: 0,
-          value: edits.bloom,
+          value: edits.halation,
           displayScale: 10,
           negLabel: 'Clean',
           posLabel: 'Dreamy',
@@ -315,7 +316,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
       padHost.appendChild(padHandle.el);
     } else {
       padHandle.setTitle(look.shortName);
-      padHandle.setValues(edits.lookStrength, edits.bloom);
+      padHandle.setValues(edits.lookStrength, edits.halation);
     }
   };
 
@@ -397,7 +398,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     if (isSel && lookId !== 'original') {
       const ov = document.createElement('span');
       ov.className = 'oms-look-sel-ov tabular-nums';
-      ov.innerHTML = `${ICONS.strengthKnob}<em>${fmtTenths(strength, 10, false)}</em>`;
+      ov.innerHTML = `${ICONS.slidersTiny}<em>${fmtTenths(strength, 10, false)}</em>`;
       thumb.appendChild(ov);
     } else if (lookId !== 'original' && isFav) {
       const badge = document.createElement('span');

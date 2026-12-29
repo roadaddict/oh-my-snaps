@@ -154,6 +154,7 @@ export function createCropPanel(
   const straightenWheel = createHorizontalWheel({
     label: 'Straighten',
     icon: ICONS.straighten,
+    dotColor: '#D4D6DC',
     min: -20,
     max: 20,
     step: 0.1,
@@ -162,7 +163,7 @@ export function createCropPanel(
     displayScale: 1,
     tickStep: 2,
     minorTicks: 1,
-    majorPx: 30,
+    majorPx: 36,
     signed: true,
     format: (v) => `${v > 0.04 ? '+' : ''}${Math.abs(v) < 0.05 ? '0.0' : v.toFixed(1)}°`,
     formatTick: (dv) => `${dv > 0 ? '+' : ''}${dv}`,

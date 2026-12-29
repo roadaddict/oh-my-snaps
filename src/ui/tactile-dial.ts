@@ -18,8 +18,10 @@ export interface TactileDialConfig {
   minorTicks?: number;
   /** Pixels between consecutive major ticks. */
   majorPx?: number;
-  /** Optional accent dot color for skeuomorphic vertical drum barrels. */
+  /** Optional accent dot color for skeuomorphic vertical drum barrels and horizontal wheels. */
   dotColor?: string;
+  /** Optional per-tick semantic dot color resolver (receives display units, e.g. -10..+10). */
+  dotColorForValue?: (displayVal: number) => string;
   /** Override value formatter (e.g. "-1.6°", "42°", "1.5×"). */
   format?: (val: number) => string;
   /** Override major tick label formatter. */
@@ -149,6 +151,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
       const lbl = cfg.formatTick ? cfg.formatTick(dv) : String(Math.abs(dv) < 1e-4 ? 0 : dv);
       const dot = document.createElement('i');
       dot.className = 'oms-vdrum-dot';
+      if (cfg.dotColorForValue) dot.style.background = cfg.dotColorForValue(dv);
       const num = document.createElement('span');
       num.className = 'oms-vdrum-num';
       num.textContent = lbl;
@@ -332,6 +335,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
 
   const el = document.createElement('div');
   el.className = 'oms-hwheel';
+  el.style.setProperty('--hwheel-dot', cfg.dotColor ?? '#C8CCD4');
 
   const meta = document.createElement('div');
   meta.className = 'oms-hwheel-meta';
@@ -356,14 +360,15 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   const ruler = document.createElement('div');
   ruler.className = 'oms-hwheel-ruler';
 
-  const pipT = document.createElement('span');
-  pipT.className = 'oms-hwheel-pip is-t';
-  pipT.setAttribute('aria-hidden', 'true');
-  const pipB = document.createElement('span');
-  pipB.className = 'oms-hwheel-pip is-b';
-  pipB.setAttribute('aria-hidden', 'true');
+  const knurl = document.createElement('div');
+  knurl.className = 'oms-hwheel-knurl';
+  knurl.setAttribute('aria-hidden', 'true');
 
-  track.append(ruler, pipT, pipB);
+  const needle = document.createElement('span');
+  needle.className = 'oms-hwheel-needle';
+  needle.setAttribute('aria-hidden', 'true');
+
+  track.append(ruler, knurl, needle);
   hit.appendChild(track);
 
   const valEl = document.createElement('span');
@@ -371,11 +376,13 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
 
   el.append(meta, hit, valEl);
 
-  let majorPx = cfg.majorPx ?? 32;
+  let majorPx = cfg.majorPx ?? 36;
   let dispScale = cfg.displayScale ?? 10;
   let tickStep = cfg.tickStep ?? 2;
   let dMin = cfg.min / dispScale;
   let dMax = cfg.max / dispScale;
+  let numRefs: { xFromMin: number; el: HTMLElement }[] = [];
+  let dotRefs: { xFromMin: number; el: HTMLElement }[] = [];
 
   const formatReadout = (v: number) =>
     cfg.format ? cfg.format(v) : fmtTenths(v, dispScale, cfg.signed ?? true);
@@ -383,33 +390,35 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   const buildRuler = () => {
     dispScale = cfg.displayScale ?? 10;
     tickStep = cfg.tickStep ?? 2;
-    majorPx = cfg.majorPx ?? 32;
+    majorPx = cfg.majorPx ?? 36;
     dMin = cfg.min / dispScale;
     dMax = cfg.max / dispScale;
-    const minorCount = cfg.minorTicks ?? 1;
 
     ruler.innerHTML = '';
+    numRefs = [];
+    dotRefs = [];
     const startIdx = Math.ceil(dMin / tickStep - 1e-6);
     const endIdx = Math.floor(dMax / tickStep + 1e-6);
     for (let i = startIdx; i <= endIdx; i++) {
       const dv = Number((i * tickStep).toFixed(3));
       const xFromMin = ((dv - dMin) / tickStep) * majorPx;
 
-      const tick = document.createElement('div');
-      tick.className = `oms-hwheel-tick${Math.abs(dv) < 1e-4 ? ' is-zero' : ''}`;
-      tick.style.left = `${xFromMin}px`;
-      const lbl = cfg.formatTick ? cfg.formatTick(dv) : String(Math.abs(dv) < 1e-4 ? 0 : dv);
-      tick.innerHTML = `<span>${lbl}</span><i class="oms-ht-dot"></i>`;
-      ruler.appendChild(tick);
+      const num = document.createElement('span');
+      num.className = `oms-hwheel-num${Math.abs(dv) < 1e-4 ? ' is-zero' : ''}`;
+      num.style.left = `${xFromMin}px`;
+      num.textContent = cfg.formatTick ? cfg.formatTick(dv) : String(Math.abs(dv) < 1e-4 ? 0 : dv);
+      ruler.appendChild(num);
+      numRefs.push({ xFromMin, el: num });
 
-      if (i < endIdx && minorCount > 0) {
-        for (let m = 1; m <= minorCount; m++) {
-          const mx = xFromMin + (m / (minorCount + 1)) * majorPx;
-          const mt = document.createElement('span');
-          mt.className = 'oms-hwheel-minor';
-          mt.style.left = `${mx}px`;
-          ruler.appendChild(mt);
-        }
+      if (i < endIdx) {
+        const midDv = Number(((i + 0.5) * tickStep).toFixed(3));
+        const mx = xFromMin + majorPx * 0.5;
+        const dot = document.createElement('i');
+        dot.className = 'oms-hwheel-dot';
+        dot.style.left = `${mx}px`;
+        if (cfg.dotColorForValue) dot.style.background = cfg.dotColorForValue(midDv);
+        ruler.appendChild(dot);
+        dotRefs.push({ xFromMin: mx, el: dot });
       }
     }
     ruler.style.width = `${Math.max(1, ((dMax - dMin) / tickStep) * majorPx)}px`;
@@ -419,6 +428,28 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     const dv = value / dispScale;
     const xFromMin = ((dv - dMin) / tickStep) * majorPx;
     ruler.style.transform = `translate3d(${-xFromMin.toFixed(2)}px, -50%, 0)`;
+    knurl.style.backgroundPositionX = `${(-xFromMin).toFixed(1)}px`;
+    let nearestEl: HTMLElement | null = null;
+    let nearestDist = Infinity;
+    for (const n of numRefs) {
+      const absDist = Math.abs(n.xFromMin - xFromMin);
+      const dist = Math.min(1, absDist / 92);
+      const curve = Math.cos(dist * Math.PI * 0.48);
+      n.el.style.transform = `translateX(-50%) scale(${(0.84 + curve * 0.16).toFixed(2)})`;
+      n.el.style.opacity = (0.2 + curve * 0.8).toFixed(2);
+      if (absDist < nearestDist) {
+        nearestDist = absDist;
+        nearestEl = n.el;
+      }
+      n.el.classList.remove('is-center');
+    }
+    if (nearestEl && nearestDist < majorPx * 0.48) nearestEl.classList.add('is-center');
+    for (const d of dotRefs) {
+      const dist = Math.min(1, Math.abs(d.xFromMin - xFromMin) / 92);
+      const curve = Math.cos(dist * Math.PI * 0.48);
+      d.el.style.transform = `translateX(-50%) scale(${(0.55 + curve * 0.55).toFixed(2)})`;
+      d.el.style.opacity = (0.24 + curve * 0.76).toFixed(2);
+    }
     valEl.textContent = formatReadout(value);
     const mod = isModified(value, cfg.defaultValue, cfg.step);
     el.classList.toggle('is-mod', mod);
@@ -556,6 +587,9 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
       if (patch.icon !== undefined) {
         icEl.innerHTML = cfg.icon ?? '';
         icEl.hidden = !cfg.icon;
+      }
+      if (patch.dotColor !== undefined) {
+        el.style.setProperty('--hwheel-dot', cfg.dotColor ?? '#C8CCD4');
       }
       value = snapValue(patch.value ?? value, cfg.min, cfg.max, cfg.step);
       buildRuler();

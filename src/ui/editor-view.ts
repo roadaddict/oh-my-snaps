@@ -32,6 +32,7 @@ import {
   formatColourSampleLabel,
   type ColourPanelHandle,
   type ColourParamKey,
+  type ColourProTab,
 } from './panels/colour-panel.ts';
 import { createCropPanel, type CropPanelHandle } from './panels/crop-panel.ts';
 import { createEffectsPanel, isEffectsModified, type EffectsPanelHandle } from './panels/effects-panel.ts';
@@ -84,6 +85,8 @@ export function mountEditorView(
   let splitCompare = false;
   let showHistogram = false;
   let padModes = { film: false, effects: false, fix: false, colour: false };
+  let pendingEffectsPro = false;
+  let pendingColourPro: ColourProTab | null = null;
   let fixState: FixPanelState = {
     mode: 'whole',
     expanded: false,
@@ -296,6 +299,9 @@ export function mountEditorView(
       if (isDesktop && tab === 'film') return;
       if (activeTab === tab) return;
       activeTab = tab;
+      fixState = { ...fixState, expanded: false };
+      pendingEffectsPro = false;
+      pendingColourPro = null;
       if (tab !== 'colour') colorMarkerPos = null;
       toolbarNav.setActive(tab);
       renderToolPanel();
@@ -426,12 +432,12 @@ export function mountEditorView(
       mobileLooksHandle?.syncSelection();
     },
     onDreamyInput: (val: number) => {
-      workingEdits = { ...workingEdits, bloom: Math.round(val), halation: Math.round(val * 0.72) };
+      workingEdits = { ...workingEdits, halation: Math.round(val), bloom: Math.round(val * 0.65) };
       effectsHandle?.syncValues();
       renderStage(false);
     },
     onDreamyCommit: (val: number) => {
-      workingEdits = { ...workingEdits, bloom: Math.round(val), halation: Math.round(val * 0.72) };
+      workingEdits = { ...workingEdits, halation: Math.round(val), bloom: Math.round(val * 0.65) };
       commitEdits(`Dreamy ${(val / 10).toFixed(1)}`, workingEdits);
       effectsHandle?.syncValues();
       desktopLooksHandle?.syncSelection();
@@ -653,9 +659,12 @@ export function mountEditorView(
     }
 
     if (activeTab === 'effects') {
+      const openPro = pendingEffectsPro;
+      pendingEffectsPro = false;
       effectsHandle = createEffectsPanel({
         getEdits: () => workingEdits,
         getPadMode: () => padModes.effects,
+        initialProMode: openPro,
         onTogglePadMode: () => {
           padModes.effects = !padModes.effects;
         },
@@ -724,12 +733,15 @@ export function mountEditorView(
     }
 
     if (activeTab === 'colour') {
+      const openPro = pendingColourPro;
+      pendingColourPro = null;
       colourHandle = createColourPanel({
         getEdits: () => workingEdits,
         getHistogram60: () => photoCanvas.getHueHistogram(),
         getActiveBand: () => colourActiveBand,
         getActiveParam: () => colourActiveParam,
         getPadMode: () => padModes.colour,
+        initialProMode: openPro,
         onTogglePadMode: () => {
           padModes.colour = !padModes.colour;
         },
@@ -859,6 +871,27 @@ export function mountEditorView(
           });
         },
         onOpenStyles: () => openThemeShowcaseModal(),
+        onOpenProTool: (tool) => {
+          pendingEffectsPro = false;
+          pendingColourPro = null;
+          if (tool === 'curves' || tool === 'heal' || tool === 'tone') {
+            activeTab = 'fix';
+            colorMarkerPos = null;
+            fixState = { ...fixState, mode: 'whole', expanded: true, padMode: false, wholeProTab: tool };
+          } else if (tool === 'wheels') {
+            activeTab = 'colour';
+            fixState = { ...fixState, expanded: false };
+            pendingColourPro = 'wheels';
+          } else if (tool === 'lab') {
+            activeTab = 'effects';
+            colorMarkerPos = null;
+            fixState = { ...fixState, expanded: false };
+            pendingEffectsPro = true;
+          }
+          renderToolPanel();
+          syncStageFlags();
+          renderStage(false);
+        },
         onImportPreset: () => presetInput.click(),
         onOpenColorCopy: () => {
           openColorCopyModal(

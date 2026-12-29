@@ -16,6 +16,9 @@ import { createHorizontalWheel, fmtTenths, type TactileDialHandle } from '../tac
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 import { createWheelsPanel, type WheelsPanelHandle } from './wheels-panel.ts';
 
+export type ColourParamKey = 'sat' | 'lum' | 'hue';
+export type ColourProTab = 'spectrum' | 'wheels';
+
 const PLURAL_BAND: Record<HslChannelId, string> = {
   red: 'Reds',
   orange: 'Oranges',
@@ -26,9 +29,6 @@ const PLURAL_BAND: Record<HslChannelId, string> = {
   purple: 'Purples',
   magenta: 'Pinks',
 };
-
-type ColourProTab = 'spectrum' | 'wheels';
-export type ColourParamKey = 'sat' | 'lum' | 'hue';
 
 function getWrappedSpans(centerHue: number, halfWidthDeg: number): { left: number; width: number }[] {
   const c = ((centerHue % 360) + 360) % 360;
@@ -73,13 +73,17 @@ function isChannelAnyModified(v: HslChannelValue, id: HslChannelId): boolean {
 
 export function formatColourSampleLabel(
   edits: EditState,
-  bandId: HslChannelId,
-  paramKey: ColourParamKey,
+  band: HslChannelId,
+  param: ColourParamKey,
 ): string {
-  const ch = edits.hsl[bandId];
-  if (paramKey === 'sat') return `Richness ${fmtTenths(ch.saturation, 10, true)}`;
-  if (paramKey === 'lum') return `Brightness ${fmtTenths(ch.luminance, 10, true)}`;
+  const ch = edits.hsl[band];
+  if (param === 'sat') return `Richness ${fmtTenths(ch.saturation, 10, true)}`;
+  if (param === 'lum') return `Brightness ${fmtTenths(ch.luminance, 10, true)}`;
   return `Hue ${fmtTenths(ch.hue, 5, true)}`;
+}
+
+export function isColourModified(e: EditState): boolean {
+  return isHslModified(e) || isWheelsModified(e.wheels);
 }
 
 export interface ColourPanelCallbacks {
@@ -88,6 +92,7 @@ export interface ColourPanelCallbacks {
   getActiveBand: () => HslChannelId;
   getActiveParam: () => ColourParamKey;
   getPadMode: () => boolean;
+  initialProMode?: ColourProTab | null;
   onTogglePadMode: () => void;
   onActiveChange: (band: HslChannelId, param: ColourParamKey) => void;
   onPatch: (patch: Partial<EditState>, coarse?: boolean, commitLabel?: string) => void;
@@ -97,14 +102,17 @@ export interface ColourPanelCallbacks {
 export interface ColourPanelHandle {
   el: HTMLElement;
   syncFromSample: (bandId: HslChannelId) => void;
+  setProMode: (tab: ColourProTab | null) => void;
   syncValues: () => void;
   dispose: () => void;
 }
 
 /**
- * Revamped modeless Colour panel matching D Colour & C Colour mockups:
- * 8 circular swatches + Pad toggle + [⊞] expand + 3 horizontal recessed tactile wheels (or 2D Colour Pad).
- * Expanding [⊞] reveals Spectrum & Range (60-bar live hue histogram + Range) and 3-way Wheels.
+ * Colour panel aligned with mockups + live Color Graph replacing circular swatches:
+ * - Top row: compact 60-bar live Hue Spectrum Color Graph (with aligned 8-zone color strip) + Sliders/Pad toggle (NO [⊞]).
+ * - Primary mode: 3 machined horizontal barrel wheels (Richness, Brightness, Hue) with active-band colored dots.
+ * - Pad mode: 2D Colour dot-matrix pad with magnifying loupe.
+ * - Pro mode (via ••• More -> Color Wheels & Range): Range wheel & 3-way Wheels with ← Colour back pill.
  */
 export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   const el = document.createElement('div');
@@ -112,49 +120,92 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
 
   let activeBand: HslChannelId = cb.getActiveBand();
   let activeParam: ColourParamKey = cb.getActiveParam();
-  let expanded = false;
-  let proTab: ColourProTab = 'spectrum';
+  let proTab: ColourProTab | null = cb.initialProMode ?? null;
 
-  // Top row: 8 circular color swatches + Pad toggle + [⊞] expand
   const topRow = document.createElement('div');
   topRow.className = 'oms-colour-top oms-fade-on-scrub';
 
-  const swatchRow = document.createElement('div');
-  swatchRow.className = 'oms-hsl-swatches';
-  const swatchBtns = new Map<HslChannelId, HTMLButtonElement>();
+  const proBackBtn = document.createElement('button');
+  proBackBtn.type = 'button';
+  proBackBtn.className = 'oms-pro-back-pill';
+  proBackBtn.dataset.proBack = 'colour';
+  proBackBtn.innerHTML = `${ICONS.back}<span>Colour</span>`;
+  proBackBtn.hidden = !proTab;
+
+  // Compact live 60-bar Photo Hue Spectrum Color Graph replacing circular swatches
+  const graphWrap = document.createElement('div');
+  graphWrap.className = 'oms-colour-graph';
+  graphWrap.setAttribute('aria-label', 'Live color spectrum graph');
+
+  const specBox = document.createElement('div');
+  specBox.className = 'oms-hsl-spectrum oms-colour-graph-well';
+  specBox.setAttribute('role', 'slider');
+  specBox.setAttribute('aria-label', 'Select or refine hue band');
+  specBox.tabIndex = 0;
+
+  const spansHost = document.createElement('div');
+  spansHost.className = 'oms-hsl-spans';
+  const otherDotsHost = document.createElement('div');
+  otherDotsHost.className = 'oms-hsl-other-dots';
+
+  const readout = document.createElement('div');
+  readout.className = 'oms-hsl-readout tabular-nums';
+  const rdDot = document.createElement('i');
+  rdDot.className = 'oms-hsl-rd-swatch';
+  const rdText = document.createElement('span');
+  const graphResetBtn = document.createElement('button');
+  graphResetBtn.type = 'button';
+  graphResetBtn.className = 'oms-colour-graph-reset';
+  graphResetBtn.setAttribute('aria-label', 'Reset active color band');
+  graphResetBtn.innerHTML = ICONS.resetSmall;
+  graphResetBtn.hidden = true;
+  readout.append(rdDot, rdText, graphResetBtn);
+
+  const marker = document.createElement('span');
+  marker.className = 'oms-hsl-marker';
+  const markerShifted = document.createElement('span');
+  markerShifted.className = 'oms-hsl-marker is-shifted';
+  markerShifted.hidden = true;
+
+  const barsWrap = document.createElement('div');
+  barsWrap.className = 'oms-hsl-bars';
+  const barEls: HTMLSpanElement[] = [];
+  for (let i = 0; i < 60; i++) {
+    const b = document.createElement('span');
+    b.className = 'oms-hsl-bar';
+    barsWrap.appendChild(b);
+    barEls.push(b);
+  }
+
+  specBox.append(spansHost, barsWrap, marker, markerShifted, otherDotsHost, readout);
+
+  // Aligned 8-zone quick-tap color bar directly beneath the histogram bars
+  const zoneStrip = document.createElement('div');
+  zoneStrip.className = 'oms-colour-zones';
+  const zoneBtns = new Map<HslChannelId, HTMLButtonElement>();
   for (const ch of HSL_CHANNELS) {
-    const sb = document.createElement('button');
-    sb.type = 'button';
-    sb.className = 'oms-hsl-swatch';
-    sb.dataset.band = ch.id;
-    sb.style.setProperty('--sw', ch.hex);
-    sb.setAttribute('aria-label', `${ch.label} channel`);
-    sb.addEventListener('click', () => {
+    const zb = document.createElement('button');
+    zb.type = 'button';
+    zb.className = 'oms-colour-zone';
+    zb.dataset.band = ch.id;
+    zb.style.setProperty('--sw', ch.hex);
+    zb.setAttribute('aria-label', `${ch.label} band`);
+    zb.addEventListener('click', () => {
       activeBand = ch.id;
       cb.onActiveChange(activeBand, activeParam);
       syncAll();
     });
-    swatchRow.appendChild(sb);
-    swatchBtns.set(ch.id, sb);
+    zoneStrip.appendChild(zb);
+    zoneBtns.set(ch.id, zb);
   }
-
-  const topActs = document.createElement('div');
-  topActs.className = 'oms-colour-top-acts';
+  graphWrap.append(specBox, zoneStrip);
 
   const padBtn = document.createElement('button');
   padBtn.type = 'button';
   padBtn.className = 'oms-circle-icon-btn oms-pad-toggle';
   padBtn.setAttribute('data-pad-toggle', 'colour');
 
-  const expandBtn = document.createElement('button');
-  expandBtn.type = 'button';
-  expandBtn.className = 'oms-circle-icon-btn oms-expand-btn';
-  expandBtn.setAttribute('aria-label', 'Toggle spectrum and color wheels');
-  expandBtn.setAttribute('data-expand', 'colour');
-  expandBtn.innerHTML = ICONS.gridExpand;
-
-  topActs.append(padBtn, expandBtn);
-  topRow.append(swatchRow, topActs);
+  topRow.append(proBackBtn, graphWrap, padBtn);
 
   const body = document.createElement('div');
   body.className = 'oms-colour-body';
@@ -167,17 +218,12 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   let rangeWheel: TactileDialHandle | null = null;
   let padHandle: TactilePadHandle | null = null;
   let wheelsHandle: WheelsPanelHandle | null = null;
-  let specRefs: {
-    spansHost: HTMLElement;
-    otherDotsHost: HTMLElement;
-    rdSwatch: HTMLElement;
-    rdSwatchAfter: HTMLElement;
-    rdText: HTMLElement;
-    marker: HTMLElement;
-    markerShifted: HTMLElement;
-    barEls: HTMLSpanElement[];
-    resetBtn: HTMLButtonElement;
-  } | null = null;
+
+  const getActiveDotHex = (): string => {
+    const cur = cb.getEdits().hsl[activeBand];
+    const spec = channelSpec(activeBand);
+    return cur.hex || (isChannelCustomTarget(cur, activeBand) ? hslToHex(cur.targetHue ?? spec.hueDeg, 0.72, 0.56) : spec.hex);
+  };
 
   const updateChannel = (patch: Partial<HslChannelValue>, coarse: boolean, commitLabel?: string) => {
     const e = cb.getEdits();
@@ -189,34 +235,87 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     );
   };
 
-  const syncSwatches = () => {
-    const e = cb.getEdits();
-    const hist = cb.getHistogram60();
-    for (const c of HSL_CHANNELS) {
-      const btn = swatchBtns.get(c.id)!;
-      const v = e.hsl[c.id];
-      const mod = isChannelAnyModified(v, c.id);
-      const isAct = c.id === activeBand;
-      let maxE = 0.25;
-      for (let i = 0; i < 60; i++) {
-        if (angularHueDistance(i * 6 + 3, c.hueDeg) <= c.defaultRange) {
-          maxE = Math.max(maxE, hist[i] ?? 0);
-        }
-      }
-      btn.classList.toggle('is-active', isAct);
-      btn.classList.toggle('is-mod', mod);
-      btn.setAttribute('aria-pressed', String(isAct));
-      btn.style.opacity = String(isAct ? 1 : 0.62 + clamp(maxE, 0, 1) * 0.38);
+  graphResetBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const edits = cb.getEdits();
+    const spec = channelSpec(activeBand);
+    if (isChannelAnyModified(edits.hsl[activeBand], activeBand)) {
+      cb.onPatch(
+        { hsl: { ...edits.hsl, [activeBand]: { hue: 0, saturation: 0, luminance: 0 } } },
+        false,
+        `Reset ${spec.label}`,
+      );
+    } else {
+      cb.onPatch({ hsl: createDefaultHsl(), pointColor: createDefaultPointColor() }, false, 'Reset colour');
     }
-    const isPad = cb.getPadMode() && !expanded;
-    padBtn.innerHTML = isPad ? ICONS.dialsToggle : ICONS.padDots;
-    padBtn.setAttribute('aria-label', isPad ? 'Switch to Dials mode' : 'Switch to Pad mode');
-    padBtn.classList.toggle('is-on', isPad);
-    expandBtn.classList.toggle('is-on', expanded);
+    syncAll();
+  });
+
+  // Pointer drag/tap on the live Color Graph switches band or refines target hue
+  let dragMode: 'none' | 'refine' | 'switch' = 'none';
+  let dragStartX = 0;
+  let didRefine = false;
+
+  const hueFromPointer = (e: PointerEvent) => {
+    const r = specBox.getBoundingClientRect();
+    return clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 0.999) * 360;
   };
 
-  const syncSpectrum = () => {
-    if (!specRefs) return;
+  const applyRefinedHue = (rawHue: number, coarse: boolean) => {
+    const clamped = clampHueToChannel(rawHue, activeBand);
+    const cur = cb.getEdits().hsl[activeBand];
+    const hex = hslToHex(clamped, cur.targetSat ?? 0.72, cur.targetLum ?? 0.56);
+    updateChannel({ targetHue: clamped, hex }, coarse);
+    didRefine = true;
+    syncAll();
+  };
+
+  specBox.addEventListener('pointerdown', (e) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    specBox.setPointerCapture(e.pointerId);
+    dragStartX = e.clientX;
+    didRefine = false;
+    const rawHue = hueFromPointer(e);
+    const hitBand = hueToNearestChannel(rawHue);
+    if (hitBand === activeBand) {
+      dragMode = 'refine';
+      applyRefinedHue(rawHue, true);
+    } else {
+      activeBand = hitBand;
+      cb.onActiveChange(activeBand, activeParam);
+      dragMode = 'switch';
+      if (!isChannelAnyModified(cb.getEdits().hsl[hitBand], hitBand)) {
+        applyRefinedHue(rawHue, true);
+      } else {
+        syncAll();
+      }
+    }
+  });
+  specBox.addEventListener('pointermove', (e) => {
+    if (dragMode === 'none') return;
+    const rawHue = hueFromPointer(e);
+    if (dragMode === 'refine') applyRefinedHue(rawHue, true);
+    else if (Math.abs(e.clientX - dragStartX) > 6) {
+      const hitBand = hueToNearestChannel(rawHue);
+      if (hitBand !== activeBand) {
+        activeBand = hitBand;
+        cb.onActiveChange(activeBand, activeParam);
+        syncAll();
+      }
+    }
+  });
+  const endSpec = () => {
+    if (dragMode === 'refine' && didRefine) {
+      const cur = cb.getEdits().hsl[activeBand];
+      updateChannel({ targetHue: cur.targetHue }, false, `${channelSpec(activeBand).label} hue target`);
+    }
+    dragMode = 'none';
+    didRefine = false;
+  };
+  specBox.addEventListener('pointerup', endSpec);
+  specBox.addEventListener('pointercancel', endSpec);
+
+  const syncGraph = () => {
     const e = cb.getEdits();
     const spec = channelSpec(activeBand);
     const cur = e.hsl[activeBand];
@@ -224,19 +323,19 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     const halfWidth = cur.range ?? spec.defaultRange;
     const shiftHue = cur.hue;
     const shiftedHue = (((centerHue + shiftHue * 0.9) % 360) + 360) % 360;
-    const hasShift = isChannelShiftModified(cur);
     const hasCustomTarget = isChannelCustomTarget(cur, activeBand);
-    const hasAnyMod = hasShift || hasCustomTarget || isChannelCustomRange(cur, activeBand);
+    const hasAnyMod = isChannelShiftModified(cur) || hasCustomTarget || isChannelCustomRange(cur, activeBand);
+    const baseHex = getActiveDotHex();
 
     const spans = getWrappedSpans(centerHue, halfWidth);
-    specRefs.spansHost.innerHTML = spans
+    spansHost.innerHTML = spans
       .map(
         (s) =>
-          `<div class="oms-hsl-slice${hasAnyMod ? ' is-point' : ''}" style="left:${s.left.toFixed(2)}%;width:${s.width.toFixed(2)}%;--ch:${spec.hex}"></div>`,
+          `<div class="oms-hsl-slice${hasAnyMod ? ' is-point' : ''}" style="left:${s.left.toFixed(2)}%;width:${s.width.toFixed(2)}%;--ch:${baseHex}"></div>`,
       )
       .join('');
 
-    specRefs.otherDotsHost.innerHTML = HSL_CHANNELS.filter(
+    otherDotsHost.innerHTML = HSL_CHANNELS.filter(
       (c) => c.id !== activeBand && isChannelAnyModified(e.hsl[c.id], c.id),
     )
       .map((c) => {
@@ -246,46 +345,53 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       })
       .join('');
 
-    const baseHex = cur.hex || (hasCustomTarget ? hslToHex(centerHue, 0.72, 0.56) : spec.hex);
-    specRefs.rdSwatch.style.background = baseHex;
-    if (hasShift) {
-      const shSat = clamp((cur.targetSat ?? 0.65) * (1 + cur.saturation / 100), 0.05, 1);
-      const shLum = clamp((cur.targetLum ?? 0.52) + (cur.luminance / 100) * 0.25, 0.16, 0.84);
-      specRefs.rdSwatchAfter.style.background = hslToHex(shiftedHue, shSat, shLum);
-      specRefs.rdSwatchAfter.hidden = false;
-      specRefs.rdText.textContent = `${spec.label} · ${Math.round(centerHue)}° → ${Math.round(shiftedHue)}°`;
-    } else {
-      specRefs.rdSwatchAfter.hidden = true;
-      specRefs.rdText.textContent = hasCustomTarget ? `${spec.label} · ${Math.round(centerHue)}°` : spec.label;
-    }
+    rdDot.style.background = baseHex;
+    rdText.textContent = hasCustomTarget ? `${PLURAL_BAND[activeBand]} ${Math.round(centerHue)}°` : PLURAL_BAND[activeBand];
+    graphResetBtn.hidden = !isChannelAnyModified(cur, activeBand);
 
-    specRefs.marker.hidden = !hasAnyMod;
-    specRefs.marker.style.left = `${(((centerHue % 360) + 360) % 360) / 360 * 100}%`;
-    specRefs.markerShifted.hidden = Math.abs(shiftHue) <= 0.5;
-    specRefs.markerShifted.style.left = `${(shiftedHue / 360) * 100}%`;
+    marker.hidden = false;
+    marker.style.left = `${(((centerHue % 360) + 360) % 360) / 360 * 100}%`;
+    markerShifted.hidden = Math.abs(shiftHue) <= 0.5;
+    markerShifted.style.left = `${(shiftedHue / 360) * 100}%`;
 
     const hist = cb.getHistogram60();
     for (let i = 0; i < 60; i++) {
-      const energy = hist[i] ?? 0.18;
+      const energy = hist[i] ?? 0.2;
       const hueDeg = i * 6 + 3;
       const inBand = angularHueDistance(hueDeg, centerHue) <= halfWidth;
-      specRefs.barEls[i].style.height = `${10 + energy * 86}%`;
-      specRefs.barEls[i].style.backgroundColor = hslToHex(hueDeg, 0.86, inBand ? 0.56 : 0.48);
-      specRefs.barEls[i].style.opacity = String(inBand ? 0.56 + energy * 0.44 : 0.22 + energy * 0.25);
+      barEls[i].style.height = `${16 + energy * 80}%`;
+      barEls[i].style.backgroundColor = hslToHex(hueDeg, 0.82, inBand ? 0.58 : 0.46);
+      barEls[i].style.opacity = String(inBand ? 0.62 + energy * 0.38 : 0.24 + energy * 0.22);
     }
 
-    specRefs.resetBtn.textContent = hasAnyMod ? `Reset ${spec.label}` : 'Reset all';
-    specRefs.resetBtn.hidden = !(hasAnyMod || isHslModified(e));
+    for (const c of HSL_CHANNELS) {
+      const zb = zoneBtns.get(c.id)!;
+      const isAct = c.id === activeBand;
+      const mod = isChannelAnyModified(e.hsl[c.id], c.id);
+      zb.classList.toggle('is-active', isAct);
+      zb.classList.toggle('is-mod', mod);
+      zb.setAttribute('aria-pressed', String(isAct));
+    }
+
+    const isPad = cb.getPadMode() && !proTab;
+    proBackBtn.hidden = !proTab;
+    graphWrap.hidden = proTab === 'wheels';
+    padBtn.hidden = Boolean(proTab);
+    padBtn.innerHTML = isPad ? ICONS.dialsToggle : ICONS.padDots;
+    padBtn.setAttribute('aria-label', isPad ? 'Switch to Dials mode' : 'Switch to Pad mode');
+    padBtn.classList.toggle('is-on', isPad);
+
     rangeWheel?.setValue(cur.range ?? spec.defaultRange);
   };
 
   const syncAll = () => {
-    syncSwatches();
+    syncGraph();
     const cur = cb.getEdits().hsl[activeBand];
     const spec = channelSpec(activeBand);
-    richWheel?.setValue(cur.saturation);
-    lumWheel?.setValue(cur.luminance);
-    hueWheel?.setValue(cur.hue);
+    const activeHex = getActiveDotHex();
+    richWheel?.updateConfig({ value: cur.saturation, dotColor: activeHex });
+    lumWheel?.updateConfig({ value: cur.luminance, dotColor: activeHex });
+    hueWheel?.updateConfig({ value: cur.hue, dotColor: activeHex });
     richWheel?.setActive(activeParam === 'sat');
     lumWheel?.setActive(activeParam === 'lum');
     hueWheel?.setActive(activeParam === 'hue');
@@ -294,18 +400,19 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       padHandle.setHue(cur.targetHue ?? spec.hueDeg);
       padHandle.setValues(cur.saturation, cur.luminance);
     }
-    syncSpectrum();
     wheelsHandle?.syncValues();
   };
 
   const renderPrimary = () => {
     const ch = cb.getEdits().hsl[activeBand];
+    const activeHex = getActiveDotHex();
     const stack = document.createElement('div');
     stack.className = 'oms-hwheel-stack';
 
     richWheel = createHorizontalWheel({
       label: 'Richness',
       icon: ICONS.droplet,
+      dotColor: activeHex,
       min: -100,
       max: 100,
       step: 2,
@@ -314,12 +421,11 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       displayScale: 10,
       tickStep: 2,
       minorTicks: 1,
-      majorPx: 30,
+      majorPx: 36,
       signed: true,
       onFocus: () => {
         activeParam = 'sat';
         cb.onActiveChange(activeBand, activeParam);
-        syncSwatches();
         richWheel?.setActive(true);
         lumWheel?.setActive(false);
         hueWheel?.setActive(false);
@@ -328,19 +434,20 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
         activeParam = 'sat';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ saturation: val }, true);
-        syncSwatches();
+        syncGraph();
       },
       onCommit: (val) => {
         activeParam = 'sat';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ saturation: val }, false, `${channelSpec(activeBand).label} Richness ${fmtTenths(val, 10, true)}`);
-        syncSwatches();
+        syncGraph();
       },
     });
 
     lumWheel = createHorizontalWheel({
       label: 'Brightness',
       icon: ICONS.sunSm,
+      dotColor: activeHex,
       min: -100,
       max: 100,
       step: 2,
@@ -349,7 +456,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       displayScale: 10,
       tickStep: 2,
       minorTicks: 1,
-      majorPx: 30,
+      majorPx: 36,
       signed: true,
       onFocus: () => {
         activeParam = 'lum';
@@ -362,19 +469,20 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
         activeParam = 'lum';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ luminance: val }, true);
-        syncSwatches();
+        syncGraph();
       },
       onCommit: (val) => {
         activeParam = 'lum';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ luminance: val }, false, `${channelSpec(activeBand).label} Brightness ${fmtTenths(val, 10, true)}`);
-        syncSwatches();
+        syncGraph();
       },
     });
 
     hueWheel = createHorizontalWheel({
       label: 'Hue',
       icon: ICONS.huePie,
+      dotColor: activeHex,
       min: -50,
       max: 50,
       step: 1,
@@ -383,7 +491,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       displayScale: 5,
       tickStep: 2,
       minorTicks: 1,
-      majorPx: 30,
+      majorPx: 36,
       signed: true,
       onFocus: () => {
         activeParam = 'hue';
@@ -396,13 +504,13 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
         activeParam = 'hue';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ hue: val }, true);
-        syncSwatches();
+        syncGraph();
       },
       onCommit: (val) => {
         activeParam = 'hue';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ hue: val }, false, `${channelSpec(activeBand).label} Hue ${fmtTenths(val, 5, true)}`);
-        syncSwatches();
+        syncGraph();
       },
     });
 
@@ -410,19 +518,9 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     body.appendChild(stack);
   };
 
-  const renderExpanded = () => {
+  const renderPro = () => {
     const subNav = document.createElement('div');
     subNav.className = 'oms-sub-nav oms-fade-on-scrub';
-    const bSpec = document.createElement('button');
-    bSpec.type = 'button';
-    bSpec.className = `oms-sub-pill${proTab === 'spectrum' ? ' is-active' : ''}`;
-    bSpec.dataset.colourPro = 'spectrum';
-    bSpec.textContent = 'Spectrum & Range';
-    bSpec.addEventListener('click', () => {
-      proTab = 'spectrum';
-      renderBody();
-    });
-
     const bWheels = document.createElement('button');
     bWheels.type = 'button';
     bWheels.className = `oms-sub-pill${proTab === 'wheels' ? ' is-active' : ''}`;
@@ -434,27 +532,17 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       renderBody();
     });
 
-    const resetBtn = document.createElement('button');
-    resetBtn.type = 'button';
-    resetBtn.className = 'oms-preset-chip oms-colour-reset-chip';
-    resetBtn.hidden = true;
-    resetBtn.addEventListener('click', () => {
-      const e = cb.getEdits();
-      const spec = channelSpec(activeBand);
-      if (isChannelAnyModified(e.hsl[activeBand], activeBand)) {
-        cb.onPatch(
-          { hsl: { ...e.hsl, [activeBand]: { hue: 0, saturation: 0, luminance: 0 } } },
-          false,
-          `Reset ${spec.label}`,
-        );
-      } else {
-        cb.onPatch({ hsl: createDefaultHsl(), pointColor: createDefaultPointColor() }, false, 'Reset colour');
-      }
-      syncAll();
+    const bRange = document.createElement('button');
+    bRange.type = 'button';
+    bRange.className = `oms-sub-pill${proTab === 'spectrum' ? ' is-active' : ''}`;
+    bRange.dataset.colourPro = 'spectrum';
+    bRange.textContent = 'Hue Range';
+    bRange.addEventListener('click', () => {
+      proTab = 'spectrum';
+      renderBody();
     });
 
-    subNav.append(bSpec, bWheels);
-    if (proTab === 'spectrum') subNav.appendChild(resetBtn);
+    subNav.append(bWheels, bRange);
     body.appendChild(subNav);
 
     if (proTab === 'wheels') {
@@ -463,119 +551,11 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       return;
     }
 
-    const specBox = document.createElement('div');
-    specBox.className = 'oms-hsl-spectrum oms-fade-on-scrub';
-    specBox.setAttribute('role', 'slider');
-    specBox.setAttribute('aria-label', 'Image hue spectrum histogram');
-    specBox.tabIndex = 0;
-
-    const hl1 = document.createElement('span');
-    hl1.className = 'oms-hsl-hairline is-1';
-    const hl2 = document.createElement('span');
-    hl2.className = 'oms-hsl-hairline is-2';
-    const spansHost = document.createElement('div');
-    spansHost.className = 'oms-hsl-spans';
-    const otherDotsHost = document.createElement('div');
-    otherDotsHost.className = 'oms-hsl-other-dots';
-
-    const readout = document.createElement('div');
-    readout.className = 'oms-hsl-readout tabular-nums';
-    const rdPair = document.createElement('span');
-    rdPair.className = 'oms-hsl-rd-pair';
-    const rdSwatch = document.createElement('i');
-    rdSwatch.className = 'oms-hsl-rd-swatch';
-    const rdSwatchAfter = document.createElement('i');
-    rdSwatchAfter.className = 'oms-hsl-rd-swatch';
-    rdSwatchAfter.hidden = true;
-    rdPair.append(rdSwatch, rdSwatchAfter);
-    const rdText = document.createElement('span');
-    readout.append(rdPair, rdText);
-
-    const marker = document.createElement('span');
-    marker.className = 'oms-hsl-marker';
-    const markerShifted = document.createElement('span');
-    markerShifted.className = 'oms-hsl-marker is-shifted';
-    markerShifted.hidden = true;
-
-    const barsWrap = document.createElement('div');
-    barsWrap.className = 'oms-hsl-bars';
-    const barEls: HTMLSpanElement[] = [];
-    for (let i = 0; i < 60; i++) {
-      const b = document.createElement('span');
-      b.className = 'oms-hsl-bar';
-      barsWrap.appendChild(b);
-      barEls.push(b);
-    }
-
-    specBox.append(hl1, hl2, spansHost, readout, barsWrap, marker, markerShifted, otherDotsHost);
-    specRefs = { spansHost, otherDotsHost, rdSwatch, rdSwatchAfter, rdText, marker, markerShifted, barEls, resetBtn };
-
-    let dragMode: 'none' | 'refine' | 'switch' = 'none';
-    let dragStartX = 0;
-    let didRefine = false;
-
-    const hueFromPointer = (e: PointerEvent) => {
-      const r = specBox.getBoundingClientRect();
-      return clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 0.999) * 360;
-    };
-
-    const applyRefinedHue = (rawHue: number, coarse: boolean) => {
-      const clamped = clampHueToChannel(rawHue, activeBand);
-      const cur = cb.getEdits().hsl[activeBand];
-      const hex = hslToHex(clamped, cur.targetSat ?? 0.72, cur.targetLum ?? 0.56);
-      updateChannel({ targetHue: clamped, hex }, coarse);
-      didRefine = true;
-      syncAll();
-    };
-
-    specBox.addEventListener('pointerdown', (e) => {
-      specBox.setPointerCapture(e.pointerId);
-      dragStartX = e.clientX;
-      didRefine = false;
-      const rawHue = hueFromPointer(e);
-      const hitBand = hueToNearestChannel(rawHue);
-      if (hitBand === activeBand) {
-        dragMode = 'refine';
-        applyRefinedHue(rawHue, true);
-      } else {
-        activeBand = hitBand;
-        cb.onActiveChange(activeBand, activeParam);
-        dragMode = 'switch';
-        if (!isChannelAnyModified(cb.getEdits().hsl[hitBand], hitBand)) {
-          applyRefinedHue(rawHue, true);
-        } else {
-          syncAll();
-        }
-      }
-    });
-    specBox.addEventListener('pointermove', (e) => {
-      if (dragMode === 'none') return;
-      const rawHue = hueFromPointer(e);
-      if (dragMode === 'refine') applyRefinedHue(rawHue, true);
-      else if (Math.abs(e.clientX - dragStartX) > 6) {
-        const hitBand = hueToNearestChannel(rawHue);
-        if (hitBand !== activeBand) {
-          activeBand = hitBand;
-          cb.onActiveChange(activeBand, activeParam);
-          syncAll();
-        }
-      }
-    });
-    const endSpec = () => {
-      if (dragMode === 'refine' && didRefine) {
-        const cur = cb.getEdits().hsl[activeBand];
-        updateChannel({ targetHue: cur.targetHue }, false, `${channelSpec(activeBand).label} hue target`);
-      }
-      dragMode = 'none';
-      didRefine = false;
-    };
-    specBox.addEventListener('pointerup', endSpec);
-    specBox.addEventListener('pointercancel', endSpec);
-
     const spec = channelSpec(activeBand);
     rangeWheel = createHorizontalWheel({
       label: 'Range',
       icon: ICONS.sliders,
+      dotColor: getActiveDotHex(),
       min: 14,
       max: 60,
       step: 1,
@@ -584,34 +564,20 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       displayScale: 10,
       tickStep: 1,
       minorTicks: 0,
-      majorPx: 28,
+      majorPx: 36,
       signed: false,
       format: (v) => `${Math.round(v)}°`,
       formatTick: (dv) => `${Math.round(dv * 10)}°`,
       onInput: (val) => {
         updateChannel({ range: val }, true);
-        syncSpectrum();
+        syncGraph();
       },
       onCommit: (val) => {
         updateChannel({ range: val }, false, `${channelSpec(activeBand).label} range ${Math.round(val)}°`);
-        syncSpectrum();
+        syncGraph();
       },
     });
-
-    body.append(specBox, rangeWheel.el);
-    syncSpectrum();
-  };
-
-  const disposeBody = () => {
-    padHandle?.dispose();
-    padHandle = null;
-    richWheel = null;
-    lumWheel = null;
-    hueWheel = null;
-    rangeWheel = null;
-    wheelsHandle = null;
-    specRefs = null;
-    body.innerHTML = '';
+    body.appendChild(rangeWheel.el);
   };
 
   const renderPad = () => {
@@ -645,7 +611,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
         activeParam = dominant === 'x' ? 'sat' : 'lum';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ saturation: sat, luminance: lum }, true);
-        syncSwatches();
+        syncGraph();
       },
       onCommit: (sat, lum) => {
         updateChannel(
@@ -653,30 +619,40 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
           false,
           `${channelSpec(activeBand).label} ${fmtTenths(sat, 10, true)} / ${fmtTenths(lum, 10, true)}`,
         );
-        syncSwatches();
+        syncGraph();
       },
     });
     body.appendChild(padHandle.el);
   };
 
+  const disposeBody = () => {
+    padHandle?.dispose();
+    padHandle = null;
+    richWheel = null;
+    lumWheel = null;
+    hueWheel = null;
+    rangeWheel = null;
+    wheelsHandle = null;
+    body.innerHTML = '';
+  };
+
   const renderBody = () => {
     disposeBody();
-    topRow.classList.toggle('is-wheels-mode', expanded && proTab === 'wheels');
-    if (expanded) renderExpanded();
+    topRow.classList.toggle('is-pro-mode', Boolean(proTab));
+    if (proTab) renderPro();
     else if (cb.getPadMode()) renderPad();
     else renderPrimary();
     syncAll();
   };
 
-  padBtn.addEventListener('click', () => {
-    if (expanded) expanded = false;
-    cb.onTogglePadMode();
+  proBackBtn.addEventListener('click', () => {
+    proTab = null;
     renderBody();
   });
 
-  expandBtn.addEventListener('click', () => {
-    if (cb.getPadMode()) cb.onTogglePadMode();
-    expanded = !expanded;
+  padBtn.addEventListener('click', () => {
+    if (proTab) proTab = null;
+    cb.onTogglePadMode();
     renderBody();
   });
 
@@ -688,6 +664,10 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       activeBand = bandId;
       cb.onActiveChange(activeBand, activeParam);
       syncAll();
+    },
+    setProMode(tab: ColourProTab | null) {
+      proTab = tab;
+      renderBody();
     },
     syncValues: syncAll,
     dispose: disposeBody,

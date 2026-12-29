@@ -892,9 +892,25 @@ export function createPhotoCanvas(
           sampleColorFromEdited(nx, ny);
           return;
         }
-        if (lastState.tapToCreateSpot && !lastState.isMaskMode && source) {
-          cb.onTapCreateSpot?.(nx, ny);
-          return;
+        if (lastState.tapToCreateSpot && source) {
+          if (!lastState.isMaskMode) {
+            cb.onTapCreateSpot?.(nx, ny);
+            return;
+          }
+          const sel = lastState.selectedMaskId
+            ? cb.getEdits().masks.find((m) => m.id === lastState.selectedMaskId)
+            : undefined;
+          const outsideSel =
+            !sel ||
+            sel.type !== 'radial' ||
+            Math.hypot(
+              (nx - sel.x) / Math.max(0.01, sel.radiusX),
+              (ny - sel.y) / Math.max(0.01, sel.radiusY),
+            ) > 0.92;
+          if (outsideSel) {
+            cb.onTapCreateSpot?.(nx, ny);
+            return;
+          }
         }
       }
     }

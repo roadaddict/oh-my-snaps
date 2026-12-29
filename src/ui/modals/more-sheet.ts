@@ -12,6 +12,7 @@ export interface MoreSheetCallbacks {
   onToggleHistogram: () => void;
   onToggleFavourite: () => void;
   onOpenStyles: () => void;
+  onOpenProTool: (tool: 'curves' | 'heal' | 'tone' | 'wheels' | 'lab') => void;
   onImportPreset: () => void;
   onOpenColorCopy: () => void;
   onOpenHistory: () => void;
@@ -43,6 +44,25 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
       <h2 class="font-display">Options</h2>
       <button type="button" class="oms-icon-circle" data-close aria-label="Close options">${ICONS.x}</button>
     </div>
+    <div class="oms-more-section-lbl">Pro tools</div>
+    <div class="oms-more-list">
+      <button type="button" class="oms-more-row" data-act="pro-curves">
+        <span class="oms-more-row-l"><span class="oms-accent-ic">${ICONS.curve}</span><span>Tone Curves</span></span>
+      </button>
+      <button type="button" class="oms-more-row" data-act="pro-heal">
+        <span class="oms-more-row-l"><span class="oms-accent-ic">${ICONS.heal}</span><span>Spot Heal</span></span>
+      </button>
+      <button type="button" class="oms-more-row" data-act="pro-tone">
+        <span class="oms-more-row-l"><span class="oms-accent-ic">${ICONS.sliders}</span><span>Tone &amp; Detail</span></span>
+      </button>
+      <button type="button" class="oms-more-row" data-act="pro-wheels">
+        <span class="oms-more-row-l"><span class="oms-accent-ic">${ICONS.disc}</span><span>Color Wheels &amp; Range</span></span>
+      </button>
+      <button type="button" class="oms-more-row" data-act="pro-lab">
+        <span class="oms-more-row-l"><span class="oms-accent-ic">${ICONS.filmFrame}</span><span>Film Chemistry</span></span>
+      </button>
+    </div>
+    <div class="oms-more-section-lbl">Frame</div>
     <div class="oms-more-list">
       <button type="button" class="oms-more-row" data-act="fav">
         <span class="oms-more-row-l"><span class="${cb.photo.favourite ? 'oms-accent-ic' : ''}">${cb.photo.favourite ? ICONS.heartFill : ICONS.heart}</span><span>${cb.photo.favourite ? 'Remove from favourites' : 'Add to favourites'}</span></span>
@@ -101,6 +121,11 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
     if (!act) return;
     ov.remove();
     switch (act) {
+      case 'pro-curves': cb.onOpenProTool('curves'); break;
+      case 'pro-heal': cb.onOpenProTool('heal'); break;
+      case 'pro-tone': cb.onOpenProTool('tone'); break;
+      case 'pro-wheels': cb.onOpenProTool('wheels'); break;
+      case 'pro-lab': cb.onOpenProTool('lab'); break;
       case 'fav': cb.onToggleFavourite(); break;
       case 'histogram': cb.onToggleHistogram(); break;
       case 'styles': cb.onOpenStyles(); break;
