@@ -63,7 +63,7 @@ function isModified(val: number, def: number, step: number): boolean {
 
 /**
  * Braun/Leica-inspired vertical cylindrical scroll drum used across Fix and Effects.
- * Higher values sit toward the top; dragging UP increases value, double-tap resets.
+ * Higher values sit toward the top; dragging DOWN rolls higher values under the center needle, double-tap resets.
  */
 export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandle {
   let cfg: TactileDialConfig = { ...initial };
@@ -224,9 +224,9 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   track.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     const dy = e.clientY - startY;
-    // Higher numbers sit at top; drag UP (negative dy) increases value naturally.
+    // Physical drum motion: higher numbers sit at top, so dragging DOWN (positive dy) rolls the drum down and increases value.
     const unitsPerPx = (tickStep * dispScale) / majorPx;
-    const raw = startVal - dy * unitsPerPx * 0.72;
+    const raw = startVal + dy * unitsPerPx * 0.72;
     const next = snapValue(raw, cfg.min, cfg.max, cfg.step);
     if (Math.abs(next - value) < 1e-5) return;
     const prevSide = Math.sign(value - cfg.defaultValue);
@@ -497,9 +497,9 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   hit.addEventListener('pointermove', (e) => {
     if (!dragging) return;
     const dx = e.clientX - startX;
-    // Direct intuitive slider motion: drag RIGHT increases value.
+    // Physical barrel motion: higher numbers sit to the right, so dragging LEFT (negative dx) rolls the wheel left and increases value.
     const unitsPerPx = (tickStep * dispScale) / majorPx;
-    const raw = startVal + dx * unitsPerPx * 0.9;
+    const raw = startVal - dx * unitsPerPx * 0.9;
     const next = snapValue(raw, cfg.min, cfg.max, cfg.step);
     if (Math.abs(next - value) < 1e-5) return;
     const prevSide = Math.sign(value - cfg.defaultValue);

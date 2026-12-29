@@ -190,7 +190,7 @@ async function run() {
     assert.ok(strBox, 'Strength horizontal wheel track missing');
     await mp.mouse.move(strBox.x + strBox.width * 0.5, strBox.y + strBox.height * 0.5);
     await mp.mouse.down();
-    await mp.mouse.move(strBox.x + strBox.width * 0.5 - 45, strBox.y + strBox.height * 0.5, { steps: 6 });
+    await mp.mouse.move(strBox.x + strBox.width * 0.5 + 45, strBox.y + strBox.height * 0.5, { steps: 6 });
     await mp.waitForTimeout(320);
     const strDragBorder = await mp.evaluate(() => getComputedStyle(document.querySelector('.oms-film-strength-row .oms-hwheel-track')).borderTopColor);
     assert.ok(/,\s*0\)$/.test(strDragBorder), `Expected transparent border on active Strength wheel, got ${strDragBorder}`);
@@ -250,7 +250,7 @@ async function run() {
     await mp.click('.oms-auto-btn');
     await mp.waitForTimeout(300);
     assert.equal(await mp.locator('.oms-auto-btn.is-on').count(), 1, 'Auto button should highlight after click');
-    await dragVerticalDrum(mp, '[data-fix-key="light"]', -35);
+    await dragVerticalDrum(mp, '[data-fix-key="light"]', 35);
 
     // Fix → ••• More → Tone Curves (HiDPI canvas) & return via ← Fix
     await mp.click('[data-tb="more"]');
@@ -310,7 +310,7 @@ async function run() {
     await mp.waitForSelector('.oms-mask-pin.is-radial');
     await mp.waitForSelector('.oms-spot-pill');
     assert.equal(await mp.locator('.oms-fix-panel .oms-vdrum').count(), 6, 'Fix Spot mode must show 6 vertical drums');
-    await dragVerticalDrum(mp, '[data-fix-key="light"]', -45);
+    await dragVerticalDrum(mp, '[data-fix-key="light"]', 45);
     await mp.waitForTimeout(250);
     const pillTxt = await mp.locator('.oms-spot-pill').textContent();
     assert.ok(/^Light \+\d+\.\d$/.test(pillTxt || ''), `Expected spot pill "Light +X.X", got "${pillTxt}"`);
@@ -363,14 +363,14 @@ async function run() {
     await mp.waitForSelector('.oms-effects-panel .oms-vdrum');
     assert.equal(await mp.locator('.oms-effects-panel .oms-vdrum').count(), 5, 'Film must show 5 primary vertical drums');
     assert.equal(await mp.locator('[data-expand]').count(), 0, 'Film must not render [data-expand] button');
-    await dragVerticalDrum(mp, '[data-effect-key="halation"]', -48);
+    await dragVerticalDrum(mp, '[data-effect-key="halation"]', 48);
 
     // Hold drag on Grain drum to verify gorgeous 0.24 dim fade matching image_10.png
     const grainBox = await mp.locator('[data-effect-key="grain"] .oms-vdrum-track').boundingBox();
     assert.ok(grainBox, 'Grain vertical drum track missing');
     await mp.mouse.move(grainBox.x + grainBox.width * 0.5, grainBox.y + grainBox.height * 0.5);
     await mp.mouse.down();
-    await mp.mouse.move(grainBox.x + grainBox.width * 0.5, grainBox.y + grainBox.height * 0.5 - 40, { steps: 6 });
+    await mp.mouse.move(grainBox.x + grainBox.width * 0.5, grainBox.y + grainBox.height * 0.5 + 40, { steps: 6 });
     await mp.waitForTimeout(320);
     const navOpacity = await mp.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.oms-toolbar-nav')).opacity));
     const grainDragBorder = await mp.evaluate(() => getComputedStyle(document.querySelector('[data-effect-key="grain"] .oms-vdrum-track')).borderTopColor);
@@ -461,7 +461,9 @@ async function run() {
     const cBox = await mp.locator('.oms-stage-canvas').boundingBox();
     await mp.mouse.click(cBox.x + cBox.width * 0.45, cBox.y + cBox.height * 0.45);
     await mp.waitForSelector('.oms-color-dot-marker');
-    await dragHorizontalWheel(mp, '.oms-colour-panel .oms-hwheel:first-child', 48);
+    await dragHorizontalWheel(mp, '.oms-colour-panel .oms-hwheel:first-child', -48);
+    const richVal = await mp.locator('.oms-colour-panel .oms-hwheel:first-child .oms-hwheel-val').textContent();
+    assert.ok(Number(richVal) > 0, `Dragging horizontal wheel LEFT must increase value, got "${richVal}"`);
     await maybeShot(mp, 'revamp_mobile_colour.png');
 
     // Colour 2D Pad mode (C Colour): magenta → "Pinks", Richer × Deeper + live sample pill
@@ -620,7 +622,7 @@ async function run() {
 
     await dp.click('[data-fix-mode="spot"]');
     await dp.waitForSelector('.oms-mask-pin.is-radial');
-    await dragVerticalDrum(dp, '[data-fix-key="light"]', -48);
+    await dragVerticalDrum(dp, '[data-fix-key="light"]', 48);
     await maybeShot(dp, 'revamp_desktop_fix_spot.png');
 
     assert.deepEqual(dErrors, [], `Desktop console/page errors:\n${dErrors.join('\n')}`);
