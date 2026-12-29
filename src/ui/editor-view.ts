@@ -131,7 +131,7 @@ export function mountEditorView(
       <button type="button" class="oms-top-ic" data-tb="redo" aria-label="Redo">${ICONS.redo}</button>
       <button type="button" class="oms-top-ic" data-tb="split" aria-label="Split compare">${ICONS.split}</button>
       <button type="button" class="oms-top-ic" data-tb="more" aria-label="More options">${ICONS.more}</button>
-      <button type="button" class="oms-export-pill" data-tb="export">Save</button>
+      <button type="button" class="oms-export-pill" data-tb="export">Share</button>
     </div>`;
 
   const workspace = document.createElement('div');

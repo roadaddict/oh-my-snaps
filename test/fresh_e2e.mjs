@@ -142,13 +142,13 @@ async function run() {
     await mp.waitForFunction(() => document.querySelectorAll('.oms-look-card.is-ready').length >= 4, null, { timeout: 15000 });
     await mp.waitForTimeout(400);
 
-    // Unified modeless topbar (Back left; Undo, Redo, Compare, More, Save right; Redo disabled initially for zero-shift)
+    // Unified modeless topbar (Back left; Undo, Redo, Compare, More, Share right; Redo disabled initially for zero-shift)
     const mTabs = await mp.evaluate(() => Array.from(document.querySelectorAll('.oms-nav-btn')).map((b) => b.dataset.tab));
     const mLabels = await mp.evaluate(() => Array.from(document.querySelectorAll('.oms-nav-btn .oms-nav-lbl')).map((s) => s.textContent?.trim()));
     assert.deepEqual(mTabs, ['film', 'effects', 'fix', 'colour', 'crop'], `Unexpected mobile tabs: ${JSON.stringify(mTabs)}`);
     assert.deepEqual(mLabels, ['Looks', 'Film', 'Fix', 'Colour', 'Crop'], `Unexpected mobile tab labels: ${JSON.stringify(mLabels)}`);
     assert.equal(await mp.locator('[data-expand]').count(), 0, 'Looks must not render [data-expand] button');
-    assert.equal(await mp.locator('[data-tb="export"]').textContent(), 'Save', 'Primary export button should be labeled Save');
+    assert.equal(await mp.locator('[data-tb="export"]').textContent(), 'Share', 'Primary export button should be labeled Share');
     assert.equal(await mp.locator('[data-tb="redo"]:visible:disabled').count(), 1, 'Redo button should stay mounted and disabled when nothing to redo');
 
     // Safe unzoomed framing + borderless glass top/bottom
@@ -482,7 +482,7 @@ async function run() {
     }, beforeStraighten, { polling: 1000, timeout: 30000 });
     await maybeShot(mp, 'revamp_mobile_crop.png');
 
-    // Open More sheet (Histogram toggle lives inside MoreSheet) & Export ("Save") sheet
+    // Open More sheet (Histogram toggle lives inside MoreSheet) & Export ("Share") sheet
     await mp.click('[data-tb="more"]');
     await mp.waitForSelector('[data-act="histogram"]');
     await mp.click('[data-act="histogram"]');
