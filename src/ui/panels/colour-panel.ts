@@ -284,11 +284,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       activeBand = hitBand;
       cb.onActiveChange(activeBand, activeParam);
       dragMode = 'switch';
-      if (!isChannelAnyModified(cb.getEdits().hsl[hitBand], hitBand)) {
-        applyRefinedHue(rawHue, true);
-      } else {
-        syncAll();
-      }
+      syncAll();
     }
   });
   specBox.addEventListener('pointermove', (e) => {

@@ -37,6 +37,7 @@ export interface LooksPanelCallbacks {
   onStrengthCommit: (look: FilmLook, val: number) => void;
   onDreamyInput: (val: number) => void;
   onDreamyCommit: (val: number) => void;
+  onPadCommit?: (look: FilmLook, strength: number, dreamy: number) => void;
   onImportPreset: () => void;
   onSaveRecipe: (name: string) => void;
   onToggleFavouriteLook: (id: string) => void;
@@ -309,8 +310,12 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
         },
         onCommit: (strength, dreamy) => {
           const curLook = getLookById(cb.getEdits().lookId, cb.getUserLooks());
-          cb.onStrengthCommit(curLook, strength);
-          cb.onDreamyCommit(dreamy);
+          if (cb.onPadCommit) {
+            cb.onPadCommit(curLook, strength, dreamy);
+          } else {
+            cb.onStrengthCommit(curLook, strength);
+            cb.onDreamyCommit(dreamy);
+          }
         },
       });
       padHost.appendChild(padHandle.el);

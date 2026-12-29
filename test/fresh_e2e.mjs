@@ -484,6 +484,10 @@ async function run() {
     await mp.waitForSelector('[data-act="reset"]');
     await mp.click('[data-act="reset"]');
     await mp.waitForTimeout(250);
+    assert.equal(await mp.locator('[data-tb="undo"]:disabled').count(), 1, 'Undo must be disabled immediately after Reset all edits');
+    assert.equal(await mp.locator('[data-tb="redo"]:disabled').count(), 1, 'Redo must be disabled immediately after Reset all edits');
+    assert.equal(await mp.locator('.oms-nav-btn.has-edit').count(), 0, 'Reset all edits must clear every tab edit indicator');
+
     await mp.click('[data-tab="film"]');
     await mp.click('[data-look-cat="dehancer"]');
     await mp.waitForSelector('[data-look-id="dehancer-trix-400"]');
@@ -502,6 +506,14 @@ async function run() {
       }
       return maxDiff === 0;
     }, null, { polling: 300, timeout: 15000 });
+
+    // Undo back to Original must disable Undo and clear all edit indicators, then Redo restores edits
+    await mp.click('[data-tb="undo"]');
+    await mp.waitForTimeout(150);
+    assert.equal(await mp.locator('[data-tb="undo"]:disabled').count(), 1, 'Undo to start must disable Undo button');
+    assert.equal(await mp.locator('.oms-nav-btn.has-edit').count(), 0, 'Undo to start must leave zero modified tab dots');
+    await mp.click('[data-tb="redo"]');
+    await mp.waitForTimeout(200);
 
     // History persistence across Gallery switch & full reload
     await mp.click('[data-tb="back"]');

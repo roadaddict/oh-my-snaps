@@ -492,3 +492,52 @@ test('autoEnhanceParams returns valid finite adjustments for dark and bright fra
   assert.ok(dark.exp > bright.exp, `Expected dark frame exp (${dark.exp}) > bright frame exp (${bright.exp})`);
 });
 
+test('pushHistory preserves unedited Original root at index 0 past 80 entries', () => {
+  const def = createDefaultEditState(1200, 800);
+  let h = createHistory(def);
+  for (let i = 1; i <= 95; i++) {
+    h = pushHistory(h, { ...def, exposure: Number(((i % 19) * 0.05).toFixed(2)), contrast: i }, `Edit ${i}`);
+  }
+  assert.equal(h.entries.length, 80);
+  assert.equal(h.index, 79);
+  assert.equal(h.entries[0].label, 'Original');
+  assert.equal(isEditModified(h.entries[0].state), false);
+  while (h.index > 0) h = undoHistory(h);
+  assert.equal(h.index, 0);
+  assert.equal(isEditModified(getPresentState(h)), false);
+});
+
+test('hydrateHistory heals modified root entries and pins Original during >80 trim', () => {
+  const def = createDefaultEditState(1200, 800);
+  const edited = { ...def, exposure: 0.6, contrast: 20 };
+
+  // Single modified entry masquerading as Original
+  const singleCorrupt = { entries: [{ label: 'Original', state: edited, ts: 100 }], index: 0 };
+  const healedSingle = hydrateHistory(singleCorrupt, edited, 1200, 800);
+  assert.equal(healedSingle.entries.length, 2);
+  assert.equal(healedSingle.index, 1);
+  assert.equal(healedSingle.entries[0].label, 'Original');
+  assert.equal(isEditModified(healedSingle.entries[0].state), false);
+  assert.equal(healedSingle.entries[1].label, 'Previous edits');
+  assert.equal(isEditModified(getPresentState(undoHistory(healedSingle))), false);
+
+  // Truncated multi-entry history (>80) whose root is already modified and active index is mid-stack
+  const bigEntries = Array.from({ length: 90 }, (_, i) => ({
+    label: `Step ${i + 1}`,
+    state: { ...def, contrast: i + 1 },
+    ts: 200 + i,
+  }));
+  const midIdx = 45;
+  const healedBig = hydrateHistory({ entries: bigEntries, index: midIdx }, bigEntries[midIdx].state, 1200, 800);
+  assert.equal(healedBig.entries.length, 80);
+  assert.equal(healedBig.entries[0].label, 'Original');
+  assert.equal(isEditModified(healedBig.entries[0].state), false);
+  assert.equal(getPresentState(healedBig).contrast, bigEntries[midIdx].state.contrast);
+});
+
+test('isEditModified detects non-default grainSize edits', () => {
+  const def = createDefaultEditState(1200, 800);
+  assert.equal(isEditModified(def), false);
+  assert.equal(isEditModified({ ...def, grainSize: 2.2 }), true);
+  assert.equal(isEditModified({ ...def, grainSize: 1.52 }), false);
+});

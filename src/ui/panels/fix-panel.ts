@@ -474,12 +474,14 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         minorTicks: spec.minorTicks,
         majorPx: 19,
         onFocus: () => {
-          cb.onStateChange({ activeParamKey: spec.key }, isSpot);
+          const spotNow = cb.getState().mode === 'spot';
+          cb.onStateChange({ activeParamKey: spec.key }, spotNow);
           primaryDrums.forEach((d) => d.handle.setActive(d.spec.key === spec.key));
         },
         onInput: (val) => {
+          const spotNow = cb.getState().mode === 'spot';
           cb.onStateChange({ activeParamKey: spec.key }, false);
-          if (isSpot) {
+          if (spotNow) {
             const curMask = getSelectedMask();
             if (!curMask) return;
             cb.onPatch({
@@ -494,8 +496,9 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
           syncHeader();
         },
         onCommit: (val) => {
+          const spotNow = cb.getState().mode === 'spot';
           const disp = fmtTenths(val, spec.displayScale, true);
-          if (isSpot) {
+          if (spotNow) {
             const curMask = getSelectedMask();
             if (!curMask) return;
             cb.onPatch(
@@ -845,9 +848,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         posLabel: 'Brighter',
       },
       onInput: (nextTemp, nextExp, dominant) => {
+        const spotNow = cb.getState().mode === 'spot';
         const nextKey: FixDrumKey = dominant === 'x' ? 'warmth' : 'light';
         cb.onStateChange({ activeParamKey: nextKey }, false);
-        if (isSpot) {
+        if (spotNow) {
           const curMask = getSelectedMask();
           if (!curMask) return;
           cb.onPatch({
@@ -862,9 +866,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         syncHeader();
       },
       onCommit: (nextTemp, nextExp) => {
+        const spotNow = cb.getState().mode === 'spot';
         const expDisp = fmtTenths(nextExp, 0.2, true);
         const tempDisp = fmtTenths(nextTemp, 10, true);
-        if (isSpot) {
+        if (spotNow) {
           const curMask = getSelectedMask();
           if (!curMask) return;
           cb.onPatch(

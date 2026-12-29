@@ -4,6 +4,7 @@ import {
   cloneEditState,
   cloneHistory,
   createDefaultEditState,
+  createHistory,
   getOrientedDimensions,
   getPresentState,
   hueToNearestChannel,
@@ -370,15 +371,18 @@ export function mountEditorView(
   container.innerHTML = '';
   container.appendChild(root);
 
+  const flushSave = () => {
+    clearTimeout(saveTimer);
+    const editsSnap = cloneEditState(workingEdits);
+    const histSnap = cloneHistory(history);
+    photo.edits = editsSnap;
+    photo.history = histSnap;
+    void cb.onSaveEdits(photo.id, editsSnap, histSnap);
+  };
+
   const scheduleSave = () => {
     clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(() => {
-      const editsSnap = cloneEditState(workingEdits);
-      const histSnap = cloneHistory(history);
-      photo.edits = editsSnap;
-      photo.history = histSnap;
-      void cb.onSaveEdits(photo.id, editsSnap, histSnap);
-    }, 220);
+    saveTimer = window.setTimeout(flushSave, 220);
   };
 
   const commitEdits = (label: string, next: EditState = workingEdits) => {
@@ -439,6 +443,18 @@ export function mountEditorView(
     onDreamyCommit: (val: number) => {
       workingEdits = { ...workingEdits, halation: Math.round(val), bloom: Math.round(val * 0.65) };
       commitEdits(`Dreamy ${(val / 10).toFixed(1)}`, workingEdits);
+      effectsHandle?.syncValues();
+      desktopLooksHandle?.syncSelection();
+      mobileLooksHandle?.syncSelection();
+    },
+    onPadCommit: (look: FilmLook, strength: number, dreamy: number) => {
+      workingEdits = {
+        ...workingEdits,
+        lookStrength: strength,
+        halation: Math.round(dreamy),
+        bloom: Math.round(dreamy * 0.65),
+      };
+      commitEdits(`${look.shortName} ${(strength / 10).toFixed(1)}`, workingEdits);
       effectsHandle?.syncValues();
       desktopLooksHandle?.syncSelection();
       mobileLooksHandle?.syncSelection();
@@ -806,12 +822,17 @@ export function mountEditorView(
     const undoneLabel = history.entries[history.index].label;
     history = undoHistory(history);
     workingEdits = cloneEditState(getPresentState(history));
-    if (fixState.selectedMaskId && !workingEdits.masks.some((m) => m.id === fixState.selectedMaskId)) {
-      fixState = { ...fixState, selectedMaskId: workingEdits.masks[0]?.id ?? null, mode: workingEdits.masks.length ? 'spot' : 'whole' };
+    if (workingEdits.masks.length === 0) {
+      fixState = { ...fixState, selectedMaskId: null, mode: 'whole', showMaskOverlay: false, autoAppliedSnapshot: null };
+    } else if (fixState.selectedMaskId && !workingEdits.masks.some((m) => m.id === fixState.selectedMaskId)) {
+      fixState = { ...fixState, selectedMaskId: workingEdits.masks[0].id, autoAppliedSnapshot: null };
+    } else {
+      fixState = { ...fixState, autoAppliedSnapshot: null };
     }
+    if (!isHslModified(workingEdits)) colorMarkerPos = null;
     syncAllAfterEdit();
     renderStage(false);
-    scheduleSave();
+    flushSave();
     showHistoryPill('undo', undoneLabel);
   };
 
@@ -820,12 +841,17 @@ export function mountEditorView(
     history = redoHistory(history);
     const redoneLabel = history.entries[history.index].label;
     workingEdits = cloneEditState(getPresentState(history));
-    if (fixState.selectedMaskId && !workingEdits.masks.some((m) => m.id === fixState.selectedMaskId)) {
-      fixState = { ...fixState, selectedMaskId: workingEdits.masks[0]?.id ?? null };
+    if (workingEdits.masks.length === 0) {
+      fixState = { ...fixState, selectedMaskId: null, mode: 'whole', showMaskOverlay: false, autoAppliedSnapshot: null };
+    } else if (fixState.selectedMaskId && !workingEdits.masks.some((m) => m.id === fixState.selectedMaskId)) {
+      fixState = { ...fixState, selectedMaskId: workingEdits.masks[0].id, autoAppliedSnapshot: null };
+    } else {
+      fixState = { ...fixState, autoAppliedSnapshot: null };
     }
+    if (!isHslModified(workingEdits)) colorMarkerPos = null;
     syncAllAfterEdit();
     renderStage(false);
-    scheduleSave();
+    flushSave();
     showHistoryPill('redo', redoneLabel);
   };
 
@@ -936,10 +962,23 @@ export function mountEditorView(
         },
         onResetAll: () => {
           const fresh = createDefaultEditState(photo.width, photo.height);
-          fixState = { ...fixState, mode: 'whole', selectedMaskId: null, showMaskOverlay: false, autoAppliedSnapshot: null };
-          commitEdits('Reset all edits', fresh);
+          workingEdits = cloneEditState(fresh);
+          history = createHistory(fresh);
+          colorMarkerPos = null;
+          pendingEffectsPro = false;
+          pendingColourPro = null;
+          fixState = {
+            ...fixState,
+            mode: 'whole',
+            expanded: false,
+            selectedMaskId: null,
+            showMaskOverlay: false,
+            autoAppliedSnapshot: null,
+          };
+          renderToolPanel();
           syncAllAfterEdit();
           renderStage(false);
+          flushSave();
           cb.onNotify('Reset all edits');
         },
         onExportBackup: () => void cb.onExportBackup(),

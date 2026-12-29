@@ -305,7 +305,7 @@ export function countActiveEdits(edits: EditState): number {
   let n = 0;
   if (edits.lookId !== 'original') n++;
   if (edits.printMedium !== 'auto') n++;
-  if (edits.pushPull || edits.filmDensity || edits.filmCompression || edits.halation || edits.bloom || edits.grain || edits.fade || edits.vignette || edits.lightLeak) n++;
+  if (edits.pushPull || edits.filmDensity || edits.filmCompression || edits.halation || edits.bloom || edits.grain || Math.abs(edits.grainSize - 1.5) > 0.05 || edits.fade || edits.vignette || edits.lightLeak) n++;
   if (edits.colorCopy.active) n++;
   if (edits.exposure || edits.contrast || edits.highlights || edits.shadows || edits.whites || edits.blacks) n++;
   if (edits.temperature || edits.tint || edits.vibrance || edits.saturation || edits.skinTone) n++;
@@ -358,16 +358,33 @@ export function hydrateHistory(
       ts: typeof e?.ts === 'number' ? e.ts : Date.now(),
     }));
     let idx = clamp(typeof raw.index === 'number' ? raw.index : entries.length - 1, 0, entries.length - 1);
+    if (isEditModified(entries[0].state)) {
+      if (entries[0].label === 'Original') {
+        entries[0] = { ...entries[0], label: 'Previous edits' };
+      }
+      entries = [
+        { label: 'Original', state: createDefaultEditState(width, height), ts: Math.max(0, entries[0].ts - 1) },
+        ...entries,
+      ];
+      idx += 1;
+    }
     if (entries.length > 80) {
-      const drop = entries.length - 80;
-      entries = entries.slice(drop);
-      idx = Math.max(0, idx - drop);
+      const overflow = entries.length - 80;
+      const dropFront = Math.min(overflow, Math.max(0, idx - 1));
+      if (dropFront > 0) {
+        entries = [entries[0], ...entries.slice(1 + dropFront)];
+        idx -= dropFront;
+      }
+      if (entries.length > 80) {
+        entries = entries.slice(0, 80);
+        idx = clamp(idx, 0, entries.length - 1);
+      }
     }
     if (JSON.stringify(entries[idx].state) !== JSON.stringify(cur)) {
       const next = entries.slice(0, idx + 1);
       next.push({ label: 'Restored edits', state: cloneEditState(cur), ts: Date.now() });
       if (next.length > 80) {
-        const trimmed = next.slice(next.length - 80);
+        const trimmed = [next[0], ...next.slice(next.length - 79)];
         return { entries: trimmed, index: trimmed.length - 1 };
       }
       return { entries: next, index: next.length - 1 };
@@ -395,7 +412,7 @@ export function pushHistory(history: HistoryState, next: EditState, label: strin
   const sliced = history.entries.slice(0, history.index + 1);
   sliced.push({ label, state: cloneEditState(next), ts: Date.now() });
   if (sliced.length > 80) {
-    const trimmed = sliced.slice(sliced.length - 80);
+    const trimmed = [sliced[0], ...sliced.slice(sliced.length - 79)];
     return { entries: trimmed, index: trimmed.length - 1 };
   }
   return { entries: sliced, index: sliced.length - 1 };
