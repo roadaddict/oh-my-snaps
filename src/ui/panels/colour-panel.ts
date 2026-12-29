@@ -5,7 +5,10 @@ import {
   clampHueToChannel,
   createDefaultHsl,
   createDefaultPointColor,
+  getGraphHueSpans,
+  graphXToHue,
   hslToHex,
+  hueToGraphX,
   hueToNearestChannel,
   isHslModified,
   isWheelsModified,
@@ -29,25 +32,6 @@ const PLURAL_BAND: Record<HslChannelId, string> = {
   purple: 'Purples',
   magenta: 'Pinks',
 };
-
-function getWrappedSpans(centerHue: number, halfWidthDeg: number): { left: number; width: number }[] {
-  const c = ((centerHue % 360) + 360) % 360;
-  const start = c - halfWidthDeg;
-  const end = c + halfWidthDeg;
-  if (start < 0) {
-    return [
-      { left: ((start + 360) / 360) * 100, width: (-start / 360) * 100 },
-      { left: 0, width: (end / 360) * 100 },
-    ];
-  }
-  if (end > 360) {
-    return [
-      { left: (start / 360) * 100, width: ((360 - start) / 360) * 100 },
-      { left: 0, width: ((end - 360) / 360) * 100 },
-    ];
-  }
-  return [{ left: (start / 360) * 100, width: ((end - start) / 360) * 100 }];
-}
 
 function channelSpec(id: HslChannelId) {
   return HSL_CHANNELS.find((c) => c.id === id) ?? HSL_CHANNELS[0];
@@ -88,7 +72,7 @@ export function isColourModified(e: EditState): boolean {
 
 export interface ColourPanelCallbacks {
   getEdits: () => EditState;
-  getHistogram60: () => number[];
+  getHistogram: () => number[];
   getActiveBand: () => HslChannelId;
   getActiveParam: () => ColourParamKey;
   getPadMode: () => boolean;
@@ -109,7 +93,7 @@ export interface ColourPanelHandle {
 
 /**
  * Colour panel aligned with mockups + live Color Graph replacing circular swatches:
- * - Top row: compact 60-bar live Hue Spectrum Color Graph (with aligned 8-zone color strip) + Sliders/Pad toggle (NO [⊞]).
+ * - Top row: compact 64-bar band-aligned Hue Spectrum Color Graph (8 groups × 8 bars over matching 8 swatches) + Sliders/Pad toggle (NO [⊞]).
  * - Primary mode: 3 machined horizontal barrel wheels (Richness, Brightness, Hue) with active-band colored dots.
  * - Pad mode: 2D Colour dot-matrix pad with magnifying loupe.
  * - Pro mode (via ••• More -> Color Wheels & Range): Range wheel & 3-way Wheels with ← Colour back pill.
@@ -169,12 +153,20 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
 
   const barsWrap = document.createElement('div');
   barsWrap.className = 'oms-hsl-bars';
+  const BARS_PER_BAND = 8;
+  const TOTAL_BARS = HSL_CHANNELS.length * BARS_PER_BAND;
   const barEls: HTMLSpanElement[] = [];
-  for (let i = 0; i < 60; i++) {
-    const b = document.createElement('span');
-    b.className = 'oms-hsl-bar';
-    barsWrap.appendChild(b);
-    barEls.push(b);
+  for (const ch of HSL_CHANNELS) {
+    const grp = document.createElement('div');
+    grp.className = 'oms-hsl-band-group';
+    grp.dataset.bandGroup = ch.id;
+    for (let j = 0; j < BARS_PER_BAND; j++) {
+      const b = document.createElement('span');
+      b.className = 'oms-hsl-bar';
+      grp.appendChild(b);
+      barEls.push(b);
+    }
+    barsWrap.appendChild(grp);
   }
 
   specBox.append(spansHost, barsWrap, marker, markerShifted, otherDotsHost, readout);
@@ -258,7 +250,8 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
 
   const hueFromPointer = (e: PointerEvent) => {
     const r = specBox.getBoundingClientRect();
-    return clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 0.999) * 360;
+    const x = clamp((e.clientX - r.left) / Math.max(1, r.width), 0, 0.999999);
+    return graphXToHue(x);
   };
 
   const applyRefinedHue = (rawHue: number, coarse: boolean) => {
@@ -323,7 +316,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     const hasAnyMod = isChannelShiftModified(cur) || hasCustomTarget || isChannelCustomRange(cur, activeBand);
     const baseHex = getActiveDotHex();
 
-    const spans = getWrappedSpans(centerHue, halfWidth);
+    const spans = getGraphHueSpans(centerHue, halfWidth);
     spansHost.innerHTML = spans
       .map(
         (s) =>
@@ -337,23 +330,25 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       .map((c) => {
         const chVal = e.hsl[c.id];
         const chHue = chVal.targetHue ?? c.hueDeg;
-        return `<span class="oms-hsl-other-dot" style="left:${((chHue % 360) / 360) * 100}%;background:${chVal.hex || c.hex}"></span>`;
+        return `<span class="oms-hsl-other-dot" style="left:${(hueToGraphX(chHue) * 100).toFixed(2)}%;background:${chVal.hex || c.hex}"></span>`;
       })
       .join('');
 
+    const centerX = hueToGraphX(centerHue);
+    readout.classList.toggle('is-right', centerX < 0.45);
     rdDot.style.background = baseHex;
     rdText.textContent = hasCustomTarget ? `${PLURAL_BAND[activeBand]} ${Math.round(centerHue)}°` : PLURAL_BAND[activeBand];
     graphResetBtn.hidden = !isChannelAnyModified(cur, activeBand);
 
     marker.hidden = false;
-    marker.style.left = `${(((centerHue % 360) + 360) % 360) / 360 * 100}%`;
+    marker.style.left = `${(centerX * 100).toFixed(2)}%`;
     markerShifted.hidden = Math.abs(shiftHue) <= 0.5;
-    markerShifted.style.left = `${(shiftedHue / 360) * 100}%`;
+    markerShifted.style.left = `${(hueToGraphX(shiftedHue) * 100).toFixed(2)}%`;
 
-    const hist = cb.getHistogram60();
-    for (let i = 0; i < 60; i++) {
+    const hist = cb.getHistogram();
+    for (let i = 0; i < TOTAL_BARS; i++) {
       const energy = hist[i] ?? 0.2;
-      const hueDeg = i * 6 + 3;
+      const hueDeg = graphXToHue((i + 0.5) / TOTAL_BARS);
       const inBand = angularHueDistance(hueDeg, centerHue) <= halfWidth;
       barEls[i].style.height = `${16 + energy * 80}%`;
       barEls[i].style.backgroundColor = hslToHex(hueDeg, 0.82, inBand ? 0.58 : 0.46);

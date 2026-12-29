@@ -1,6 +1,6 @@
 import {
   clamp,
-  computeHueHistogram60,
+  computeHueHistogram,
   computeRgbHistogram,
   constrainCropRect,
   getAspectRatioValue,
@@ -994,7 +994,7 @@ export function createPhotoCanvas(
     if (srcSig !== cachedSourceSig) {
       const px = samplePixelsFrom(source, 96);
       if (px) {
-        cachedHueHist = computeHueHistogram60(px);
+        cachedHueHist = computeHueHistogram(px, 64);
         cachedLumaHist = computeLumaHist64(px);
         cachedSourceSig = srcSig;
       }
@@ -1012,7 +1012,7 @@ export function createPhotoCanvas(
       engine.invalidateSource();
       const px = samplePixelsFrom(next, 96);
       if (px) {
-        cachedHueHist = computeHueHistogram60(px);
+        cachedHueHist = computeHueHistogram(px, 64);
         cachedLumaHist = computeLumaHist64(px);
       }
     },

@@ -66,6 +66,67 @@ export function clampHueToChannel(hueDeg: number, id: HslChannelId): number {
   return Math.round(((spec.hueDeg + clamped) % 360 + 360) % 360) % 360;
 }
 
+/**
+ * Exact Voronoi midpoints between adjacent HSL_CHANNELS centers, unwrapped so Red (344.5°..13.5°)
+ * stays contiguous in column 0 instead of splitting across the 0°/360° seam.
+ */
+export const HSL_BAND_EDGES: readonly number[] = [
+  -15.5, 13.5, 37.5, 88.5, 150.5, 197.0, 246.0, 299.5, 344.5,
+];
+
+/**
+ * Piecewise-linearly maps a hue degree [0..360) to normalized graph coordinate [0..1]
+ * such that each band edge sits at k/8 and each channel center sits at (k + 0.5)/8.
+ */
+export function hueToGraphX(hueDeg: number): number {
+  const origin = HSL_BAND_EDGES[0];
+  const u = ((((hueDeg - origin) % 360) + 360) % 360) + origin;
+  let i = HSL_CHANNELS.length - 1;
+  for (let k = 0; k < HSL_CHANNELS.length; k++) {
+    if (u < HSL_BAND_EDGES[k + 1]) {
+      i = k;
+      break;
+    }
+  }
+  const lo = HSL_BAND_EDGES[i];
+  const hi = HSL_BAND_EDGES[i + 1];
+  const mid = HSL_CHANNELS[i].hueDeg;
+  const local = u <= mid
+    ? 0.5 * ((u - lo) / (mid - lo))
+    : 0.5 + 0.5 * ((u - mid) / (hi - mid));
+  return clamp((i + clamp(local, 0, 1)) / HSL_CHANNELS.length, 0, 1);
+}
+
+/** Exact inverse of hueToGraphX, returning a normalized hue degree in [0..360). */
+export function graphXToHue(x: number): number {
+  const cx = clamp(x, 0, 1 - 1e-9);
+  const scaled = cx * HSL_CHANNELS.length;
+  const i = Math.min(HSL_CHANNELS.length - 1, Math.floor(scaled));
+  const local = scaled - i;
+  const lo = HSL_BAND_EDGES[i];
+  const hi = HSL_BAND_EDGES[i + 1];
+  const mid = HSL_CHANNELS[i].hueDeg;
+  const u = local <= 0.5
+    ? lo + (local / 0.5) * (mid - lo)
+    : mid + ((local - 0.5) / 0.5) * (hi - mid);
+  return ((u % 360) + 360) % 360;
+}
+
+/** Maps a hue band arc (centerHue ± halfWidthDeg) to percentage spans in graph coordinates. */
+export function getGraphHueSpans(centerHue: number, halfWidthDeg: number): { left: number; width: number }[] {
+  if (halfWidthDeg <= 0) return [];
+  if (halfWidthDeg >= 180) return [{ left: 0, width: 100 }];
+  const x0 = hueToGraphX(centerHue - halfWidthDeg);
+  const x1 = hueToGraphX(centerHue + halfWidthDeg);
+  if (x0 <= x1) {
+    return [{ left: x0 * 100, width: (x1 - x0) * 100 }];
+  }
+  return [
+    { left: x0 * 100, width: (1 - x0) * 100 },
+    { left: 0, width: x1 * 100 },
+  ];
+}
+
 export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
@@ -533,8 +594,8 @@ export function hslToHex(hDeg: number, s: number, l: number): string {
   return `#${toHex(hue2rgb(h + 1 / 3))}${toHex(hue2rgb(h))}${toHex(hue2rgb(h - 1 / 3))}`;
 }
 
-export function computeHueHistogram60(pixels: Uint8ClampedArray): number[] {
-  const bins = new Float32Array(60);
+export function computeHueHistogram(pixels: Uint8ClampedArray, binCount = 64): number[] {
+  const bins = new Float32Array(binCount);
   const step = Math.max(4, Math.floor(pixels.length / (4 * 3200)) * 4);
   for (let i = 0; i < pixels.length; i += step) {
     const r = pixels[i];
@@ -542,12 +603,16 @@ export function computeHueHistogram60(pixels: Uint8ClampedArray): number[] {
     const b = pixels[i + 2];
     const [h, s] = rgbToHsl(r, g, b);
     if (s < 0.1) continue;
-    const bin = Math.min(59, Math.floor((h / 360) * 60));
+    const bin = Math.min(binCount - 1, Math.floor(hueToGraphX(h) * binCount));
     bins[bin] += s;
   }
   let maxV = 0.001;
-  for (let i = 0; i < 60; i++) if (bins[i] > maxV) maxV = bins[i];
+  for (let i = 0; i < binCount; i++) if (bins[i] > maxV) maxV = bins[i];
   return Array.from(bins, (v) => v / maxV);
+}
+
+export function computeHueHistogram60(pixels: Uint8ClampedArray): number[] {
+  return computeHueHistogram(pixels, 60);
 }
 
 export function computeRgbHistogram(pixels: Uint8ClampedArray): HistogramData {

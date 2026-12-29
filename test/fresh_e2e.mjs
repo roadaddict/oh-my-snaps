@@ -413,15 +413,51 @@ async function run() {
     await mp.click('[data-pro-back="film"]');
     await mp.waitForSelector('[data-effect-key="halation"]');
 
-    // Switch to Colour tab — live 60-bar Color Graph + 8-zone bar + 3 machined horizontal barrels
+    // Switch to Colour tab — live 64-bar band-aligned Color Graph + 8-zone bar + 3 machined horizontal barrels
     await mp.click('[data-tab="colour"]');
     await mp.waitForSelector('.oms-colour-graph');
     assert.equal(await mp.locator('[data-expand]').count(), 0, 'Colour must not render [data-expand] button');
-    assert.equal(await mp.locator('.oms-colour-graph .oms-hsl-bar').count(), 60, 'Color Graph must show 60 hue bars');
+    assert.equal(await mp.locator('.oms-colour-graph .oms-hsl-bar').count(), 64, 'Color Graph must show 64 hue bars');
+    assert.equal(await mp.locator('.oms-colour-graph .oms-hsl-band-group').count(), 8, 'Color Graph must show 8 band groups');
     assert.equal(await mp.locator('.oms-colour-zones .oms-colour-zone').count(), 8, 'Color Graph must show 8 quick-tap zones');
     assert.equal(await mp.locator('.oms-colour-panel .oms-hwheel').count(), 3, 'Colour must show 3 horizontal barrels');
     assert.equal(await mp.locator('.oms-colour-panel .oms-hwheel-knurl').count(), 3, 'Each horizontal barrel must render bottom knurl');
     assert.equal(await mp.locator('.oms-colour-panel .oms-hwheel-needle').count(), 3, 'Each horizontal barrel must render bottom-center needle');
+
+    // Verify 1:1 geometric alignment between each band bar group, its marker, and the swatch directly beneath it
+    const bandIds = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
+    for (const id of bandIds) {
+      await mp.click(`[data-band="${id}"]`);
+      const align = await mp.evaluate((bandId) => {
+        const grp = document.querySelector(`[data-band-group="${bandId}"]`)?.getBoundingClientRect();
+        const sw = document.querySelector(`[data-band="${bandId}"]`)?.getBoundingClientRect();
+        const mk = document.querySelector('.oms-hsl-marker')?.getBoundingClientRect();
+        if (!grp || !sw || !mk) return null;
+        return {
+          leftDiff: Math.abs(grp.left - sw.left),
+          rightDiff: Math.abs(grp.right - sw.right),
+          markerDiff: Math.abs((mk.left + mk.right) / 2 - (sw.left + sw.right) / 2),
+        };
+      }, id);
+      assert.ok(align, `Missing group/swatch/marker rects for band ${id}`);
+      assert.ok(align.leftDiff < 1 && align.rightDiff < 1, `Band ${id} bar group misaligned with swatch: ${JSON.stringify(align)}`);
+      assert.ok(align.markerDiff < 1.5, `Band ${id} marker center misaligned with swatch: ${JSON.stringify(align)}`);
+    }
+    // Verify clicking directly on the spectrum above the Blue swatch selects Blue and keeps marker inside it
+    const blueSw = await mp.locator('[data-band="blue"]').boundingBox();
+    const specRect = await mp.locator('.oms-colour-graph-well').boundingBox();
+    assert.ok(blueSw && specRect, 'Blue swatch and spectrum well rects required');
+    await mp.mouse.click(blueSw.x + blueSw.width / 2, specRect.y + specRect.height / 2);
+    const blueClickCheck = await mp.evaluate(() => {
+      const sw = document.querySelector('[data-band="blue"]')?.getBoundingClientRect();
+      const mk = document.querySelector('.oms-hsl-marker')?.getBoundingClientRect();
+      const active = document.querySelector('[data-band="blue"]')?.classList.contains('is-active');
+      if (!sw || !mk) return null;
+      const mc = (mk.left + mk.right) / 2;
+      return { active, inside: mc >= sw.left && mc <= sw.right, mc, left: sw.left, right: sw.right };
+    });
+    assert.ok(blueClickCheck?.active && blueClickCheck.inside, `Clicking above Blue swatch must activate Blue and keep marker inside: ${JSON.stringify(blueClickCheck)}`);
+
     const cBox = await mp.locator('.oms-stage-canvas').boundingBox();
     await mp.mouse.click(cBox.x + cBox.width * 0.45, cBox.y + cBox.height * 0.45);
     await mp.waitForSelector('.oms-color-dot-marker');

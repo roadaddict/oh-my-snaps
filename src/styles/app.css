@@ -2009,7 +2009,6 @@ button { cursor: pointer; }
   height: 40px;
   border-radius: 8px;
 }
-.oms-colour-graph-well .oms-hsl-bars { padding: 10px 3px 2px; }
 .oms-colour-graph-reset {
   pointer-events: auto;
   display: inline-flex;
@@ -2030,6 +2029,7 @@ button { cursor: pointer; }
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 3px;
+  padding-inline: 1.5px;
   height: 7px;
   align-items: center;
 }
@@ -2077,12 +2077,29 @@ button { cursor: pointer; }
 .oms-hsl-spans { position: absolute; inset: 0; pointer-events: none; }
 .oms-hsl-slice { position: absolute; top: 0; bottom: 0; background: rgba(247, 245, 240, 0.08); border-left: 1px solid rgba(255, 255, 255, 0.16); border-right: 1px solid rgba(255, 255, 255, 0.16); }
 .oms-hsl-slice::before { content: ""; position: absolute; top: 0; inset-inline: 0; height: 2px; background: var(--ch, #FFFFFF); }
-.oms-hsl-slice.is-point { background: color-mix(in srgb, var(--oms-accent) 14%, transparent); border-color: color-mix(in srgb, var(--oms-accent) 45%, transparent); }
-.oms-hsl-slice.is-point::before { background: var(--oms-accent); }
+.oms-hsl-slice.is-point { background: color-mix(in srgb, var(--ch, var(--oms-accent)) 14%, transparent); border-color: color-mix(in srgb, var(--ch, var(--oms-accent)) 45%, transparent); }
+.oms-hsl-slice.is-point::before { background: var(--ch, var(--oms-accent)); }
 .oms-hsl-readout { position: absolute; top: 4px; left: 6px; z-index: 10; display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.68); font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; color: #F7F5F0; pointer-events: none; }
+.oms-hsl-readout.is-right { left: auto; right: 6px; }
 .oms-hsl-rd-pair { display: inline-flex; border-radius: 2px; overflow: hidden; }
 .oms-hsl-rd-swatch { width: 10px; height: 10px; display: block; }
-.oms-hsl-bars { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 100%; width: 100%; padding: 12px 3px 2px; pointer-events: none; }
+.oms-hsl-bars {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  height: 100%;
+  width: 100%;
+  padding: 10px 1.5px 2px;
+  pointer-events: none;
+}
+.oms-hsl-band-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 100%;
+  min-width: 0;
+}
 .oms-hsl-bar { flex: 1; border-radius: 2px 2px 0 0; min-height: 4px; }
 .oms-hsl-marker { position: absolute; top: 0; bottom: 0; width: 2px; transform: translateX(-50%); background: #F7F5F0; pointer-events: none; z-index: 8; }
 .oms-hsl-marker.is-shifted { background: var(--oms-accent); }

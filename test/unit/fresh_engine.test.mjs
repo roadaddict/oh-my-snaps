@@ -16,11 +16,16 @@ import {
 } from '../../src/engine/dehancer/film-chemistry.ts';
 import { DEHANCER_LOOKS } from '../../src/engine/dehancer/dehancer-looks.ts';
 import {
+  HSL_CHANNELS,
   clampHueToChannel,
+  computeHueHistogram,
   constrainCropRect,
   createDefaultEditState,
   createHistory,
+  getGraphHueSpans,
   getPresentState,
+  graphXToHue,
+  hueToGraphX,
   hueToNearestChannel,
   hydrateEditState,
   hydrateHistory,
@@ -187,6 +192,56 @@ test('unified HSL helpers map hues accurately and clamp Red wraparound across 36
   assert.equal(clampHueToChannel(205, 'blue'), 205);
   assert.equal(clampHueToChannel(160, 'blue'), 197);
   assert.equal(clampHueToChannel(280, 'blue'), 246);
+});
+
+test('band-aligned hue graph coordinates map every swatch 1:1 with its spectrum column', () => {
+  for (let k = 0; k < HSL_CHANNELS.length; k++) {
+    const ch = HSL_CHANNELS[k];
+    const centerX = hueToGraphX(ch.hueDeg);
+    assert.ok(Math.abs(centerX - (k + 0.5) / 8) < 1e-6, `${ch.id} centerX=${centerX} expected ${(k + 0.5) / 8}`);
+
+    for (const t of [0.1, 0.5, 0.9]) {
+      const x = (k + t) / 8;
+      assert.equal(hueToNearestChannel(graphXToHue(x)), ch.id, `x=${x} should map to ${ch.id}`);
+    }
+  }
+
+  for (const h of [345, 355, 0, 4, 13, 23, 52, 125, 176, 202, 218, 274, 325]) {
+    const rt = graphXToHue(hueToGraphX(h));
+    const diff = Math.abs((((rt - h) % 360) + 540) % 360 - 180);
+    assert.ok(diff < 1e-6, `round-trip failed for hue ${h}: got ${rt}`);
+  }
+
+  const blueX = hueToGraphX(202);
+  assert.ok(blueX >= 0.625 && blueX < 0.75, `Blues 202° should sit inside Blue swatch [0.625, 0.75), got ${blueX}`);
+
+  const blueSpans = getGraphHueSpans(202, 26);
+  assert.equal(blueSpans.length, 1, 'Blue 202° ± 26° should be a single contiguous span');
+
+  const redSpans = getGraphHueSpans(4, 22);
+  assert.equal(redSpans.length, 2, 'Red 4° ± 22° crosses -15.5°/344.5° seam into two spans');
+
+  const makeSolid = (r, g, b) => {
+    const buf = new Uint8ClampedArray(16 * 4);
+    for (let i = 0; i < buf.length; i += 4) {
+      buf[i] = r;
+      buf[i + 1] = g;
+      buf[i + 2] = b;
+      buf[i + 3] = 255;
+    }
+    return buf;
+  };
+  const peakBin = (hist) => hist.indexOf(Math.max(...hist));
+
+  // Pure red (0°), red-magenta wrap (350°), orange (~23°), and cyan-blue (~202°)
+  const redPeak = peakBin(computeHueHistogram(makeSolid(255, 0, 0), 64));
+  const wrapRedPeak = peakBin(computeHueHistogram(makeSolid(255, 0, 42), 64));
+  const orangePeak = peakBin(computeHueHistogram(makeSolid(255, 98, 0), 64));
+  const bluePeak = peakBin(computeHueHistogram(makeSolid(0, 162, 255), 64));
+  assert.ok(redPeak >= 0 && redPeak <= 7, `red peak bin ${redPeak} should be in [0..7]`);
+  assert.ok(wrapRedPeak >= 0 && wrapRedPeak <= 7, `wrap red peak bin ${wrapRedPeak} should be in [0..7]`);
+  assert.ok(orangePeak >= 8 && orangePeak <= 15, `orange peak bin ${orangePeak} should be in [8..15]`);
+  assert.ok(bluePeak >= 40 && bluePeak <= 47, `blue 202° peak bin ${bluePeak} should be in [40..47]`);
 });
 
 test('hydrateEditState migrates legacy single-slot pointColor into the nearest independent HSL tone', () => {

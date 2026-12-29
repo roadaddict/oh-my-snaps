@@ -753,7 +753,7 @@ export function mountEditorView(
       pendingColourPro = null;
       colourHandle = createColourPanel({
         getEdits: () => workingEdits,
-        getHistogram60: () => photoCanvas.getHueHistogram(),
+        getHistogram: () => photoCanvas.getHueHistogram(),
         getActiveBand: () => colourActiveBand,
         getActiveParam: () => colourActiveParam,
         getPadMode: () => padModes.colour,
