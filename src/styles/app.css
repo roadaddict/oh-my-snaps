@@ -1034,18 +1034,41 @@ button { cursor: pointer; }
   background: rgba(255, 255, 255, 0.88);
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.75);
 }
+.oms-mask-inactive-ring {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 1px dashed rgba(255, 255, 255, 0.44);
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
 .oms-mask-inactive-dot {
   position: absolute;
   transform: translate(-50%, -50%);
-  width: 14px;
-  height: 14px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.88);
-  background: rgba(0, 0, 0, 0.25);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
   pointer-events: auto;
 }
+.oms-mask-inactive-core {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1.75px solid rgba(255, 255, 255, 0.88);
+  background: rgba(0, 0, 0, 0.34);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 100ms ease;
+}
+.oms-mask-inactive-dot:active .oms-mask-inactive-core { transform: scale(1.18); }
 .oms-mask-handle {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -1059,15 +1082,16 @@ button { cursor: pointer; }
   transition: transform 100ms ease;
 }
 .oms-mask-handle.is-center {
-  width: 24px;
-  height: 24px;
+  width: 44px;
+  height: 44px;
   background: transparent;
   border: 0;
   cursor: grab;
+  z-index: 2;
 }
 .oms-mask-center-core {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   border-radius: 999px;
   border: 1.75px solid #FFFFFF;
   background: rgba(0, 0, 0, 0.22);
@@ -1075,17 +1099,18 @@ button { cursor: pointer; }
 }
 .oms-mask-handle.is-radius,
 .oms-mask-handle.is-linear-end {
-  width: 22px;
-  height: 22px;
+  width: 44px;
+  height: 44px;
   background: transparent;
   border: 0;
   cursor: nwse-resize;
+  z-index: 3;
 }
 .oms-mask-handle.is-radius::after,
 .oms-mask-handle.is-linear-end::after {
   content: "";
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 999px;
   background: #FFFFFF;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);

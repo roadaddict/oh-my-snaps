@@ -279,7 +279,8 @@ export function mountEditorView(
       showMaskOverlay: isSpotMode && fixState.showMaskOverlay,
       isRetouchMode: isHealSub,
       fixSpotHint: isFixTab && !isHealSub && fixState.mode === 'whole' && workingEdits.masks.length === 0,
-      tapToCreateSpot: isFixTab && !isHealSub,
+      tapToCreateSpot: isFixTab && !isHealSub && fixState.mode === 'whole' && workingEdits.masks.length === 0,
+      pickExistingSpot: isFixTab && !isHealSub && workingEdits.masks.length > 0,
       spotReadoutLabel: isSpotMode && selMask ? formatSpotPillLabel(selMask, fixState.activeParamKey) : null,
       directColorPick: activeTab === 'colour',
       colorSampleMarker:
@@ -540,7 +541,8 @@ export function mountEditorView(
       showMaskOverlay: isSpotMode && fixState.showMaskOverlay,
       isRetouchMode: isHealSub,
       fixSpotHint: isFixTab && !isHealSub && fixState.mode === 'whole' && workingEdits.masks.length === 0,
-      tapToCreateSpot: isFixTab && !isHealSub,
+      tapToCreateSpot: isFixTab && !isHealSub && fixState.mode === 'whole' && workingEdits.masks.length === 0,
+      pickExistingSpot: isFixTab && !isHealSub && workingEdits.masks.length > 0,
       spotReadoutLabel: isSpotMode && selMask ? formatSpotPillLabel(selMask, fixState.activeParamKey) : null,
       directColorPick: activeTab === 'colour',
       colorSampleMarker: sampleMarker,
@@ -604,17 +606,31 @@ export function mountEditorView(
     }
     const dims = getOrientedDims();
     const idx = workingEdits.masks.length + 1;
+    const candidates: readonly (readonly [number, number])[] = [
+      [0.5, 0.5],
+      [0.62, 0.42],
+      [0.38, 0.58],
+      [0.62, 0.58],
+      [0.38, 0.42],
+      [0.5, 0.34],
+      [0.5, 0.66],
+      [0.28, 0.5],
+    ];
+    const [sx, sy] =
+      candidates.find(([cx, cy]) =>
+        workingEdits.masks.every((ex) => Math.hypot(ex.x - cx, ex.y - cy) >= 0.08),
+      ) ?? [0.5, 0.5];
     const m: MaskLayer =
       type === 'radial'
-        ? createCircularRadialMask(0.5, 0.5, dims.width, dims.height, idx)
+        ? createCircularRadialMask(sx, sy, dims.width, dims.height, idx)
         : {
             id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             name: type === 'linear' ? `Grad ${idx}` : `Brush ${idx}`,
             type,
             enabled: true,
             inverted: false,
-            x: 0.5,
-            y: 0.5,
+            x: sx,
+            y: sy,
             radiusX: 0.25,
             radiusY: 0.25,
             angle: 90,

@@ -11,6 +11,7 @@ import type {
   HistoryState,
   HslAdjustments,
   HslChannelId,
+  MaskLayer,
   PointColorAdjustment,
   ToneCurves,
 } from './types.ts';
@@ -129,6 +130,82 @@ export function getGraphHueSpans(centerHue: number, halfWidthDeg: number): { lef
 
 export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
+}
+
+/**
+ * Finger-friendly hit test for existing spot/mask adjustments.
+ * Prefers direct hits (inside footprint or near center/handle) over generous near-rim fallbacks.
+ */
+export function hitTestMaskAtPoint(
+  nx: number,
+  ny: number,
+  frameW: number,
+  frameH: number,
+  masks: readonly MaskLayer[],
+  excludeMaskId?: string | null,
+): MaskLayer | null {
+  const w = Math.max(1, frameW);
+  const h = Math.max(1, frameH);
+  const maxDim = Math.max(w, h);
+  let bestDirectMask: MaskLayer | null = null;
+  let bestDirectScore = Infinity;
+  let bestNearMask: MaskLayer | null = null;
+  let bestNearScore = Infinity;
+
+  for (const m of masks) {
+    if (excludeMaskId && m.id === excludeMaskId) continue;
+
+    if (m.type === 'radial') {
+      const centerPx = Math.hypot((nx - m.x) * w, (ny - m.y) * h);
+      const rx = Math.max(0.01, m.radiusX);
+      const ry = Math.max(0.01, m.radiusY);
+      const ellip = Math.hypot((nx - m.x) / rx, (ny - m.y) / ry);
+      if (centerPx <= 32 || ellip <= 1.08) {
+        if (centerPx < bestDirectScore) {
+          bestDirectMask = m;
+          bestDirectScore = centerPx;
+        }
+      } else {
+        const edgeGapPx = Math.max(0, (ellip - 1) * Math.min(rx * w, ry * h));
+        if (centerPx <= 48 || edgeGapPx <= 24) {
+          const score = Math.min(centerPx, edgeGapPx + 12);
+          if (score < bestNearScore) {
+            bestNearMask = m;
+            bestNearScore = score;
+          }
+        }
+      }
+    } else if (m.type === 'linear') {
+      const centerPx = Math.hypot((nx - m.x) * w, (ny - m.y) * h);
+      const rad = (m.angle * Math.PI) / 180;
+      const ex = clamp(m.x + Math.cos(rad) * m.radiusX, 0.02, 0.98);
+      const ey = clamp(m.y + Math.sin(rad) * m.radiusX, 0.02, 0.98);
+      const endPx = Math.hypot((nx - ex) * w, (ny - ey) * h);
+      const linePx = Math.abs((nx - m.x) * w * Math.cos(rad) + (ny - m.y) * h * Math.sin(rad));
+      if (centerPx <= 36 || endPx <= 32 || linePx <= 22) {
+        const score = Math.min(centerPx, endPx, linePx + 18);
+        if (score < bestDirectScore) {
+          bestDirectMask = m;
+          bestDirectScore = score;
+        }
+      } else if (centerPx <= 48 && centerPx < bestNearScore) {
+        bestNearMask = m;
+        bestNearScore = centerPx;
+      }
+    } else if (m.type === 'brush') {
+      let minBrushDist = Infinity;
+      for (const s of m.strokes ?? []) {
+        const d = Math.hypot((nx - s.x) * w, (ny - s.y) * h);
+        if (d <= s.r * maxDim + 18 && d < minBrushDist) minBrushDist = d;
+      }
+      if (minBrushDist < bestDirectScore) {
+        bestDirectMask = m;
+        bestDirectScore = minBrushDist;
+      }
+    }
+  }
+
+  return bestDirectMask ?? bestNearMask;
 }
 
 export function createDefaultHsl(): HslAdjustments {

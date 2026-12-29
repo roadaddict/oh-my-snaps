@@ -324,6 +324,21 @@ async function run() {
     await mp.click('[data-add-mask="radial"]');
     await mp.waitForFunction(() => document.querySelectorAll('[data-spot-chip]').length === 2, null, { timeout: 5000 });
     assert.equal(await mp.locator('.oms-mask-inactive-dot').count(), 1, 'Expected 1 inactive spot dot on stage when 2 spots exist');
+    assert.equal(await mp.locator('.oms-mask-inactive-ring').count(), 1, 'Expected 1 dashed inactive spot ring when 2 spots exist');
+    const inDotBox = await mp.locator('.oms-mask-inactive-dot').boundingBox();
+    assert.ok(inDotBox && inDotBox.width >= 40 && inDotBox.height >= 40, `Inactive spot pin target too small: ${JSON.stringify(inDotBox)}`);
+    // Tap inside Spot 1's dashed ring away from its center pin -> selects Spot 1 without creating Spot 3
+    const inRingBox = await mp.locator('.oms-mask-inactive-ring').boundingBox();
+    assert.ok(inRingBox, 'Inactive spot ring boundingBox missing');
+    await mp.mouse.click(inRingBox.x + inRingBox.width * 0.22, inRingBox.y + inRingBox.height * 0.5);
+    await mp.waitForFunction(() => document.querySelector('[data-spot-chip]')?.classList.contains('is-active'), null, { timeout: 5000 });
+    assert.equal(await mp.locator('[data-spot-chip]').count(), 2, 'Picking inactive spot must not create an extra spot');
+    // Tapping empty space in Spot mode must not accidentally create Spot 3
+    const stageRect = await mp.locator('.oms-stage-canvas').boundingBox();
+    assert.ok(stageRect, 'Stage canvas boundingBox missing');
+    await mp.mouse.click(stageRect.x + 10, stageRect.y + 10);
+    await mp.waitForTimeout(150);
+    assert.equal(await mp.locator('[data-spot-chip]').count(), 2, 'Tapping empty space in Spot mode must not create an extra spot');
     await mp.click('[data-spot-chip] >> nth=0');
     await mp.waitForTimeout(150);
 

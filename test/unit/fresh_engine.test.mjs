@@ -25,6 +25,7 @@ import {
   getGraphHueSpans,
   getPresentState,
   graphXToHue,
+  hitTestMaskAtPoint,
   hueToGraphX,
   hueToNearestChannel,
   hydrateEditState,
@@ -596,3 +597,45 @@ test('isEditModified detects non-default grainSize edits', () => {
   assert.equal(isEditModified({ ...def, grainSize: 2.2 }), true);
   assert.equal(isEditModified({ ...def, grainSize: 1.52 }), false);
 });
+
+test('hitTestMaskAtPoint selects spots inside footprint, near rim, overlapping center, linear, and brush', () => {
+  const base = {
+    enabled: true,
+    inverted: false,
+    feather: 55,
+    brushSize: 40,
+    exposure: 0,
+    contrast: 0,
+    temperature: 0,
+    highlights: 0,
+    shadows: 0,
+    saturation: 0,
+  };
+  const r1 = { ...base, id: 'r1', name: 'Spot 1', type: 'radial', x: 0.3, y: 0.5, radiusX: 0.14, radiusY: 0.18, angle: 0 };
+  const r2 = { ...base, id: 'r2', name: 'Spot 2', type: 'radial', x: 0.42, y: 0.5, radiusX: 0.14, radiusY: 0.18, angle: 0 };
+  const lin = { ...base, id: 'l1', name: 'Grad 1', type: 'linear', x: 0.78, y: 0.3, radiusX: 0.2, radiusY: 0.2, angle: 0 };
+  const br = { ...base, id: 'b1', name: 'Brush 1', type: 'brush', x: 0.5, y: 0.5, radiusX: 0.2, radiusY: 0.2, angle: 0, strokes: [{ x: 0.2, y: 0.85, r: 0.04 }] };
+  const all = [r1, r2, lin, br];
+
+  // Inside radial spot away from its center pin
+  assert.equal(hitTestMaskAtPoint(0.2, 0.5, 400, 300, all)?.id, 'r1');
+
+  // Within ~15px outside radial rim hits via near-rim fallback
+  assert.equal(hitTestMaskAtPoint(0.3, 0.5 - 0.18 - 0.05, 400, 300, all)?.id, 'r1');
+
+  // Overlapping region chooses closer center
+  assert.equal(hitTestMaskAtPoint(0.39, 0.5, 400, 300, [r1, r2])?.id, 'r2');
+
+  // Excluding active spot lets overlapping inactive spot win
+  assert.equal(hitTestMaskAtPoint(0.39, 0.5, 400, 300, [r1, r2], 'r2')?.id, 'r1');
+
+  // Far empty corner returns null
+  assert.equal(hitTestMaskAtPoint(0.03, 0.03, 400, 300, all), null);
+
+  // Linear center/endpoint/line hits cleanly
+  assert.equal(hitTestMaskAtPoint(0.78, 0.32, 400, 300, all)?.id, 'l1');
+
+  // Brush stroke hit
+  assert.equal(hitTestMaskAtPoint(0.22, 0.86, 400, 300, all)?.id, 'b1');
+});
+
