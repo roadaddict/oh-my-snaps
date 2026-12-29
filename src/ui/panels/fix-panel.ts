@@ -185,7 +185,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   proBackBtn.type = 'button';
   proBackBtn.className = 'oms-pro-back-pill';
   proBackBtn.dataset.proBack = 'fix';
-  proBackBtn.innerHTML = `${ICONS.back}<span>Fix</span>`;
+  proBackBtn.innerHTML = `${ICONS.back}<span>Light</span>`;
   proBackBtn.hidden = true;
 
   const seg = document.createElement('div');
@@ -387,7 +387,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     const isExp = st.expanded;
 
     proBackBtn.hidden = !isExp;
-    proBackBtn.innerHTML = `${ICONS.back}<span>${isSpot ? 'Spot' : 'Fix'}</span>`;
+    proBackBtn.innerHTML = `${ICONS.back}<span>${isSpot ? 'Spot' : 'Light'}</span>`;
     seg.hidden = isExp;
 
     wholeBtn.classList.toggle('is-active', !isSpot);
@@ -883,7 +883,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         } else {
           cb.onPatch(
             { temperature: nextTemp, exposure: nextExp },
-            `Fix ${expDisp} / ${tempDisp}`,
+            `Light ${expDisp} / ${tempDisp}`,
           );
         }
         syncHeader();
@@ -995,7 +995,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         denoise: 0,
         curves: createDefaultCurves(),
       },
-      'Reset fix adjustments',
+      'Reset light adjustments',
     );
     syncValues();
   });

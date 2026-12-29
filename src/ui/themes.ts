@@ -173,7 +173,7 @@ export function initTheme(): void {
 const PREVIEW_TABS: { id: EditorTab; label: string; icon: string }[] = [
   { id: 'film', label: 'Film', icon: ICONS.filmRoll },
   { id: 'effects', label: 'Effects', icon: ICONS.halation },
-  { id: 'fix', label: 'Fix', icon: ICONS.sliders },
+  { id: 'fix', label: 'Light', icon: ICONS.sliders },
   { id: 'colour', label: 'Colour', icon: ICONS.droplet },
   { id: 'crop', label: 'Crop', icon: ICONS.crop },
 ];

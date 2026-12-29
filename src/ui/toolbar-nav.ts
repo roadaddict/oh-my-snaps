@@ -4,7 +4,7 @@ import type { EditorTab } from '../engine/types.ts';
 const TABS: readonly { id: EditorTab; label: string; icon: string }[] = [
   { id: 'film', label: 'Looks', icon: ICONS.aperture },
   { id: 'effects', label: 'Film', icon: ICONS.filmRoll },
-  { id: 'fix', label: 'Fix', icon: ICONS.sliders },
+  { id: 'fix', label: 'Light', icon: ICONS.sliders },
   { id: 'colour', label: 'Colour', icon: ICONS.droplet },
   { id: 'crop', label: 'Crop', icon: ICONS.crop },
 ];

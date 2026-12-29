@@ -146,7 +146,7 @@ async function run() {
     const mTabs = await mp.evaluate(() => Array.from(document.querySelectorAll('.oms-nav-btn')).map((b) => b.dataset.tab));
     const mLabels = await mp.evaluate(() => Array.from(document.querySelectorAll('.oms-nav-btn .oms-nav-lbl')).map((s) => s.textContent?.trim()));
     assert.deepEqual(mTabs, ['film', 'effects', 'fix', 'colour', 'crop'], `Unexpected mobile tabs: ${JSON.stringify(mTabs)}`);
-    assert.deepEqual(mLabels, ['Looks', 'Film', 'Fix', 'Colour', 'Crop'], `Unexpected mobile tab labels: ${JSON.stringify(mLabels)}`);
+    assert.deepEqual(mLabels, ['Looks', 'Film', 'Light', 'Colour', 'Crop'], `Unexpected mobile tab labels: ${JSON.stringify(mLabels)}`);
     assert.equal(await mp.locator('[data-expand]').count(), 0, 'Looks must not render [data-expand] button');
     assert.equal(await mp.locator('[data-tb="export"]').textContent(), 'Share', 'Primary export button should be labeled Share');
     assert.equal(await mp.locator('[data-tb="redo"]:visible:disabled').count(), 1, 'Redo button should stay mounted and disabled when nothing to redo');
