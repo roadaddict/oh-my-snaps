@@ -2569,37 +2569,6 @@ button { cursor: pointer; }
 .oms-crop-chip-lbl { font-size: 10.5px; font-weight: 700; white-space: nowrap; }
 .oms-crop-sep { width: 1px; height: 28px; background: rgba(255, 255, 255, 0.12); flex-shrink: 0; margin: 0 2px; }
 
-/* Legacy vernier retained solely for ExportSheet / ColorCopyModal */
-.oms-vernier { padding: 2px 0 8px; outline: none; user-select: none; touch-action: none; cursor: grab; }
-.oms-vernier-viewport {
-  position: relative;
-  height: 26px;
-  width: 100%;
-  border-radius: 7px;
-  overflow: hidden;
-  background: linear-gradient(90deg, #050507 0%, #15161A 18%, #22242A 50%, #15161A 82%, #050507 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
-  transition: background 150ms ease, box-shadow 150ms ease;
-}
-.oms-vernier-viewport.is-dragging {
-  background: transparent;
-  box-shadow: none;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
-}
-.oms-vernier-dome, .oms-vernier-vignette { position: absolute; inset: 0; pointer-events: none; }
-.oms-vernier-marks { position: absolute; inset: 0; pointer-events: none; }
-.oms-vt-mark { position: absolute; top: 0; bottom: 0; left: 50%; }
-.oms-vt-major { position: absolute; top: 3px; left: 0; width: 1px; height: 6px; background: rgba(255, 255, 255, 0.45); }
-.oms-vt-minor { position: absolute; bottom: 3px; left: 0; width: 1px; height: 4px; background: rgba(255, 255, 255, 0.22); }
-.oms-vt-num { position: absolute; bottom: 2px; left: 0; transform: translateX(-50%); font-family: var(--font-mono); font-size: 8.5px; color: rgba(200, 200, 210, 0.72); }
-.oms-vernier-needle { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%); background: var(--oms-dial-needle); pointer-events: none; }
-.oms-vernier-inset-label { position: absolute; top: 50%; left: 10px; transform: translateY(-50%); font-family: var(--font-mono); font-size: 9px; font-weight: 600; color: #9A9AA8; pointer-events: none; }
-.oms-vernier-val-wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-.oms-vernier-val { padding: 1px 6px; border-radius: 4px; background: rgba(9, 10, 14, 0.9); font-family: var(--font-mono); font-size: 10px; font-weight: 600; color: #F7F5F0; }
-.oms-vernier-reset { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 20px; height: 20px; border: 0; border-radius: 4px; background: rgba(14, 15, 20, 0.85); color: #9A9AA8; display: inline-flex; align-items: center; justify-content: center; }
-
-
 
 /* ── Modals & Sheets (Options image_2.png, Export, Color Match, History, Styles) ── */
 .oms-modal-ov {
@@ -2901,6 +2870,7 @@ button { cursor: pointer; }
 .oms-cc-tile img { width: 100%; aspect-ratio: 1; object-fit: cover; }
 .oms-cc-tile span { padding: 4px 6px; font-size: 10px; color: #D4D4D8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .oms-cc-dial-host { padding: 0 20px 8px; }
+.oms-cc-dial-host .oms-hwheel { grid-template-columns: 74px minmax(0, 1fr) 60px; gap: 8px; }
 .oms-modal-foot { display: flex; justify-content: space-between; align-items: center; padding: 6px 20px 4px; }
 
 /* Styles & Themes Showcase Modal */

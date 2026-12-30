@@ -2,7 +2,7 @@ import { computeColorCopyFromPixels, createDefaultColorCopy } from '../../engine
 import { getPhotoOriginalBlob, getPhotoThumbUrl } from '../../engine/library-store.ts';
 import type { ColorCopyGrade, PhotoRecord } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createVernier } from '../vernier.ts';
+import { createHorizontalWheel } from '../tactile-dial.ts';
 
 export function openColorCopyModal(
   currentPhotoId: string,
@@ -37,20 +37,31 @@ export function openColorCopyModal(
   const grid = ov.querySelector<HTMLElement>('.oms-cc-grid')!;
   const dialHost = ov.querySelector<HTMLElement>('.oms-cc-dial-host')!;
 
-  const dial = createVernier({
-    label: 'MATCH',
+  const dial = createHorizontalWheel({
+    label: 'Match',
+    icon: ICONS.droplet,
+    dotColor: '#F7F5F0',
     min: 0,
     max: 100,
-    step: 1,
+    step: 5,
     defaultValue: 75,
     value: grade.strength,
-    compact: true,
+    displayScale: 1,
+    tickStep: 20,
+    minorTicks: 1,
+    majorPx: 36,
+    signed: false,
     format: (v) => `${Math.round(v)}%`,
+    formatTick: (dv) => `${Math.round(dv)}`,
     onInput: (v) => {
       grade = { ...grade, strength: v };
     },
   });
   dialHost.appendChild(dial.el);
+
+  const closeModal = () => {
+    ov.remove();
+  };
 
   for (const p of candidates) {
     const b = document.createElement('button');
@@ -76,7 +87,7 @@ export function openColorCopyModal(
           ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
           const px = ctx.getImageData(0, 0, cv.width, cv.height).data;
           const computed = computeColorCopyFromPixels(px, p.name);
-          grade = { ...computed, strength: dial ? grade.strength : 75 };
+          grade = { ...computed, strength: grade.strength };
         }
         bmp.close();
         grid.querySelectorAll('.oms-cc-tile').forEach((n) => n.classList.toggle('is-sel', n === b));
@@ -90,17 +101,17 @@ export function openColorCopyModal(
   ov.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t === ov || t.closest('[data-close]')) {
-      ov.remove();
+      closeModal();
       return;
     }
     if (t.closest('[data-clear]')) {
       onApply(createDefaultColorCopy());
-      ov.remove();
+      closeModal();
       return;
     }
     if (t.closest('[data-apply]')) {
       onApply(grade);
-      ov.remove();
+      closeModal();
     }
   });
 
