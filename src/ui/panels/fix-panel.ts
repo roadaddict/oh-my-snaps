@@ -4,7 +4,8 @@ import {
   createDefaultCurves,
   isAnyCurveModified,
 } from '../../engine/edit-math.ts';
-import type { EditState, HealSpot, MaskLayer } from '../../engine/types.ts';
+import type { EditState, HealSpot, HistogramData, MaskLayer } from '../../engine/types.ts';
+import { createHistogramView, type HistogramViewHandle } from '../histogram-view.ts';
 import { ICONS } from '../icons.ts';
 import { createDrumRail, createHorizontalWheel, createVerticalDrum, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
@@ -145,6 +146,7 @@ export interface FixPanelCallbacks {
   getOrientedDims: () => { width: number; height: number };
   getWorkSource: () => HTMLCanvasElement | null;
   getLumaHistogram: () => number[];
+  getRgbHistogram: () => HistogramData | null;
   onStateChange: (next: Partial<FixPanelState>, rerenderStage?: boolean) => void;
   onHealStateChange: (next: HealPanelState) => void;
   onPatch: (patch: Partial<EditState>, commitLabel?: string) => void;
@@ -157,6 +159,7 @@ export interface FixPanelCallbacks {
 export interface FixPanelHandle {
   el: HTMLElement;
   syncValues: () => void;
+  setHistogram: (hist: HistogramData | null) => void;
   refreshHealCount: () => void;
   dispose: () => void;
 }
@@ -317,6 +320,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   let featherWheel: TactileDialHandle | null = null;
   let brushWheel: TactileDialHandle | null = null;
   let padHandle: TactilePadHandle | null = null;
+  let histHandle: HistogramViewHandle | null = null;
   let lastMaskSig = '';
 
   const disposeBody = () => {
@@ -327,6 +331,8 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     healHandle = null;
     padHandle?.dispose();
     padHandle = null;
+    histHandle?.dispose();
+    histHandle = null;
     primaryDrums = [];
     extraDrums = [];
     featherWheel = null;
@@ -502,6 +508,13 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     const mask = isSpot ? getSelectedMask() : undefined;
     const totalCount = isSpot ? FIX_DRUMS.length : FIX_DRUMS.length + TONE_EXTRA.length;
     const useHorizontal = isDesktop && totalCount > 5;
+
+    if (isDesktop) {
+      histHandle = createHistogramView();
+      body.appendChild(histHandle.el);
+      const cached = cb.getRgbHistogram();
+      if (cached) histHandle.setHistogram(cached);
+    }
 
     const items: HTMLElement[] = [];
 
@@ -1132,6 +1145,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   return {
     el,
     syncValues,
+    setHistogram: (hist) => histHandle?.setHistogram(hist),
     refreshHealCount: () => healHandle?.refreshCount(),
     dispose() {
       desktopMq?.removeEventListener('change', onDesktopChange);

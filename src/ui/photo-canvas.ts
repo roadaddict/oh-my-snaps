@@ -30,6 +30,7 @@ export interface PhotoCanvasCallbacks {
   onSelectMask?: (maskId: string) => void;
   onAddHealSpot: (spot: HealSpot) => void;
   onPickColorAt?: (sample: { hue: number; sat: number; lum: number; hex: string; x: number; y: number }) => void;
+  onRgbHistogram?: (hist: HistogramData) => void;
 }
 
 export interface PhotoCanvasState {
@@ -37,6 +38,7 @@ export interface PhotoCanvasState {
   showOriginal: boolean;
   splitCompare: boolean;
   showHistogram: boolean;
+  needRgbHistogram?: boolean;
   isMaskMode: boolean;
   selectedMaskId: string | null;
   showMaskOverlay: boolean;
@@ -58,6 +60,7 @@ export interface PhotoCanvasHandle {
   render: (state: PhotoCanvasState) => Promise<void>;
   getHueHistogram: () => number[];
   getLumaHistogram: () => number[];
+  getRgbHistogram: () => HistogramData | null;
   getOutputDimensions: () => { width: number; height: number };
   getEditedCanvas: () => HTMLCanvasElement;
   zoomIn: () => void;
@@ -168,6 +171,12 @@ export function createPhotoCanvas(
   let splitPos = 0.5;
   let cachedHueHist: number[] = [];
   let cachedLumaHist: number[] = [];
+  let cachedRgbHist: HistogramData | null = null;
+  let cachedRgbHistSig = '';
+  let lastRgbHistAt = 0;
+  let rgbHistTimer = 0;
+  let sampleCanvas: HTMLCanvasElement | null = null;
+  let sampleCtx: CanvasRenderingContext2D | null = null;
   let cachedSourceSig = '';
   let cachedOrigSig = '';
   let lastRenderSig = '';
@@ -269,13 +278,27 @@ export function createPhotoCanvas(
     const scale = Math.min(1, max / Math.max(src.width, src.height));
     const w = Math.max(1, Math.round(src.width * scale));
     const h = Math.max(1, Math.round(src.height * scale));
-    const cv = document.createElement('canvas');
-    cv.width = w;
-    cv.height = h;
-    const ctx = cv.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return null;
-    ctx.drawImage(src, 0, 0, w, h);
-    return ctx.getImageData(0, 0, w, h).data;
+    if (!sampleCanvas) {
+      sampleCanvas = document.createElement('canvas');
+      sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+    }
+    if (!sampleCtx) return null;
+    if (sampleCanvas.width !== w || sampleCanvas.height !== h) {
+      sampleCanvas.width = w;
+      sampleCanvas.height = h;
+    }
+    sampleCtx.drawImage(src, 0, 0, w, h);
+    return sampleCtx.getImageData(0, 0, w, h).data;
+  };
+
+  const sampleAndDispatchRgbHist = (sig: string) => {
+    const px = samplePixelsFrom(editedCanvas, 96);
+    if (!px) return;
+    cachedRgbHist = computeRgbHistogram(px);
+    cachedRgbHistSig = sig;
+    lastRgbHistAt = performance.now();
+    if (lastState.showHistogram) drawHistogram(cachedRgbHist);
+    cb.onRgbHistogram?.(cachedRgbHist);
   };
 
   const updateOriginalCanvas = () => {
@@ -1045,9 +1068,32 @@ export function createPhotoCanvas(
     renderOverlays();
 
     histWrap.hidden = !state.showHistogram;
-    if (state.showHistogram) {
-      const px = samplePixelsFrom(editedCanvas, 96);
-      if (px) drawHistogram(computeRgbHistogram(px));
+    const wantRgbHist = Boolean(state.showHistogram || state.needRgbHistogram);
+    if (wantRgbHist) {
+      if (cachedRgbHistSig === lastRenderSig && cachedRgbHist) {
+        if (state.showHistogram) drawHistogram(cachedRgbHist);
+        cb.onRgbHistogram?.(cachedRgbHist);
+      } else {
+        if (rgbHistTimer) {
+          clearTimeout(rgbHistTimer);
+          rgbHistTimer = 0;
+        }
+        const elapsed = performance.now() - lastRgbHistAt;
+        if (!cachedRgbHist || elapsed >= 90) {
+          sampleAndDispatchRgbHist(lastRenderSig);
+        } else {
+          const targetSig = lastRenderSig;
+          rgbHistTimer = window.setTimeout(() => {
+            rgbHistTimer = 0;
+            if (!source || lastRenderSig !== targetSig) return;
+            if (!lastState.showHistogram && !lastState.needRgbHistogram) return;
+            sampleAndDispatchRgbHist(targetSig);
+          }, Math.max(20, 110 - elapsed));
+        }
+      }
+    } else if (rgbHistTimer) {
+      clearTimeout(rgbHistTimer);
+      rgbHistTimer = 0;
     }
 
     const srcSig = `${source.width}x${source.height}`;
@@ -1068,6 +1114,13 @@ export function createPhotoCanvas(
       cachedSourceSig = '';
       cachedOrigSig = '';
       lastRenderSig = '';
+      if (rgbHistTimer) {
+        clearTimeout(rgbHistTimer);
+        rgbHistTimer = 0;
+      }
+      cachedRgbHist = null;
+      cachedRgbHistSig = '';
+      lastRgbHistAt = 0;
       resetZoom();
       engine.invalidateSource();
       const px = samplePixelsFrom(next, 96);
@@ -1079,6 +1132,7 @@ export function createPhotoCanvas(
     render,
     getHueHistogram: () => cachedHueHist,
     getLumaHistogram: () => cachedLumaHist,
+    getRgbHistogram: () => cachedRgbHist,
     getOutputDimensions: () => outDims,
     getEditedCanvas: () => editedCanvas,
     zoomIn: () => setZoom(zoomScale * 1.35),
@@ -1115,6 +1169,10 @@ export function createPhotoCanvas(
       overlay.classList.remove('is-interactive', 'is-crosshair');
     },
     dispose() {
+      if (rgbHistTimer) {
+        clearTimeout(rgbHistTimer);
+        rgbHistTimer = 0;
+      }
       cancelHoldOriginal();
       engine.dispose();
     },

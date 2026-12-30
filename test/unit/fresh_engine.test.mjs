@@ -43,6 +43,7 @@ import { applyRecipeToThumbPixels, parseCubeLut, parseXmpPreset, sampleLut33 } f
 import { isSupportedPhotoFile, sniffHeifContainer } from '../../src/engine/decoder.ts';
 import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
 import { createZeroDetent, fmtDialValue, parseDialInput, resolveZeroSnapTarget } from '../../src/ui/tactile-dial.ts';
+import { computeClippingFlags } from '../../src/ui/histogram-view.ts';
 
 test('All category strictly excludes Dehancer film stocks and includes full 135-look catalog', () => {
   assert.equal(CORE_LOOKS.length, 135, `Expected 135 calibrated original looks, got ${CORE_LOOKS.length}`);
@@ -805,6 +806,68 @@ test('fmtDialValue and parseDialInput format 0..100 integers and parse exact des
   assert.equal(parseDialInput('-999', { min: -2, max: 2, step: 0.02, displayScale: 0.02 }), -2);
   assert.equal(parseDialInput('', { min: -100, max: 100, step: 1, displayScale: 1 }), null);
   assert.equal(parseDialInput('abc', { min: -100, max: 100, step: 1, displayScale: 1 }), null);
+});
+
+test('computeClippingFlags detects shadow and highlight channel clipping', () => {
+  const makeHist = () => ({
+    r: new Uint32Array(64),
+    g: new Uint32Array(64),
+    b: new Uint32Array(64),
+    l: new Uint32Array(64),
+    max: 100,
+  });
+
+  // Unclipped midtone histogram
+  const mid = makeHist();
+  mid.r[32] = 1000;
+  mid.g[32] = 1000;
+  mid.b[32] = 1000;
+  mid.l[32] = 1000;
+  assert.deepEqual(computeClippingFlags(mid), {
+    shadowClip: false,
+    highlightClip: false,
+    shadowColor: '',
+    highlightColor: '',
+  });
+
+  // Full-black shadow clip
+  const blk = makeHist();
+  blk.r[0] = 50;
+  blk.g[0] = 50;
+  blk.b[0] = 50;
+  blk.l[0] = 50;
+  blk.l[32] = 950;
+  assert.deepEqual(computeClippingFlags(blk), {
+    shadowClip: true,
+    highlightClip: false,
+    shadowColor: '#F7F5F0',
+    highlightColor: '',
+  });
+
+  // Red-only shadow clip
+  const redShadow = makeHist();
+  redShadow.r[0] = 20;
+  redShadow.l[32] = 1000;
+  assert.deepEqual(computeClippingFlags(redShadow), {
+    shadowClip: true,
+    highlightClip: false,
+    shadowColor: '#F0645E',
+    highlightColor: '',
+  });
+
+  // Blown-white highlight clip
+  const wht = makeHist();
+  wht.r[63] = 20;
+  wht.g[63] = 20;
+  wht.b[63] = 20;
+  wht.l[63] = 20;
+  wht.l[32] = 980;
+  assert.deepEqual(computeClippingFlags(wht), {
+    shadowClip: false,
+    highlightClip: true,
+    shadowColor: '',
+    highlightColor: '#F7F5F0',
+  });
 });
 
 

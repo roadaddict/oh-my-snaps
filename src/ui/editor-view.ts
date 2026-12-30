@@ -230,6 +230,9 @@ export function mountEditorView(
       commitEdits(`Picked ${spec.label}`, workingEdits);
       renderStage(false);
     },
+    onRgbHistogram: (hist) => {
+      fixHandle?.setHistogram(hist);
+    },
   });
 
   const historyPill = document.createElement('div');
@@ -527,6 +530,7 @@ export function mountEditorView(
       showOriginal: false,
       splitCompare,
       showHistogram,
+      needRgbHistogram: isDesktop && isFixTab && !fixState.expanded && !fixState.padMode,
       isMaskMode: isSpotMode,
       selectedMaskId: selMask?.id ?? null,
       showMaskOverlay: isSpotMode && fixState.showMaskOverlay,
@@ -712,6 +716,7 @@ export function mountEditorView(
         getOrientedDims,
         getWorkSource: () => workSource,
         getLumaHistogram: () => photoCanvas.getLumaHistogram(),
+        getRgbHistogram: () => photoCanvas.getRgbHistogram(),
         onStateChange: (next, rerender) => {
           fixState = { ...fixState, ...next };
           padModes.fix = fixState.padMode;

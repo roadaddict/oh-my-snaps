@@ -272,6 +272,7 @@ async function run() {
     await mp.click('[data-fix-key="light"] .oms-vdrum-val');
     await mp.waitForTimeout(100);
     assert.equal(await mp.locator('.oms-dial-input').count(), 0, 'Mobile touch readout tap must not spawn inline .oms-dial-input');
+    assert.equal(await mp.locator('.oms-fix-panel .oms-fix-hist').count(), 0, 'Mobile Light view must not render desktop inline histogram');
     await maybeShot(mp, 'revamp_mobile_fix_whole.png');
 
     // Horizontal drag on Light drum rail scrolls without changing Light value
@@ -826,12 +827,62 @@ async function run() {
     assert.ok(dInfo.filmShare >= 0.37 && dInfo.filmShare <= 0.43, `Desktop Looks must occupy ~40% of dock height, got ${(dInfo.filmShare * 100).toFixed(1)}%`);
     assert.ok(dInfo.panelShare >= 0.42, `Desktop Settings should occupy >= 42% of dock height, got ${(dInfo.panelShare * 100).toFixed(1)}%`);
     assert.ok(dInfo.panelTop >= dInfo.filmBottom - 4 && dInfo.navTop >= dInfo.panelBottom - 4 && dInfo.dockBottom - dInfo.navBottom <= 20, `Desktop order must be Looks -> Settings -> Toolbar at bottom: ${JSON.stringify(dInfo)}`);
+
+    // Desktop Light inline live RGB histogram above dials
+    await dp.waitForFunction(() => {
+      const c = document.querySelector('.oms-fix-panel .oms-fix-hist-canvas');
+      if (!c) return false;
+      const r = c.getBoundingClientRect();
+      return r.width >= 260 && r.height >= 54 && c.width >= Math.floor(r.width);
+    }, null, { polling: 200, timeout: 10000 });
+    const sampleHistCanvas = async () => dp.evaluate(() => {
+      const c = document.querySelector('.oms-fix-panel .oms-fix-hist-canvas');
+      if (!c || !c.width || !c.height) return null;
+      const tmp = document.createElement('canvas');
+      tmp.width = 64;
+      tmp.height = 16;
+      const ctx = tmp.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(c, 0, 0, 64, 16);
+      return Array.from(ctx.getImageData(0, 0, 64, 16).data);
+    });
+    const histGeom = await dp.evaluate(() => {
+      const histR = document.querySelector('.oms-fix-panel .oms-fix-hist')?.getBoundingClientRect();
+      const lightR = document.querySelector('[data-fix-key="light"]')?.getBoundingClientRect();
+      const panelR = document.querySelector('.oms-panel-host')?.getBoundingClientRect();
+      const colorR = document.querySelector('[data-fix-key="colour"]')?.getBoundingClientRect();
+      return {
+        histBottom: histR?.bottom ?? 9999,
+        lightTop: lightR?.top ?? 0,
+        panelBottom: panelR?.bottom ?? 0,
+        colourBottom: colorR?.bottom ?? 9999,
+      };
+    });
+    assert.ok(histGeom.histBottom <= histGeom.lightTop + 1, `Histogram must sit above Light dial: ${JSON.stringify(histGeom)}`);
+    assert.ok(histGeom.colourBottom <= histGeom.panelBottom + 6, `All 6 primary Light dials should fit above fold at 1366×820: ${JSON.stringify(histGeom)}`);
+    const histBefore = await sampleHistCanvas();
+    assert.ok(histBefore && histBefore.some((v, idx) => idx % 4 !== 3 && v > 20), 'Desktop histogram canvas must render non-empty RGB/Luma pixels');
     await maybeShot(dp, 'revamp_desktop_fix_whole.png');
 
     // Dynamic reset button on horizontal wheel: hidden/disabled at 0 -> enabled after drag -> resets to 0 on click
     const lightReset = dp.locator('[data-fix-key="light"] .oms-hwheel-reset');
     assert.equal(await lightReset.isDisabled(), true, 'Light reset button must be disabled at 0');
-    await dragHorizontalWheel(dp, '[data-fix-key="light"]', -48);
+    const lightTrackBox = await dp.locator('[data-fix-key="light"] .oms-hwheel-track').boundingBox();
+    assert.ok(lightTrackBox, 'Light horizontal wheel track missing');
+    await dp.mouse.move(lightTrackBox.x + lightTrackBox.width * 0.5, lightTrackBox.y + lightTrackBox.height * 0.5);
+    await dp.mouse.down();
+    await dp.mouse.move(lightTrackBox.x + lightTrackBox.width * 0.5 - 48, lightTrackBox.y + lightTrackBox.height * 0.5, { steps: 6 });
+    const scrubCheck = await dp.evaluate(() => ({
+      scrubbing: document.documentElement.dataset.scrubbing,
+      histOpacity: parseFloat(getComputedStyle(document.querySelector('.oms-fix-panel .oms-fix-hist')).opacity),
+    }));
+    assert.equal(scrubCheck.scrubbing, 'true', 'Expected data-scrubbing="true" while dragging Light');
+    assert.equal(scrubCheck.histOpacity, 1, `Desktop histogram must stay at opacity 1 while scrubbing, got ${scrubCheck.histOpacity}`);
+    await dp.mouse.up();
+    await dp.waitForTimeout(320);
+    const histAfterDrag = await sampleHistCanvas();
+    const histDelta = meanAbsDelta(histBefore, histAfterDrag);
+    assert.ok(histDelta > 0.5, `Histogram must update live when Light changes, got delta=${histDelta.toFixed(2)}`);
     assert.equal(await lightReset.isDisabled(), false, 'Light reset button must enable once modified');
     const lightResetOpacity = await lightReset.evaluate((el) => parseFloat(getComputedStyle(el).opacity));
     assert.ok(lightResetOpacity > 0.8, `Modified Light reset button should be visible (opacity > 0.8), got ${lightResetOpacity}`);
@@ -897,8 +948,19 @@ async function run() {
     await dp.click('[data-fix-mode="spot"]');
     await dp.waitForSelector('.oms-mask-pin.is-radial');
     assert.equal(await dp.locator('.oms-fix-panel .oms-hwheel').count(), 6, 'Desktop Spot (>5 controls) must render 6 horizontal wheels');
+    const spotHistGeom = await dp.evaluate(() => {
+      const histR = document.querySelector('.oms-fix-panel .oms-fix-hist')?.getBoundingClientRect();
+      const lightR = document.querySelector('[data-fix-key="light"]')?.getBoundingClientRect();
+      return histR && lightR ? { histBottom: histR.bottom, lightTop: lightR.top } : null;
+    });
+    assert.ok(spotHistGeom && spotHistGeom.histBottom <= spotHistGeom.lightTop + 1, `Desktop Spot histogram must sit above Light dial: ${JSON.stringify(spotHistGeom)}`);
     await dragHorizontalWheel(dp, '[data-fix-key="light"]', -48);
     await maybeShot(dp, 'revamp_desktop_fix_spot.png');
+
+    // Desktop Pad mode hides inline histogram
+    await dp.click('[data-pad-toggle="fix"]');
+    await dp.waitForSelector('.oms-fix-panel .oms-pad');
+    assert.equal(await dp.locator('.oms-fix-panel .oms-fix-hist').count(), 0, 'Desktop Pad mode must hide inline histogram');
 
     assert.deepEqual(dErrors, [], `Desktop console/page errors:\n${dErrors.join('\n')}`);
     await dCtx.close();
