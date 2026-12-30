@@ -13,7 +13,7 @@
   --oms-radius-rail: 13px;
   --oms-dock-blur: 28px;
   --oms-dock-sat: 180%;
-  --oms-glass-top: linear-gradient(180deg, rgba(16, 18, 26, 0.72) 0%, rgba(12, 14, 20, 0.56) 72%, rgba(10, 12, 18, 0.34) 100%);
+  --oms-glass-top: linear-gradient(180deg, rgba(12, 14, 20, 0.86) 0%, rgba(14, 16, 24, 0.72) 70%, rgba(12, 14, 21, 0.50) 100%);
   --oms-glass-bottom: linear-gradient(180deg, rgba(12, 14, 21, 0.50) 0%, rgba(14, 16, 24, 0.72) 30%, rgba(12, 14, 20, 0.86) 100%);
   --oms-glass-side: linear-gradient(90deg, rgba(12, 14, 21, 0.60) 0%, rgba(14, 16, 24, 0.80) 24%, rgba(12, 14, 20, 0.88) 100%);
   --oms-specular: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -35,7 +35,7 @@
   --oms-radius-rail: 7px;
   --oms-dock-blur: 26px;
   --oms-dock-sat: 175%;
-  --oms-glass-top: linear-gradient(180deg, rgba(12, 12, 16, 0.72) 0%, rgba(10, 10, 14, 0.56) 72%, rgba(8, 8, 12, 0.34) 100%);
+  --oms-glass-top: linear-gradient(180deg, rgba(10, 10, 14, 0.88) 0%, rgba(12, 12, 16, 0.76) 66%, rgba(10, 10, 14, 0.56) 100%);
   --oms-glass-bottom: linear-gradient(180deg, rgba(10, 10, 14, 0.56) 0%, rgba(12, 12, 16, 0.76) 34%, rgba(10, 10, 14, 0.88) 100%);
   --oms-glass-side: linear-gradient(90deg, rgba(10, 10, 14, 0.62) 0%, rgba(12, 12, 16, 0.80) 24%, rgba(10, 10, 14, 0.90) 100%);
   --oms-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -54,7 +54,7 @@
   --oms-radius-rail: 16px;
   --oms-dock-blur: 22px;
   --oms-dock-sat: 155%;
-  --oms-glass-top: linear-gradient(180deg, rgba(22, 24, 33, 0.78) 0%, rgba(18, 20, 28, 0.56) 72%, rgba(14, 16, 22, 0.24) 100%);
+  --oms-glass-top: linear-gradient(180deg, rgba(18, 20, 28, 0.90) 0%, rgba(20, 22, 30, 0.78) 70%, rgba(16, 18, 26, 0.54) 100%);
   --oms-glass-bottom: linear-gradient(180deg, rgba(16, 18, 26, 0.54) 0%, rgba(20, 22, 30, 0.78) 30%, rgba(18, 20, 28, 0.90) 100%);
   --oms-glass-side: linear-gradient(90deg, rgba(18, 20, 28, 0.60) 0%, rgba(22, 24, 32, 0.86) 24%, rgba(20, 22, 30, 0.92) 100%);
   --oms-specular: inset 0 1px 0 rgba(255, 255, 255, 0.09);
@@ -73,7 +73,7 @@
   --oms-radius-rail: 9px;
   --oms-dock-blur: 24px;
   --oms-dock-sat: 135%;
-  --oms-glass-top: linear-gradient(180deg, rgba(12, 12, 15, 0.78) 0%, rgba(9, 9, 12, 0.56) 72%, rgba(7, 7, 10, 0.22) 100%);
+  --oms-glass-top: linear-gradient(180deg, rgba(9, 9, 12, 0.90) 0%, rgba(11, 11, 14, 0.76) 70%, rgba(9, 9, 12, 0.52) 100%);
   --oms-glass-bottom: linear-gradient(180deg, rgba(9, 9, 12, 0.52) 0%, rgba(11, 11, 14, 0.76) 30%, rgba(9, 9, 12, 0.90) 100%);
   --oms-glass-side: linear-gradient(90deg, rgba(9, 9, 12, 0.58) 0%, rgba(11, 11, 14, 0.86) 24%, rgba(10, 10, 12, 0.92) 100%);
   --oms-specular: inset 0 1px 0 rgba(255, 255, 255, 0.1);
@@ -229,7 +229,7 @@ button { cursor: pointer; }
   -webkit-backdrop-filter: blur(var(--oms-dock-blur)) saturate(var(--oms-dock-sat));
   backdrop-filter: blur(var(--oms-dock-blur)) saturate(var(--oms-dock-sat));
   border-bottom: 0;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.12), 0 14px 34px rgba(0, 0, 0, 0.32);
   z-index: 20;
 }
 .oms-gal-inner {
@@ -542,6 +542,7 @@ button { cursor: pointer; }
   -webkit-backdrop-filter: blur(var(--oms-dock-blur)) saturate(var(--oms-dock-sat));
   backdrop-filter: blur(var(--oms-dock-blur)) saturate(var(--oms-dock-sat));
   border-bottom: 0;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.12), 0 14px 34px rgba(0, 0, 0, 0.36);
   z-index: 25;
 }
 
@@ -634,19 +635,14 @@ button { cursor: pointer; }
   .oms-topbar {
     height: 52px;
     padding: 0 16px;
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    pointer-events: none;
   }
-  .oms-topbar-l, .oms-topbar-r { pointer-events: auto; }
   .oms-dock {
     left: auto;
-    top: 0;
+    top: 52px;
     right: 0;
     bottom: 0;
     width: 380px;
-    padding-top: 54px;
+    padding-top: 4px;
     padding-bottom: 10px;
     background: var(--oms-glass-side);
     box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.1), -16px 0 36px rgba(0, 0, 0, 0.35);
@@ -656,7 +652,7 @@ button { cursor: pointer; }
     order: 1;
     display: flex;
     flex-direction: column;
-    flex: 0 0 clamp(260px, 40dvh, 480px);
+    flex: 0 0 clamp(260px, 40%, 480px);
     min-height: 0;
     padding: 4px 16px 12px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
