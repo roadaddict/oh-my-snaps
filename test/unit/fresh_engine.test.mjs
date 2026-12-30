@@ -43,7 +43,7 @@ import { CORE_LOOKS, filterLooks, ORIGINAL_LOOK } from '../../src/engine/looks-c
 import { applyRecipeToThumbPixels, parseCubeLut, parseXmpPreset, sampleLut33 } from '../../src/engine/lut-store.ts';
 import { isSupportedPhotoFile, sniffHeifContainer } from '../../src/engine/decoder.ts';
 import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
-import { createZeroDetent, fmtDialValue, parseDialInput, resolveZeroSnapTarget } from '../../src/ui/tactile-dial.ts';
+import { WHEEL_PX_PER_STEP, createWheelAccumulator, createZeroDetent, fmtDialValue, parseDialInput, resolveZeroSnapTarget } from '../../src/ui/tactile-dial.ts';
 import { computeClippingFlags } from '../../src/ui/histogram-view.ts';
 import { shouldDockDesktopPad } from '../../src/ui/tactile-pad.ts';
 
@@ -860,6 +860,35 @@ test('fmtDialValue and parseDialInput format 0..100 integers and parse exact des
   assert.equal(parseDialInput('-999', { min: -2, max: 2, step: 0.02, displayScale: 0.02 }), -2);
   assert.equal(parseDialInput('', { min: -100, max: 100, step: 1, displayScale: 1 }), null);
   assert.equal(parseDialInput('abc', { min: -100, max: 100, step: 1, displayScale: 1 }), null);
+});
+
+test('createWheelAccumulator paces trackpad micro-deltas and keeps notched mouse wheels 1:1', () => {
+  const acc = createWheelAccumulator(WHEEL_PX_PER_STEP, 400);
+
+  // Small trackpad events accumulate quietly until thresholdPx is reached
+  assert.equal(acc.push(18, 0, 0), 0);
+  assert.equal(acc.push(24, 0, 20), 0);
+  assert.equal(acc.push(24, 0, 40), 0);
+  assert.equal(acc.push(30, 0, 60), 1);
+  // Resets after stepping so next tiny delta does not double-fire
+  assert.equal(acc.push(20, 0, 80), 0);
+
+  // Direction reversal clears stale opposite delta
+  assert.equal(acc.push(50, 0, 100), 0);
+  assert.equal(acc.push(-40, 0, 120), 0);
+  assert.equal(acc.push(-60, 0, 140), -1);
+
+  // Idle gap (>400ms) resets leftover accumulator
+  assert.equal(acc.push(70, 0, 200), 0);
+  assert.equal(acc.push(50, 0, 650), 0);
+  assert.equal(acc.push(50, 0, 690), 1);
+
+  // Notched mouse wheels (pixel 100/120 and Firefox line mode 3) step exactly once per notch
+  assert.equal(acc.push(-100, 0, 900), -1);
+  assert.equal(acc.push(120, 0, 1200), 1);
+  assert.equal(acc.push(120, 0, 1500), 1);
+  assert.equal(acc.push(3, 1, 1800), 1);
+  assert.equal(acc.push(0, 0, 1850), 0);
 });
 
 test('computeClippingFlags detects shadow and highlight channel clipping', () => {

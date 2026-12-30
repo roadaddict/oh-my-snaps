@@ -285,6 +285,35 @@ export function createZeroDetent(opts: ZeroDetentOptions) {
   };
 }
 
+export const WHEEL_PX_PER_STEP = 96;
+const WHEEL_IDLE_RESET_MS = 400;
+
+export function createWheelAccumulator(thresholdPx = WHEEL_PX_PER_STEP, idleResetMs = WHEEL_IDLE_RESET_MS) {
+  let accum = 0;
+  let lastTs = -Infinity;
+
+  return {
+    push(rawDelta: number, deltaMode = 0, nowMs = Date.now()): -1 | 0 | 1 {
+      if (!Number.isFinite(rawDelta) || rawDelta === 0) return 0;
+      const modeScale = deltaMode === 1 ? 32 : deltaMode === 2 ? 240 : 1;
+      const px = rawDelta * modeScale;
+      if (nowMs - lastTs > idleResetMs || (accum !== 0 && Math.sign(px) !== Math.sign(accum))) {
+        accum = 0;
+      }
+      lastTs = nowMs;
+      accum += px;
+      if (Math.abs(accum) < thresholdPx) return 0;
+      const dir: -1 | 1 = accum > 0 ? 1 : -1;
+      accum = 0;
+      return dir;
+    },
+    reset() {
+      accum = 0;
+      lastTs = -Infinity;
+    },
+  };
+}
+
 /**
  * Braun/Leica-inspired vertical cylindrical scroll drum used across Fix and Effects.
  * Higher values sit toward the top; dragging DOWN rolls higher values under the center needle, double-tap resets.
@@ -432,6 +461,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   let changed = false;
   let lastTapTs = 0;
   let zeroDetent: ReturnType<typeof createZeroDetent> | null = null;
+  const wheelAccum = createWheelAccumulator();
 
   const beginVerticalDrag = (pointerId: number, coordY: number, breakoutPx = 4) => {
     dragging = true;
@@ -458,6 +488,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   };
 
   track.addEventListener('pointerdown', (e) => {
+    wheelAccum.reset();
     const now = Date.now();
     if (e.pointerType === 'touch' && now - lastTapTs < 280) {
       lastTapTs = 0;
@@ -557,8 +588,9 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   track.addEventListener('wheel', (e) => {
     if (cfg.allowHorizontalScroll && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     e.preventDefault();
+    const dir = wheelAccum.push(-e.deltaY, e.deltaMode, e.timeStamp || Date.now());
+    if (dir === 0) return;
     cfg.onFocus?.();
-    const dir = e.deltaY < 0 ? 1 : -1;
     const mult = e.shiftKey ? (cfg.step >= dispScale * 5 - 1e-5 ? 4 : 5) : 1;
     const rawNext = snapValue(value + dir * cfg.step * mult, cfg.min, cfg.max, cfg.step);
     const snapTarget = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue);
@@ -828,8 +860,10 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   let changed = false;
   let lastTapTs = 0;
   let zeroDetent: ReturnType<typeof createZeroDetent> | null = null;
+  const wheelAccum = createWheelAccumulator();
 
   hit.addEventListener('pointerdown', (e) => {
+    wheelAccum.reset();
     cfg.onFocus?.();
     const now = Date.now();
     if (e.pointerType === 'touch' && now - lastTapTs < 280) {
@@ -899,8 +933,10 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
 
   hit.addEventListener('wheel', (e) => {
     e.preventDefault();
+    const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY;
+    const dir = wheelAccum.push(rawDelta, e.deltaMode, e.timeStamp || Date.now());
+    if (dir === 0) return;
     cfg.onFocus?.();
-    const dir = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY) > 0 ? 1 : -1;
     const mult = e.shiftKey ? (cfg.step >= dispScale * 5 - 1e-5 ? 4 : 5) : 1;
     const rawNext = snapValue(value + dir * cfg.step * mult, cfg.min, cfg.max, cfg.step);
     const snapTarget = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue);

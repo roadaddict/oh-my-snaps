@@ -953,6 +953,22 @@ async function run() {
     const conSnapped = (await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim();
     assert.equal(conSnapped, '0', `Magnetic zero-snap must catch Contrast on 0, got ${conSnapped}`);
 
+    // Paced desktop wheel scroll: small trackpad deltas accumulate calmly instead of jumping every event
+    const conHit = dp.locator('[data-fix-key="contrast"] .oms-hwheel-hit');
+    const conHitBox = await conHit.boundingBox();
+    assert.ok(conHitBox, 'Contrast horizontal wheel hit area missing');
+    await dp.mouse.move(conHitBox.x + conHitBox.width * 0.5, conHitBox.y + conHitBox.height * 0.5);
+    await dp.mouse.wheel(0, -18);
+    await dp.mouse.wheel(0, -18);
+    await dp.waitForTimeout(80);
+    assert.equal((await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim(), '0', 'Small trackpad wheel ticks must accumulate before stepping');
+    await dp.mouse.wheel(0, -70);
+    await dp.waitForTimeout(80);
+    assert.equal((await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim(), '+5', 'Accumulated desktop wheel scroll must advance Contrast by +5');
+    await dp.mouse.wheel(0, 100);
+    await dp.waitForTimeout(80);
+    assert.equal((await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim(), '0', 'Single notched wheel down must step Contrast back to 0');
+
     // Desktop direct inline exact-value entry: Enter commits, Escape cancels, scaled Light maps 25 -> +25
     await dp.click('[data-fix-key="contrast"] .oms-hwheel-val');
     const conInput = dp.locator('[data-fix-key="contrast"] .oms-dial-input');
