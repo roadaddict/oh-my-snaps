@@ -3,6 +3,14 @@ import { hapticDetent, hapticTick } from './haptics.ts';
 
 export type TactilePadTheme = 'film' | 'fix' | 'effects' | 'colour';
 
+export const DESKTOP_PAD_MIN_WIDTH = 1024;
+export const DESKTOP_PAD_MIN_HEIGHT = 920;
+export const DESKTOP_PAD_MEDIA_QUERY = `(min-width: ${DESKTOP_PAD_MIN_WIDTH}px) and (min-height: ${DESKTOP_PAD_MIN_HEIGHT}px)`;
+
+export function shouldDockDesktopPad(width: number, height: number): boolean {
+  return width >= DESKTOP_PAD_MIN_WIDTH && height >= DESKTOP_PAD_MIN_HEIGHT;
+}
+
 export interface TactilePadAxis {
   min: number;
   max: number;

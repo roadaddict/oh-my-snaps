@@ -66,7 +66,8 @@ export function parseDialInput(
   if (!/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(cleaned)) return null;
   const parsed = Number(cleaned);
   if (!Number.isFinite(parsed)) return null;
-  return snapValue(parsed * opts.displayScale, opts.min, opts.max, opts.step);
+  const fineStep = Math.min(opts.step, opts.displayScale);
+  return snapValue(parsed * opts.displayScale, opts.min, opts.max, fineStep);
 }
 
 function canEditDialDirectly(): boolean {
@@ -151,9 +152,10 @@ function attachDirectEdit(
       } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
         ev.preventDefault();
         const curCfg = getCfg();
+        const fineStep = Math.min(curCfg.step, getScale());
         const mult = ev.shiftKey ? 5 : 1;
         const dir = ev.key === 'ArrowUp' ? 1 : -1;
-        const next = snapValue(getValue() + dir * curCfg.step * mult, curCfg.min, curCfg.max, curCfg.step);
+        const next = snapValue(getValue() + dir * fineStep * mult, curCfg.min, curCfg.max, fineStep);
         applyValue(next, false);
         input.value = getFormatted(next)
           .replace(/^\+/, '')
@@ -276,7 +278,8 @@ export function createZeroDetent(opts: ZeroDetentOptions) {
  */
 export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandle {
   let cfg: TactileDialConfig = { ...initial };
-  let value = snapValue(cfg.value, cfg.min, cfg.max, cfg.step);
+  const fineStepOf = (c: TactileDialConfig) => Math.min(c.step, c.displayScale ?? 1);
+  let value = snapValue(cfg.value, cfg.min, cfg.max, fineStepOf(cfg));
 
   const el = document.createElement('div');
   el.className = 'oms-vdrum';
@@ -387,7 +390,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
       t.el.classList.toggle('is-center', absDist < majorPx * 0.45);
     }
     valEl.textContent = formatReadout(value);
-    const mod = isModified(value, cfg.defaultValue, cfg.step);
+    const mod = isModified(value, cfg.defaultValue, fineStepOf(cfg));
     el.classList.toggle('is-mod', mod);
     track.setAttribute('aria-valuemin', String(cfg.min));
     track.setAttribute('aria-valuemax', String(cfg.max));
@@ -396,7 +399,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   };
 
   const emitReset = () => {
-    const next = snapValue(cfg.defaultValue, cfg.min, cfg.max, cfg.step);
+    const next = snapValue(cfg.defaultValue, cfg.min, cfg.max, fineStepOf(cfg));
     if (Math.abs(next - value) < 1e-5) return;
     hapticDetent();
     value = next;
@@ -426,7 +429,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
       step: cfg.step,
       defaultValue: cfg.defaultValue,
       unitsPerPx,
-      holdPx: 12,
+      holdPx: 14,
       breakoutPx,
     });
     zeroDetent.begin(value, coordY);
@@ -543,7 +546,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
     e.preventDefault();
     cfg.onFocus?.();
     const dir = e.deltaY < 0 ? 1 : -1;
-    const mult = e.shiftKey ? 5 : 1;
+    const mult = e.shiftKey ? (cfg.step >= dispScale * 5 - 1e-5 ? 4 : 5) : 1;
     const rawNext = snapValue(value + dir * cfg.step * mult, cfg.min, cfg.max, cfg.step);
     const snapTarget = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue);
     let next = rawNext;
@@ -568,7 +571,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
 
   track.addEventListener('keydown', (e) => {
     let next = value;
-    const mult = e.shiftKey ? 5 : 1;
+    const mult = e.shiftKey ? (cfg.step >= dispScale * 5 - 1e-5 ? 4 : 5) : 1;
     if (e.key === 'ArrowUp' || e.key === 'ArrowRight') next = value + cfg.step * mult;
     else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') next = value - cfg.step * mult;
     else if (e.key === 'Home') next = cfg.min;
@@ -613,7 +616,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
     el,
     setValue(v: number) {
       if (dragging) return;
-      value = snapValue(v, cfg.min, cfg.max, cfg.step);
+      value = snapValue(v, cfg.min, cfg.max, fineStepOf(cfg));
       syncVisual();
     },
     setActive(on: boolean) {
@@ -632,7 +635,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
       if (patch.dotColor !== undefined) {
         el.style.setProperty('--vdrum-dot', cfg.dotColor ?? '#D4D6DC');
       }
-      value = snapValue(patch.value ?? value, cfg.min, cfg.max, cfg.step);
+      value = snapValue(patch.value ?? value, cfg.min, cfg.max, fineStepOf(cfg));
       buildRuler();
       syncVisual();
     },
@@ -645,7 +648,8 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
  */
 export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHandle {
   let cfg: TactileDialConfig = { ...initial };
-  let value = snapValue(cfg.value, cfg.min, cfg.max, cfg.step);
+  const fineStepOf = (c: TactileDialConfig) => Math.min(c.step, c.displayScale ?? 1);
+  let value = snapValue(cfg.value, cfg.min, cfg.max, fineStepOf(cfg));
 
   const el = document.createElement('div');
   el.className = 'oms-hwheel';
@@ -778,7 +782,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
       d.el.style.opacity = (0.24 + curve * 0.76).toFixed(2);
     }
     valEl.textContent = formatReadout(value);
-    const mod = isModified(value, cfg.defaultValue, cfg.step);
+    const mod = isModified(value, cfg.defaultValue, fineStepOf(cfg));
     el.classList.toggle('is-mod', mod);
     resetBtn.disabled = !mod;
     resetBtn.tabIndex = mod ? 0 : -1;
@@ -790,7 +794,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   };
 
   const emitReset = () => {
-    const next = snapValue(cfg.defaultValue, cfg.min, cfg.max, cfg.step);
+    const next = snapValue(cfg.defaultValue, cfg.min, cfg.max, fineStepOf(cfg));
     if (Math.abs(next - value) < 1e-5) return;
     hapticDetent();
     value = next;
@@ -831,7 +835,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
       step: cfg.step,
       defaultValue: cfg.defaultValue,
       unitsPerPx,
-      holdPx: 14,
+      holdPx: 18,
       breakoutPx: 4,
     });
     zeroDetent.begin(value, e.clientX);
@@ -884,7 +888,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     e.preventDefault();
     cfg.onFocus?.();
     const dir = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY) > 0 ? 1 : -1;
-    const mult = e.shiftKey ? 5 : 1;
+    const mult = e.shiftKey ? (cfg.step >= dispScale * 5 - 1e-5 ? 4 : 5) : 1;
     const rawNext = snapValue(value + dir * cfg.step * mult, cfg.min, cfg.max, cfg.step);
     const snapTarget = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue);
     let next = rawNext;
@@ -909,7 +913,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
 
   track.addEventListener('keydown', (e) => {
     let next = value;
-    const mult = e.shiftKey ? 5 : 1;
+    const mult = e.shiftKey ? (cfg.step >= dispScale * 5 - 1e-5 ? 4 : 5) : 1;
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = value + cfg.step * mult;
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = value - cfg.step * mult;
     else if (e.key === 'Home') next = cfg.min;
@@ -954,7 +958,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     el,
     setValue(v: number) {
       if (dragging) return;
-      value = snapValue(v, cfg.min, cfg.max, cfg.step);
+      value = snapValue(v, cfg.min, cfg.max, fineStepOf(cfg));
       syncVisual();
     },
     setActive(on: boolean) {
@@ -974,7 +978,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
       if (patch.dotColor !== undefined) {
         el.style.setProperty('--hwheel-dot', cfg.dotColor ?? '#C8CCD4');
       }
-      value = snapValue(patch.value ?? value, cfg.min, cfg.max, cfg.step);
+      value = snapValue(patch.value ?? value, cfg.min, cfg.max, fineStepOf(cfg));
       buildRuler();
       syncVisual();
     },

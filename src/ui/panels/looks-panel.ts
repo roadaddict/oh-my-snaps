@@ -11,7 +11,6 @@ import type { EditState, FilmLook } from '../../engine/types.ts';
 import { hapticTap } from '../haptics.ts';
 import { ICONS } from '../icons.ts';
 import { createHorizontalWheel, fmtDialValue } from '../tactile-dial.ts';
-import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 
 // Heart icon placed directly beside All per user request.
 const CAT_TABS: readonly { id: LookFilterTab; label: string; iconOnly?: boolean }[] = [
@@ -31,14 +30,9 @@ export interface LooksPanelCallbacks {
   getFavouriteLookIds: () => string[];
   getThumbSource: () => HTMLCanvasElement | ImageBitmap | null;
   getScrollRoot?: () => HTMLElement | null;
-  getPadMode: () => boolean;
-  onTogglePadMode: () => void;
   onSelectLook: (look: FilmLook) => void;
   onStrengthInput: (val: number) => void;
   onStrengthCommit: (look: FilmLook, val: number) => void;
-  onDreamyInput: (val: number) => void;
-  onDreamyCommit: (val: number) => void;
-  onPadCommit?: (look: FilmLook, strength: number, dreamy: number) => void;
   onImportPreset: () => void;
   onSaveRecipe: (name: string) => void;
   onToggleFavouriteLook: (id: string) => void;
@@ -141,12 +135,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
   strengthChip.setAttribute('aria-label', 'Adjust look strength');
   strengthChip.hidden = true;
 
-  const padBtn = document.createElement('button');
-  padBtn.type = 'button';
-  padBtn.className = 'oms-circle-icon-btn oms-pad-toggle';
-  padBtn.setAttribute('data-pad-toggle', 'film');
-
-  headActs.append(delBtn, favBtn, strengthChip, padBtn);
+  headActs.append(delBtn, favBtn, strengthChip);
   infoWrap.append(titleWrap, headActs);
 
   const strengthRow = document.createElement('div');
@@ -159,7 +148,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     dotColor: '#D68854',
     min: 0,
     max: 100,
-    step: 1,
+    step: 5,
     defaultValue: 85,
     value: cb.getEdits().lookStrength,
     displayScale: 1,
@@ -177,7 +166,6 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
         if (em) em.textContent = fmtDialValue(val, 1, false);
       }
       strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtDialValue(val, 1, false)}</span>`;
-      padHandle?.setValues(val, cb.getEdits().halation);
     },
     onCommit: (val) => {
       const look = getLookById(cb.getEdits().lookId, cb.getUserLooks());
@@ -232,26 +220,13 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
   stripRow.className = 'oms-film-strip-row oms-fade-on-scrub';
   const grid = document.createElement('div');
   grid.className = 'oms-looks-grid no-scrollbar';
-  const padHost = document.createElement('div');
-  padHost.className = 'oms-film-pad-host';
-  padHost.hidden = true;
-  let padHandle: TactilePadHandle | null = null;
+  stripRow.append(grid);
 
-  const stripPadBtn = document.createElement('button');
-  stripPadBtn.type = 'button';
-  stripPadBtn.className = 'oms-circle-icon-btn oms-pad-toggle oms-film-strip-toggle';
-  stripPadBtn.setAttribute('data-pad-toggle', 'film-strip');
-  stripPadBtn.setAttribute('aria-label', 'Switch to Dials mode');
-  stripPadBtn.innerHTML = ICONS.dialsToggle;
-  stripPadBtn.hidden = true;
-
-  stripRow.append(grid, stripPadBtn);
-
-  // Desktop persistent rail places Categories -> Grid -> inline Strength/Pad cleanly.
+  // Desktop persistent rail places Categories -> Grid -> Look header / inline Strength cleanly.
   if (cb.variant === 'desktop') {
-    el.append(catsRow, saveForm, stripRow, headerBar, padHost);
+    el.append(catsRow, saveForm, stripRow, headerBar);
   } else {
-    el.append(catsRow, saveForm, headerBar, stripRow, padHost);
+    el.append(catsRow, saveForm, headerBar, stripRow);
   }
 
   let renderGen = 0;
@@ -260,90 +235,14 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
   let mountedCards: { look: FilmLook; img: HTMLImageElement; card: HTMLElement }[] = [];
   const cardById = new Map<string, HTMLElement>();
 
-  const mountOrSyncPad = () => {
-    const isPad = cb.getPadMode();
-    const edits = cb.getEdits();
-    const look = getLookById(edits.lookId, cb.getUserLooks());
-    padHost.hidden = !isPad;
-    if (!isPad) {
-      if (padHandle) {
-        padHandle.dispose();
-        padHandle = null;
-        padHost.innerHTML = '';
-      }
-      return;
-    }
-    if (!padHandle) {
-      padHandle = createTactilePad({
-        title: look.shortName,
-        theme: 'film',
-        getSampleSource: cb.getThumbSource,
-        xAxis: {
-          min: 0,
-          max: 100,
-          step: 1,
-          defaultValue: 100,
-          value: edits.lookStrength,
-          displayScale: 1,
-          negLabel: 'Less',
-          posLabel: 'More film',
-        },
-        yAxis: {
-          min: 0,
-          max: 100,
-          step: 1,
-          defaultValue: 0,
-          value: edits.halation,
-          displayScale: 1,
-          negLabel: 'Clean',
-          posLabel: 'Dreamy',
-        },
-        onInput: (strength, dreamy) => {
-          cb.onStrengthInput(strength);
-          cb.onDreamyInput(dreamy);
-          const id = cb.getEdits().lookId;
-          const c = cardById.get(id);
-          if (c) {
-            const em = c.querySelector('.oms-look-sel-ov em');
-            if (em) em.textContent = fmtDialValue(strength, 1, false);
-          }
-          strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtDialValue(strength, 1, false)}</span>`;
-        },
-        onCommit: (strength, dreamy) => {
-          const curLook = getLookById(cb.getEdits().lookId, cb.getUserLooks());
-          if (cb.onPadCommit) {
-            cb.onPadCommit(curLook, strength, dreamy);
-          } else {
-            cb.onStrengthCommit(curLook, strength);
-            cb.onDreamyCommit(dreamy);
-          }
-        },
-      });
-      padHost.appendChild(padHandle.el);
-    } else {
-      padHandle.setTitle(look.shortName);
-      padHandle.setValues(edits.lookStrength, edits.halation);
-    }
-  };
-
   const syncHeader = () => {
     const edits = cb.getEdits();
     const look = getLookById(edits.lookId, cb.getUserLooks());
     const isOrig = look.id === 'original';
-    const isPad = cb.getPadMode();
     if (isOrig) strengthOpen = false;
 
-    const isMobilePad = isPad && cb.variant !== 'desktop';
-    el.classList.toggle('is-pad-mode', isPad);
-    headerBar.hidden = isMobilePad;
-    catsRow.hidden = isMobilePad && saveForm.hidden;
-    stripPadBtn.hidden = !isMobilePad;
     infoWrap.hidden = strengthOpen && !isOrig;
     strengthRow.hidden = !(strengthOpen && !isOrig);
-
-    padBtn.innerHTML = isPad ? ICONS.dialsToggle : ICONS.padDots;
-    padBtn.setAttribute('aria-label', isPad ? 'Switch to Dials mode' : 'Switch to Pad mode');
-    padBtn.classList.toggle('is-on', isPad);
 
     titleEl.textContent = look.shortName;
     specEl.textContent = isOrig ? '' : (look.stockSpec || look.category.toUpperCase());
@@ -360,16 +259,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
       strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtDialValue(edits.lookStrength, 1, false)}</span>`;
       strengthWheel.setValue(edits.lookStrength);
     }
-    mountOrSyncPad();
   };
-
-  const togglePad = () => {
-    strengthOpen = false;
-    cb.onTogglePadMode();
-    syncHeader();
-  };
-  padBtn.addEventListener('click', togglePad);
-  stripPadBtn.addEventListener('click', togglePad);
 
   favBtn.addEventListener('click', () => {
     const id = cb.getEdits().lookId;
@@ -748,8 +638,6 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
       pending.clear();
       mountedCards = [];
       cardById.clear();
-      padHandle?.dispose();
-      padHandle = null;
     },
   };
 }

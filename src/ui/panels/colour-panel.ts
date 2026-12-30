@@ -78,6 +78,10 @@ export interface ColourPanelCallbacks {
   getPadMode: () => boolean;
   initialProMode?: ColourProTab | null;
   onTogglePadMode: () => void;
+  dockedPadHost?: HTMLElement | null;
+  canDockPad?: () => boolean;
+  isDockedPadOpen?: () => boolean;
+  onToggleDockedPad?: () => void;
   onActiveChange: (band: HslChannelId, param: ColourParamKey) => void;
   onPatch: (patch: Partial<EditState>, coarse?: boolean, commitLabel?: string) => void;
   onWheelsChange: (next: ColorWheels, commitLabel?: string) => void;
@@ -391,7 +395,8 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       zb.setAttribute('aria-pressed', String(isAct));
     }
 
-    const isPad = cb.getPadMode() && !proTab;
+    const dockMode = Boolean(cb.canDockPad?.() && cb.dockedPadHost);
+    const isPad = (dockMode ? Boolean(cb.isDockedPadOpen?.()) : cb.getPadMode()) && !proTab;
     proRow.hidden = !proTab;
     proBackBtn.hidden = !proTab;
     proWheelsBtn.classList.toggle('is-active', proTab === 'wheels');
@@ -400,8 +405,13 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     topRow.hidden = proTab === 'wheels';
     graphWrap.hidden = proTab === 'wheels';
     padBtn.hidden = Boolean(proTab);
-    padBtn.innerHTML = isPad ? ICONS.dialsToggle : ICONS.padDots;
-    padBtn.setAttribute('aria-label', isPad ? 'Switch to Dials mode' : 'Switch to Pad mode');
+    padBtn.innerHTML = dockMode ? ICONS.padDots : (isPad ? ICONS.dialsToggle : ICONS.padDots);
+    padBtn.setAttribute(
+      'aria-label',
+      dockMode
+        ? (isPad ? 'Hide Magic Pad' : 'Show Magic Pad')
+        : (isPad ? 'Switch to Dials mode' : 'Switch to Pad mode'),
+    );
     padBtn.classList.toggle('is-on', isPad);
 
     rangeWheel?.setValue(cur.range ?? spec.defaultRange);
@@ -438,7 +448,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       dotColor: activeHex,
       min: -100,
       max: 100,
-      step: 1,
+      step: 5,
       defaultValue: 0,
       value: ch.saturation,
       displayScale: 1,
@@ -457,12 +467,20 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
         activeParam = 'sat';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ saturation: val }, true);
+        if (padHandle) {
+          const latest = cb.getEdits().hsl[activeBand];
+          padHandle.setValues(latest.saturation, latest.luminance);
+        }
         syncGraph();
       },
       onCommit: (val) => {
         activeParam = 'sat';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ saturation: val }, false, `${channelSpec(activeBand).label} Richness ${fmtDialValue(val, 1, true)}`);
+        if (padHandle) {
+          const latest = cb.getEdits().hsl[activeBand];
+          padHandle.setValues(latest.saturation, latest.luminance);
+        }
         syncGraph();
       },
     });
@@ -473,7 +491,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       dotColor: activeHex,
       min: -100,
       max: 100,
-      step: 1,
+      step: 5,
       defaultValue: 0,
       value: ch.luminance,
       displayScale: 1,
@@ -492,12 +510,20 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
         activeParam = 'lum';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ luminance: val }, true);
+        if (padHandle) {
+          const latest = cb.getEdits().hsl[activeBand];
+          padHandle.setValues(latest.saturation, latest.luminance);
+        }
         syncGraph();
       },
       onCommit: (val) => {
         activeParam = 'lum';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ luminance: val }, false, `${channelSpec(activeBand).label} Brightness ${fmtDialValue(val, 1, true)}`);
+        if (padHandle) {
+          const latest = cb.getEdits().hsl[activeBand];
+          padHandle.setValues(latest.saturation, latest.luminance);
+        }
         syncGraph();
       },
     });
@@ -508,7 +534,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       dotColor: activeHex,
       min: -50,
       max: 50,
-      step: 0.5,
+      step: 2.5,
       defaultValue: 0,
       value: ch.hue,
       displayScale: 0.5,
@@ -577,7 +603,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     body.appendChild(rangeWheel.el);
   };
 
-  const renderPad = () => {
+  const renderPad = (target: HTMLElement = body) => {
     const spec = channelSpec(activeBand);
     const ch = cb.getEdits().hsl[activeBand];
     padHandle = createTactilePad({
@@ -587,7 +613,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       xAxis: {
         min: -100,
         max: 100,
-        step: 1,
+        step: 5,
         defaultValue: 0,
         value: ch.saturation,
         displayScale: 1,
@@ -597,7 +623,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       yAxis: {
         min: -100,
         max: 100,
-        step: 1,
+        step: 5,
         defaultValue: 0,
         value: ch.luminance,
         displayScale: 1,
@@ -608,6 +634,8 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
         activeParam = dominant === 'x' ? 'sat' : 'lum';
         cb.onActiveChange(activeBand, activeParam);
         updateChannel({ saturation: sat, luminance: lum }, true);
+        richWheel?.setValue(sat);
+        lumWheel?.setValue(lum);
         syncGraph();
       },
       onCommit: (sat, lum) => {
@@ -616,15 +644,25 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
           false,
           `${channelSpec(activeBand).label} ${fmtDialValue(sat, 1, true)} / ${fmtDialValue(lum, 1, true)}`,
         );
+        richWheel?.setValue(sat);
+        lumWheel?.setValue(lum);
         syncGraph();
       },
     });
-    body.appendChild(padHandle.el);
+    target.appendChild(padHandle.el);
+  };
+
+  const clearDockedPad = () => {
+    if (cb.dockedPadHost) {
+      cb.dockedPadHost.innerHTML = '';
+      cb.dockedPadHost.hidden = true;
+    }
   };
 
   const disposeBody = () => {
     padHandle?.dispose();
     padHandle = null;
+    clearDockedPad();
     richWheel = null;
     lumWheel = null;
     hueWheel = null;
@@ -635,10 +673,24 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
 
   const renderBody = () => {
     disposeBody();
+    const dockMode = Boolean(cb.canDockPad?.() && cb.dockedPadHost);
     topRow.classList.toggle('is-pro-mode', Boolean(proTab));
-    if (proTab) renderPro();
-    else if (cb.getPadMode()) renderPad();
-    else renderPrimary();
+    if (proTab) {
+      clearDockedPad();
+      renderPro();
+    } else if (dockMode) {
+      renderPrimary();
+      if (cb.isDockedPadOpen?.() && cb.dockedPadHost) {
+        cb.dockedPadHost.hidden = false;
+        renderPad(cb.dockedPadHost);
+      } else {
+        clearDockedPad();
+      }
+    } else if (cb.getPadMode()) {
+      renderPad(body);
+    } else {
+      renderPrimary();
+    }
     syncAll();
   };
 
@@ -649,7 +701,8 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
 
   padBtn.addEventListener('click', () => {
     if (proTab) proTab = null;
-    cb.onTogglePadMode();
+    if (cb.canDockPad?.() && cb.dockedPadHost) cb.onToggleDockedPad?.();
+    else cb.onTogglePadMode();
     renderBody();
   });
 

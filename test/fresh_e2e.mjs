@@ -185,8 +185,11 @@ async function run() {
     assert.equal(mLayout.dockBorder, '0px', 'Dock should have 0px top border');
     assert.ok(mLayout.topBlur.includes('blur('), 'Topbar should have standard backdrop-filter blur');
     assert.ok(mLayout.dockBlur.includes('blur('), 'Dock should have standard backdrop-filter blur');
+    const navBlur = await mp.evaluate(() => getComputedStyle(document.querySelector('[data-toolbar="bold-flat"] .oms-toolbar-nav')).backdropFilter);
+    assert.ok(navBlur.includes('blur('), `Bottom toolbar should use liquid-glass backdrop-filter blur, got "${navBlur}"`);
     assert.ok(mLayout.canvasRect.top >= mLayout.topRect.bottom - 1, 'Canvas should not overlap topbar');
     assert.ok(mLayout.canvasRect.bottom <= mLayout.dockRect.top + 1, 'Canvas should not overlap dock');
+    assert.equal(await mp.locator('[data-pad-toggle="film"]').count(), 0, 'Looks must not render Magic Pad toggle');
 
     // Category tabs: Heart next to All, Lab excluded from All
     const catOrder = await mp.evaluate(() => Array.from(document.querySelectorAll('.oms-cat-tab')).map((b) => b.dataset.lookCat));
@@ -195,7 +198,7 @@ async function run() {
     assert.equal(await mp.locator('[data-look-id="dehancer-vision3-500t"]').count(), 0, 'All must exclude Lab stocks');
     assert.equal(await mp.locator('[data-look-id="gold-200"]').count(), 1, 'Gold 200 must exist in All');
 
-    // Select Gold 200 & toggle inline Strength wheel
+    // Select Gold 200 & toggle inline Strength wheel (5-step increment)
     await mp.click('[data-look-id="gold-200"]');
     await mp.waitForTimeout(300);
     await maybeShot(mp, 'revamp_mobile_film.png');
@@ -213,21 +216,12 @@ async function run() {
     await mp.mouse.up();
     await mp.waitForTimeout(180);
     const goldStrength = await mp.locator('.oms-film-strength-row .oms-hwheel-val').textContent();
-    assert.ok(Number(goldStrength) < 100, `Expected reduced strength readout, got ${goldStrength}`);
+    const goldStrengthNum = Number(goldStrength);
+    assert.ok(goldStrengthNum < 100 && goldStrengthNum % 5 === 0, `Expected reduced 5-step strength readout, got ${goldStrength}`);
     await maybeShot(mp, 'revamp_mobile_film_strength.png');
 
-    // Return from Strength wheel to header row, then open Film 2D Pad mode (C Film)
+    // Return from Strength wheel to header row
     await mp.click('.oms-film-strength-row .oms-hwheel-meta');
-    await mp.click('[data-pad-toggle="film"]');
-    await mp.waitForSelector('.oms-looks-panel.is-pad-mode .oms-pad');
-    await dragPad(mp, '.oms-looks-panel .oms-pad', 0.84, 0.3);
-    const filmPadR = await mp.locator('.oms-looks-panel .oms-pad-lbl.is-right').textContent();
-    const filmPadT = await mp.locator('.oms-looks-panel .oms-pad-lbl.is-top').textContent();
-    assert.ok(/^More film \d+$/.test(filmPadR || ''), `Expected Film pad right label "More film XX", got "${filmPadR}"`);
-    assert.ok(/^Dreamy \d+$/.test(filmPadT || ''), `Expected Film pad top label "Dreamy XX", got "${filmPadT}"`);
-    await maybeShot(mp, 'revamp_mobile_film_pad.png');
-    await mp.click('[data-pad-toggle="film-strip"]');
-    await mp.waitForSelector('.oms-looks-panel:not(.is-pad-mode)');
 
     // Undo / Redo pill feedback & zero-shift topbar button position
     const undoBefore = await mp.locator('[data-tb="undo"]').boundingBox();
@@ -702,9 +696,41 @@ async function run() {
     await maybeShot(mp, 'revamp_mobile_options.png');
     await mp.click('[data-act="histogram"]');
     await mp.waitForSelector('.oms-hist-overlay:not([hidden])');
-    await mp.click('[data-tb="export"]');
-    await mp.waitForSelector('.oms-exp-save-btn');
+
+    // Split Share button -> dropdown -> compact Export options dialog -> direct 1-click Share
+    assert.equal(await mp.locator('[data-tb="export-menu"]').count(), 1, 'Topbar should render split Share dropdown caret');
+    await mp.click('[data-tb="export-menu"]');
+    await mp.waitForSelector('.oms-share-menu:visible');
+    const shareMenuBox = await mp.locator('.oms-share-menu:visible').boundingBox();
+    assert.ok(shareMenuBox && shareMenuBox.x >= 0 && shareMenuBox.y >= 0 && shareMenuBox.x + shareMenuBox.width <= 390 && shareMenuBox.y + shareMenuBox.height <= 844, `Share dropdown clipped: ${JSON.stringify(shareMenuBox)}`);
+    assert.equal(await mp.locator('[data-share-act="download"]').count(), 1, 'Share menu must include Save photo');
+    assert.equal(await mp.locator('[data-share-act="options"]').count(), 1, 'Share menu must include Options');
+    await maybeShot(mp, 'share_dropdown_mobile.png');
+
+    await mp.click('[data-share-act="options"]');
+    await mp.waitForSelector('.oms-exp-ov .oms-exp-save-btn');
+    const expFit = await mp.evaluate(() => {
+      const card = document.querySelector('.oms-exp-card');
+      return card ? { scrollH: card.scrollHeight, clientH: card.clientHeight } : null;
+    });
+    assert.ok(expFit && expFit.scrollH <= expFit.clientH + 2, `Compact Export dialog should fit without scrolling: ${JSON.stringify(expFit)}`);
+    await maybeShot(mp, 'export_compact_mobile.png');
     await mp.click('[data-close]');
+    await mp.waitForTimeout(100);
+
+    await mp.evaluate(() => {
+      window.__omsShared = null;
+      navigator.canShare = (data) => Boolean(data && data.files && data.files.length > 0);
+      navigator.share = async (data) => {
+        const f = data?.files?.[0];
+        window.__omsShared = f ? { name: f.name, type: f.type, size: f.size } : null;
+      };
+    });
+    await mp.click('[data-tb="export"]');
+    await mp.waitForFunction(() => Boolean(window.__omsShared), null, { polling: 150, timeout: 15000 });
+    const sharedInfo = await mp.evaluate(() => window.__omsShared);
+    assert.ok(sharedInfo && sharedInfo.type === 'image/jpeg' && sharedInfo.size > 1000, `Direct 1-click Share must invoke navigator.share with JPEG File, got ${JSON.stringify(sharedInfo)}`);
+    assert.equal(await mp.locator('.oms-exp-ov').count(), 0, 'Direct 1-click Share must bypass Export options dialog');
 
     // WebGL2 Grain Pipeline: reset prior colour/print/halation edits so Dehancer Tri-X 400 tests pure monochrome
     await mp.click('[data-tb="more"]');
@@ -824,9 +850,11 @@ async function run() {
     assert.deepEqual(dInfo.visibleTabs, ['effects', 'fix', 'colour', 'crop'], `Unexpected desktop tabs: ${JSON.stringify(dInfo.visibleTabs)}`);
     assert.equal(dInfo.hwheels, 11, `Desktop Light Whole photo (>5 controls) must render 11 horizontal wheels, got ${dInfo.hwheels}`);
     assert.equal(dInfo.expandCount, 0, 'Desktop must not render [data-expand] buttons');
+    assert.equal(await dp.locator('[data-pad-toggle="film"]').count(), 0, 'Desktop Looks must not render Magic Pad toggle');
     assert.ok(dInfo.filmShare >= 0.37 && dInfo.filmShare <= 0.43, `Desktop Looks must occupy ~40% of dock height, got ${(dInfo.filmShare * 100).toFixed(1)}%`);
     assert.ok(dInfo.panelShare >= 0.42, `Desktop Settings should occupy >= 42% of dock height, got ${(dInfo.panelShare * 100).toFixed(1)}%`);
     assert.ok(dInfo.panelTop >= dInfo.filmBottom - 4 && dInfo.navTop >= dInfo.panelBottom - 4 && dInfo.dockBottom - dInfo.navBottom <= 20, `Desktop order must be Looks -> Settings -> Toolbar at bottom: ${JSON.stringify(dInfo)}`);
+    assert.equal(await dp.locator('.oms-desktop-pad-host:not([hidden])').count(), 0, 'Compact desktop (1366×820) must keep docked Magic Pad hidden');
 
     // Desktop Light inline live RGB histogram above dials
     await dp.waitForFunction(() => {
@@ -891,10 +919,10 @@ async function run() {
     assert.equal((await dp.locator('[data-fix-key="light"] .oms-hwheel-val').textContent())?.trim(), '0', 'Clicking dynamic reset must restore Light to 0');
     assert.equal(await lightReset.isDisabled(), true, 'Light reset button must disable again after reset');
 
-    // Magnetic zero-snap: move Contrast positive, then drag right past zero into the hold cushion -> lands cleanly on 0
+    // Magnetic zero-snap: move Contrast positive (5-unit increment), then drag right past zero into the hold cushion -> lands cleanly on 0
     await dragHorizontalWheel(dp, '[data-fix-key="contrast"]', -48);
     const conMidVal = (await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim() || '0';
-    assert.ok(Number(conMidVal) > 0, `Expected positive Contrast before zero-snap test, got ${conMidVal}`);
+    assert.ok(Number(conMidVal) > 0 && Number(conMidVal) % 5 === 0, `Expected positive 5-step Contrast before zero-snap test, got ${conMidVal}`);
     await dragHorizontalWheel(dp, '[data-fix-key="contrast"]', 56);
     const conSnapped = (await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim();
     assert.equal(conSnapped, '0', `Magnetic zero-snap must catch Contrast on 0, got ${conSnapped}`);
@@ -923,21 +951,63 @@ async function run() {
     await dp.waitForTimeout(120);
     assert.equal((await dp.locator('[data-fix-key="light"] .oms-hwheel-val').textContent())?.trim(), '+25', 'Escape must cancel inline edit and preserve +25');
 
-    // Capture 1440×1020 desktop shot with active inline edit input & modified dials
+    // Capture 1440×1020 tall desktop: Histogram + Dials + inline -18 + docked Magic Pad above lower toolbar
     await dp.setViewportSize({ width: 1440, height: 1020 });
+    await dp.waitForSelector('.oms-desktop-pad-host:not([hidden]) .oms-pad', { timeout: 5000 });
     await dp.waitForTimeout(250);
+    const tallPadGeom = await dp.evaluate(() => {
+      const panelR = document.querySelector('.oms-panel-host')?.getBoundingClientRect();
+      const padR = document.querySelector('.oms-desktop-pad-host')?.getBoundingClientRect();
+      const navR = document.querySelector('.oms-dock .oms-toolbar-nav')?.getBoundingClientRect();
+      const topLbl = document.querySelector('.oms-desktop-pad-host .oms-pad-lbl.is-top')?.textContent?.trim() || '';
+      return { panelBottom: panelR?.bottom ?? 0, padTop: padR?.top ?? 0, padBottom: padR?.bottom ?? 9999, navTop: navR?.top ?? 0, topLbl };
+    });
+    assert.ok(tallPadGeom.padTop >= tallPadGeom.panelBottom - 2 && tallPadGeom.padBottom <= tallPadGeom.navTop + 2, `Docked pad must sit between panel-host and lower toolbar: ${JSON.stringify(tallPadGeom)}`);
+    assert.equal(tallPadGeom.topLbl, 'Brighter 25', `Docked Light pad must reflect Light +25, got "${tallPadGeom.topLbl}"`);
+
     await dp.click('[data-fix-key="highlights"] .oms-hwheel-val');
     const hiInput = dp.locator('[data-fix-key="highlights"] .oms-dial-input');
     await hiInput.waitFor({ state: 'visible', timeout: 3000 });
     await hiInput.fill('-18');
     await maybeShot(dp, 'dials_100_desktop_edit.png');
     await hiInput.press('Escape');
-    await dp.setViewportSize({ width: 1366, height: 820 });
+
+    // Drag docked Light Magic Pad -> dials above update bidirectionally
+    await dragPad(dp, '.oms-desktop-pad-host .oms-pad', 0.72, 0.25);
+    const warmAfterPad = Number((await dp.locator('[data-fix-key="warmth"] .oms-hwheel-val').textContent())?.trim() || '0');
+    assert.ok(warmAfterPad > 0, `Dragging docked Light pad right must increase Warmth dial, got ${warmAfterPad}`);
+
+    // Toggle docked pad off & back on via header button (Histogram + Dials stay mounted)
+    await dp.click('[data-pad-toggle="fix"]');
+    await dp.waitForTimeout(120);
+    assert.equal(await dp.locator('.oms-desktop-pad-host:not([hidden])').count(), 0, 'Toggle button must hide docked Magic Pad');
+    assert.equal(await dp.locator('.oms-fix-panel .oms-fix-hist').count(), 1, 'Histogram must remain visible when docked pad is hidden');
+    await dp.click('[data-pad-toggle="fix"]');
+    await dp.waitForSelector('.oms-desktop-pad-host:not([hidden]) .oms-pad', { timeout: 5000 });
+
+    // Switch to Colour on tall desktop -> docked Colour Magic Pad visible
+    await dp.click('[data-tab="colour"]');
+    await dp.waitForSelector('.oms-desktop-pad-host:not([hidden]) .oms-pad', { timeout: 5000 });
     await dp.waitForTimeout(200);
+    await maybeShot(dp, 'desktop_1440_tall_colour_pad.png');
+
+    // Switch to Crop on tall desktop -> docked pad hidden
+    await dp.click('[data-tab="crop"]');
+    await dp.waitForTimeout(120);
+    assert.equal(await dp.locator('.oms-desktop-pad-host:not([hidden])').count(), 0, 'Crop tab must hide docked Magic Pad');
+
+    // Return to Light, reset modified dials, and shrink back to compact 1366×820 (docked pad auto-hides)
+    await dp.click('[data-tab="fix"]');
+    await dp.waitForSelector('.oms-desktop-pad-host:not([hidden]) .oms-pad', { timeout: 5000 });
     await dp.click('[data-fix-key="contrast"] .oms-hwheel-reset');
     await dp.click('[data-fix-key="light"] .oms-hwheel-reset');
+    await dp.click('[data-fix-key="warmth"] .oms-hwheel-reset');
     await dp.waitForTimeout(160);
     assert.equal((await dp.locator('[data-fix-key="light"] .oms-hwheel-val').textContent())?.trim(), '0', 'Reset after inline edit must restore Light to 0');
+
+    await dp.setViewportSize({ width: 1366, height: 820 });
+    await dp.waitForFunction(() => document.querySelectorAll('.oms-desktop-pad-host:not([hidden])').length === 0, { timeout: 5000 });
+    assert.equal(await dp.locator('.oms-desktop-pad-host:not([hidden])').count(), 0, 'Shrinking to 1366×820 must auto-hide docked Magic Pad');
 
     await dp.click('[data-tab="effects"]');
     await dp.waitForSelector('.oms-effects-panel .oms-hwheel');

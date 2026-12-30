@@ -92,7 +92,7 @@ export function createWheelsPanel(
     icon: ICONS.sunSm,
     min: -50,
     max: 50,
-    step: 0.5,
+    step: 2.5,
     defaultValue: 0,
     value: getEdits().wheels[zone].luma,
     displayScale: 0.5,

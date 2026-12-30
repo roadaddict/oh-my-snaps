@@ -52,27 +52,27 @@ interface DrumSpec {
 }
 
 const FIX_DRUMS: readonly DrumSpec[] = [
-  { key: 'light', label: 'Light', icon: ICONS.sunSm, dotColor: '#E8E3D8', dotColorForValue: (dv) => mixHex([112, 115, 124], [244, 238, 224], (dv + 100) / 200), min: -2, max: 2, step: 0.02, defaultValue: 0, displayScale: 0.02, tickStep: 20, signed: true, minorTicks: 1, editField: 'exposure' },
-  { key: 'contrast', label: 'Contrast', icon: ICONS.contrast, dotColor: '#B9BCC4', dotColorForValue: (dv) => mixHex([96, 102, 114], [234, 236, 242], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'contrast' },
-  { key: 'warmth', label: 'Warmth', icon: ICONS.warmth, dotColor: '#E09A58', dotColorForValue: (dv) => (dv < 0 ? mixHex([200, 204, 212], [92, 168, 246], -dv / 100) : mixHex([200, 204, 212], [242, 138, 56], dv / 100)), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'temperature' },
-  { key: 'highlights', label: 'Highlights', icon: ICONS.highlights, dotColor: '#EAE6DC', dotColorForValue: (dv) => mixHex([114, 116, 124], [248, 243, 230], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'highlights' },
-  { key: 'shadows', label: 'Shadows', icon: ICONS.shadows, dotColor: '#7F8694', dotColorForValue: (dv) => mixHex([82, 92, 112], [214, 220, 232], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'shadows' },
-  { key: 'colour', label: 'Colour', icon: ICONS.rgbVenn, dotColor: '#D67C6E', dotColorForValue: (dv) => mixHex([116, 118, 124], [232, 118, 102], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'saturation' },
+  { key: 'light', label: 'Light', icon: ICONS.sunSm, dotColor: '#E8E3D8', dotColorForValue: (dv) => mixHex([112, 115, 124], [244, 238, 224], (dv + 100) / 200), min: -2, max: 2, step: 0.1, defaultValue: 0, displayScale: 0.02, tickStep: 20, signed: true, minorTicks: 1, editField: 'exposure' },
+  { key: 'contrast', label: 'Contrast', icon: ICONS.contrast, dotColor: '#B9BCC4', dotColorForValue: (dv) => mixHex([96, 102, 114], [234, 236, 242], (dv + 100) / 200), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'contrast' },
+  { key: 'warmth', label: 'Warmth', icon: ICONS.warmth, dotColor: '#E09A58', dotColorForValue: (dv) => (dv < 0 ? mixHex([200, 204, 212], [92, 168, 246], -dv / 100) : mixHex([200, 204, 212], [242, 138, 56], dv / 100)), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'temperature' },
+  { key: 'highlights', label: 'Highlights', icon: ICONS.highlights, dotColor: '#EAE6DC', dotColorForValue: (dv) => mixHex([114, 116, 124], [248, 243, 230], (dv + 100) / 200), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'highlights' },
+  { key: 'shadows', label: 'Shadows', icon: ICONS.shadows, dotColor: '#7F8694', dotColorForValue: (dv) => mixHex([82, 92, 112], [214, 220, 232], (dv + 100) / 200), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'shadows' },
+  { key: 'colour', label: 'Colour', icon: ICONS.rgbVenn, dotColor: '#D67C6E', dotColorForValue: (dv) => mixHex([116, 118, 124], [232, 118, 102], (dv + 100) / 200), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'saturation' },
 ];
 
 const TONE_EXTRA = [
-  { key: 'whites' as const, label: 'Whites', icon: ICONS.highlights, dotColor: '#F2F1EC', dotColorForValue: (dv: number) => mixHex([118, 120, 126], [248, 247, 242], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1 },
-  { key: 'blacks' as const, label: 'Blacks', icon: ICONS.shadows, dotColor: '#6E7480', dotColorForValue: (dv: number) => mixHex([72, 78, 92], [202, 206, 214], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1 },
-  { key: 'tint' as const, label: 'Tint', icon: ICONS.droplet, dotColor: '#C98BB8', dotColorForValue: (dv: number) => (dv < 0 ? mixHex([200, 204, 212], [84, 198, 140], -dv / 100) : mixHex([200, 204, 212], [224, 108, 190], dv / 100)), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1 },
-  { key: 'vibrance' as const, label: 'Vibrance', icon: ICONS.sparkle, dotColor: '#6AB8D4', dotColorForValue: (dv: number) => mixHex([116, 122, 130], [92, 188, 224], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1 },
-  { key: 'skinTone' as const, label: 'Skin', icon: ICONS.sunSm, dotColor: '#D9A07E', dotColorForValue: (dv: number) => mixHex([132, 122, 116], [226, 160, 120], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1 },
+  { key: 'whites' as const, label: 'Whites', icon: ICONS.highlights, dotColor: '#F2F1EC', dotColorForValue: (dv: number) => mixHex([118, 120, 126], [248, 247, 242], (dv + 100) / 200), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1 },
+  { key: 'blacks' as const, label: 'Blacks', icon: ICONS.shadows, dotColor: '#6E7480', dotColorForValue: (dv: number) => mixHex([72, 78, 92], [202, 206, 214], (dv + 100) / 200), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1 },
+  { key: 'tint' as const, label: 'Tint', icon: ICONS.droplet, dotColor: '#C98BB8', dotColorForValue: (dv: number) => (dv < 0 ? mixHex([200, 204, 212], [84, 198, 140], -dv / 100) : mixHex([200, 204, 212], [224, 108, 190], dv / 100)), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1 },
+  { key: 'vibrance' as const, label: 'Vibrance', icon: ICONS.sparkle, dotColor: '#6AB8D4', dotColorForValue: (dv: number) => mixHex([116, 122, 130], [92, 188, 224], (dv + 100) / 200), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1 },
+  { key: 'skinTone' as const, label: 'Skin', icon: ICONS.sunSm, dotColor: '#D9A07E', dotColorForValue: (dv: number) => mixHex([132, 122, 116], [226, 160, 120], (dv + 100) / 200), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1 },
 ];
 
 const DETAIL_EXTRA = [
-  { key: 'clarity' as const, label: 'Clarity', icon: ICONS.contrast, dotColor: '#C4C8D0', dotColorForValue: (dv: number) => mixHex([100, 104, 112], [228, 232, 238], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, signed: true },
-  { key: 'dehaze' as const, label: 'Dehaze', icon: ICONS.fade, dotColor: '#8CA4C2', dotColorForValue: (dv: number) => mixHex([112, 124, 142], [202, 214, 232], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, signed: true },
-  { key: 'sharpen' as const, label: 'Sharpen', icon: ICONS.highlights, dotColor: '#E4E5EA', dotColorForValue: (dv: number) => mixHex([108, 112, 120], [240, 241, 245], dv / 100), min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 1, signed: false },
-  { key: 'denoise' as const, label: 'Denoise', icon: ICONS.grain, dotColor: '#989FA8', dotColorForValue: (dv: number) => mixHex([96, 100, 108], [210, 214, 222], dv / 100), min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 1, signed: false },
+  { key: 'clarity' as const, label: 'Clarity', icon: ICONS.contrast, dotColor: '#C4C8D0', dotColorForValue: (dv: number) => mixHex([100, 104, 112], [228, 232, 238], (dv + 100) / 200), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1, signed: true },
+  { key: 'dehaze' as const, label: 'Dehaze', icon: ICONS.fade, dotColor: '#8CA4C2', dotColorForValue: (dv: number) => mixHex([112, 124, 142], [202, 214, 232], (dv + 100) / 200), min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1, signed: true },
+  { key: 'sharpen' as const, label: 'Sharpen', icon: ICONS.highlights, dotColor: '#E4E5EA', dotColorForValue: (dv: number) => mixHex([108, 112, 120], [240, 241, 245], dv / 100), min: 0, max: 100, step: 5, defaultValue: 0, displayScale: 1, signed: false },
+  { key: 'denoise' as const, label: 'Denoise', icon: ICONS.grain, dotColor: '#989FA8', dotColorForValue: (dv: number) => mixHex([96, 100, 108], [210, 214, 222], dv / 100), min: 0, max: 100, step: 5, defaultValue: 0, displayScale: 1, signed: false },
 ];
 
 export function createCircularRadialMask(
@@ -147,6 +147,10 @@ export interface FixPanelCallbacks {
   getWorkSource: () => HTMLCanvasElement | null;
   getLumaHistogram: () => number[];
   getRgbHistogram: () => HistogramData | null;
+  dockedPadHost?: HTMLElement | null;
+  canDockPad?: () => boolean;
+  isDockedPadOpen?: () => boolean;
+  onToggleDockedPad?: () => void;
   onStateChange: (next: Partial<FixPanelState>, rerenderStage?: boolean) => void;
   onHealStateChange: (next: HealPanelState) => void;
   onPatch: (patch: Partial<EditState>, commitLabel?: string) => void;
@@ -323,6 +327,13 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   let histHandle: HistogramViewHandle | null = null;
   let lastMaskSig = '';
 
+  const clearDockedPad = () => {
+    if (cb.dockedPadHost) {
+      cb.dockedPadHost.innerHTML = '';
+      cb.dockedPadHost.hidden = true;
+    }
+  };
+
   const disposeBody = () => {
     curvesHandle?.dispose();
     curvesHandle = null;
@@ -331,6 +342,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     healHandle = null;
     padHandle?.dispose();
     padHandle = null;
+    clearDockedPad();
     histHandle?.dispose();
     histHandle = null;
     primaryDrums = [];
@@ -413,11 +425,14 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     }
   });
 
+  const isDockMode = () => Boolean(cb.canDockPad?.() && cb.dockedPadHost);
+
   const syncHeader = () => {
     const st = cb.getState();
     const edits = cb.getEdits();
     const isSpot = st.mode === 'spot';
-    const isPad = st.padMode && !st.expanded;
+    const dockMode = isDockMode();
+    const isPad = (dockMode ? Boolean(cb.isDockedPadOpen?.()) : st.padMode) && !st.expanded;
     const isExp = st.expanded;
 
     proBackBtn.hidden = !isExp;
@@ -449,8 +464,13 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     addSpotBtn.setAttribute('aria-expanded', String(spotMenuOpen));
     delSpotBtn.hidden = !isSpot || edits.masks.length === 0 || isExp;
     padBtn.hidden = isExp;
-    padBtn.innerHTML = isPad ? ICONS.drumsToggle : ICONS.padDots;
-    padBtn.setAttribute('aria-label', isPad ? 'Switch to Dials mode' : 'Switch to Pad mode');
+    padBtn.innerHTML = dockMode ? ICONS.padDots : (isPad ? ICONS.drumsToggle : ICONS.padDots);
+    padBtn.setAttribute(
+      'aria-label',
+      dockMode
+        ? (isPad ? 'Hide Magic Pad' : 'Show Magic Pad')
+        : (isPad ? 'Switch to Dials mode' : 'Switch to Pad mode'),
+    );
     padBtn.classList.toggle('is-on', isPad);
   };
 
@@ -496,7 +516,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     if (next !== isDesktop) {
       isDesktop = next;
       const st = cb.getState();
-      if (!st.expanded && !st.padMode) renderBody();
+      if (!st.expanded && (isDockMode() || !st.padMode)) renderBody();
     }
   };
   desktopMq?.addEventListener('change', onDesktopChange);
@@ -558,6 +578,14 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
             cb.onPatch({ [spec.editField]: val } as Partial<EditState>);
             if (cb.getState().autoAppliedSnapshot) cb.onStateChange({ autoAppliedSnapshot: null }, false);
           }
+          if (padHandle && (spec.key === 'light' || spec.key === 'warmth')) {
+            const latestEdits = cb.getEdits();
+            const latestMask = spotNow ? getSelectedMask() : undefined;
+            padHandle.setValues(
+              spotNow ? Number(latestMask?.temperature ?? 0) : latestEdits.temperature,
+              spotNow ? Number(latestMask?.exposure ?? 0) : latestEdits.exposure,
+            );
+          }
           syncHeader();
         },
         onCommit: (val: number) => {
@@ -578,6 +606,14 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
             cb.onPatch(
               { [spec.editField]: val } as Partial<EditState>,
               `${spec.label} ${disp}`,
+            );
+          }
+          if (padHandle && (spec.key === 'light' || spec.key === 'warmth')) {
+            const latestEdits = cb.getEdits();
+            const latestMask = spotNow ? getSelectedMask() : undefined;
+            padHandle.setValues(
+              spotNow ? Number(latestMask?.temperature ?? 0) : latestEdits.temperature,
+              spotNow ? Number(latestMask?.exposure ?? 0) : latestEdits.exposure,
             );
           }
           syncHeader();
@@ -827,7 +863,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       dotColor: '#D4D6DC',
       min: 0,
       max: 100,
-      step: 1,
+      step: 5,
       defaultValue: 60,
       value: cur.feather,
       displayScale: 1,
@@ -863,7 +899,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         dotColor: '#D4D6DC',
         min: 5,
         max: 100,
-        step: 1,
+        step: 5,
         defaultValue: 40,
         value: cur.brushSize,
         displayScale: 1,
@@ -895,21 +931,30 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     body.appendChild(wheels);
   };
 
-  const renderPad = () => {
+  const renderPad = (mountEl: HTMLElement = body) => {
     const st = cb.getState();
     const isSpot = st.mode === 'spot';
     const edits = cb.getEdits();
     const mask = isSpot ? getSelectedMask() : undefined;
     const tempVal = isSpot ? Number(mask?.temperature ?? 0) : edits.temperature;
     const expVal = isSpot ? Number(mask?.exposure ?? 0) : edits.exposure;
+    const docked = mountEl !== body;
+
+    const syncLightWarmthDrums = (nextTemp: number, nextExp: number) => {
+      for (const d of primaryDrums) {
+        if (d.spec.key === 'warmth') d.handle.setValue(nextTemp);
+        else if (d.spec.key === 'light') d.handle.setValue(nextExp);
+      }
+    };
 
     padHandle = createTactilePad({
+      title: docked && isSpot ? (mask?.name || 'Spot') : undefined,
       theme: 'fix',
       getSampleSource: cb.getWorkSource,
       xAxis: {
         min: -100,
         max: 100,
-        step: 1,
+        step: 5,
         defaultValue: 0,
         value: tempVal,
         displayScale: 1,
@@ -919,7 +964,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       yAxis: {
         min: -2,
         max: 2,
-        step: 0.02,
+        step: 0.1,
         defaultValue: 0,
         value: expVal,
         displayScale: 0.02,
@@ -942,6 +987,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
           cb.onPatch({ temperature: nextTemp, exposure: nextExp });
           if (cb.getState().autoAppliedSnapshot) cb.onStateChange({ autoAppliedSnapshot: null }, false);
         }
+        syncLightWarmthDrums(nextTemp, nextExp);
         syncHeader();
       },
       onCommit: (nextTemp, nextExp) => {
@@ -965,22 +1011,34 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
             `Light ${expDisp} / ${tempDisp}`,
           );
         }
+        syncLightWarmthDrums(nextTemp, nextExp);
         syncHeader();
       },
     });
-    body.appendChild(padHandle.el);
+    mountEl.appendChild(padHandle.el);
   };
 
   const renderBody = () => {
     disposeBody();
     syncHeader();
     const st = cb.getState();
+    const dockMode = isDockMode();
     if (st.expanded) {
+      clearDockedPad();
       if (st.mode === 'whole') renderWholeExpanded();
       else renderSpotExpanded();
+    } else if (dockMode) {
+      renderSpotSwitcher();
+      renderPrimaryDrums();
+      if (cb.isDockedPadOpen?.() && cb.dockedPadHost) {
+        cb.dockedPadHost.hidden = false;
+        renderPad(cb.dockedPadHost);
+      } else {
+        clearDockedPad();
+      }
     } else if (st.padMode) {
       renderSpotSwitcher();
-      renderPad();
+      renderPad(body);
     } else {
       renderSpotSwitcher();
       renderPrimaryDrums();
@@ -1100,6 +1158,11 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
 
   padBtn.addEventListener('click', () => {
     closeSpotMenu();
+    if (isDockMode()) {
+      cb.onToggleDockedPad?.();
+      renderBody();
+      return;
+    }
     const st = cb.getState();
     const nextPad = !(st.padMode && !st.expanded);
     cb.onStateChange({ padMode: nextPad, expanded: false }, true);

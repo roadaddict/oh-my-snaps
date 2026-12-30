@@ -44,6 +44,7 @@ import { isSupportedPhotoFile, sniffHeifContainer } from '../../src/engine/decod
 import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
 import { createZeroDetent, fmtDialValue, parseDialInput, resolveZeroSnapTarget } from '../../src/ui/tactile-dial.ts';
 import { computeClippingFlags } from '../../src/ui/histogram-view.ts';
+import { shouldDockDesktopPad } from '../../src/ui/tactile-pad.ts';
 
 test('All category strictly excludes Dehancer film stocks and includes full 135-look catalog', () => {
   assert.equal(CORE_LOOKS.length, 135, `Expected 135 calibrated original looks, got ${CORE_LOOKS.length}`);
@@ -789,11 +790,27 @@ test('fmtDialValue and parseDialInput format 0..100 integers and parse exact des
   assert.equal(fmtDialValue(-0.74, 0.02, true), '-37');
   assert.equal(fmtDialValue(-0.004, 0.02, true), '0');
 
-  // Parsing standard integer and scaled dials
-  assert.equal(parseDialInput('25', { min: -2, max: 2, step: 0.02, displayScale: 0.02 }), 0.5);
-  assert.equal(parseDialInput('-37', { min: -100, max: 100, step: 1, displayScale: 1 }), -37);
-  assert.equal(parseDialInput('+100', { min: -100, max: 100, step: 1, displayScale: 1 }), 100);
-  assert.equal(parseDialInput('85%', { min: 0, max: 100, step: 1, displayScale: 1 }), 85);
+  // Parsing standard integer, 5-step exact entries, and scaled dials
+  assert.equal(parseDialInput('25', { min: -2, max: 2, step: 0.1, displayScale: 0.02 }), 0.5);
+  assert.equal(parseDialInput('-37', { min: -100, max: 100, step: 5, displayScale: 1 }), -37);
+  assert.equal(parseDialInput('+100', { min: -100, max: 100, step: 5, displayScale: 1 }), 100);
+  assert.equal(parseDialInput('85%', { min: 0, max: 100, step: 5, displayScale: 1 }), 85);
+
+  // 5-step drag detent catches zero cleanly and steps in multiples of 5
+  const fiveStepDetent = createZeroDetent({
+    min: -100,
+    max: 100,
+    step: 5,
+    defaultValue: 0,
+    unitsPerPx: 0.5,
+    holdPx: 18,
+    breakoutPx: 4,
+  });
+  fiveStepDetent.begin(20, 200);
+  assert.deepEqual(fiveStepDetent.move(170, 20, 1), { value: 5, atDetent: false });
+  assert.deepEqual(fiveStepDetent.move(164, 5, 1), { value: 0, atDetent: true });
+  assert.deepEqual(fiveStepDetent.move(146, 0, 1), { value: 0, atDetent: true });
+  assert.deepEqual(fiveStepDetent.move(136, 0, 1), { value: -5, atDetent: false });
 
   // Comma decimal separator and unit stripping for physical-unit dials
   assert.equal(parseDialInput('1,5', { min: -2, max: 2, step: 0.1, displayScale: 1 }), 1.5);
@@ -868,6 +885,15 @@ test('computeClippingFlags detects shadow and highlight channel clipping', () =>
     shadowColor: '',
     highlightColor: '#F7F5F0',
   });
+});
+
+test('shouldDockDesktopPad enables docked Magic Pad only on tall desktop viewports', () => {
+  assert.equal(shouldDockDesktopPad(390, 844), false);
+  assert.equal(shouldDockDesktopPad(1366, 820), false);
+  assert.equal(shouldDockDesktopPad(1440, 900), false);
+  assert.equal(shouldDockDesktopPad(1024, 920), true);
+  assert.equal(shouldDockDesktopPad(1440, 1020), true);
+  assert.equal(shouldDockDesktopPad(1920, 1080), true);
 });
 
 

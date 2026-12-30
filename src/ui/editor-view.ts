@@ -24,6 +24,7 @@ import { getPhotoOriginalBlob } from '../engine/library-store.ts';
 import { getLookById } from '../engine/looks-catalog.ts';
 import { parseCubeLut, parseXmpPreset, lut33ToBytes } from '../engine/lut-store.ts';
 import type { EditorTab, EditState, FilmLook, HslChannelId, MaskLayer, PhotoRecord } from '../engine/types.ts';
+import { shareOrDownloadPhoto, triggerBlobDownload } from '../ts/export/share-photo.ts';
 import { hapticTap } from './haptics.ts';
 import { ICONS } from './icons.ts';
 import { openColorCopyModal } from './modals/color-copy-modal.ts';
@@ -50,6 +51,7 @@ import {
 import type { HealPanelState } from './panels/heal-panel.ts';
 import { createLooksPanel, type LooksPanelHandle } from './panels/looks-panel.ts';
 import { createPhotoCanvas, type ColorSampleMarker } from './photo-canvas.ts';
+import { DESKTOP_PAD_MEDIA_QUERY, shouldDockDesktopPad } from './tactile-pad.ts';
 import { openThemeShowcaseModal } from './themes.ts';
 import { createToolbarNav } from './toolbar-nav.ts';
 
@@ -83,11 +85,14 @@ export function mountEditorView(
 
   const desktopMq = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)') : null;
   let isDesktop = desktopMq?.matches ?? false;
+  const tallDesktopMq = typeof window !== 'undefined' ? window.matchMedia(DESKTOP_PAD_MEDIA_QUERY) : null;
+  let isTallDesktop = tallDesktopMq?.matches ?? false;
+  let desktopPadDocked = true;
   let activeTab: EditorTab = isDesktop ? 'fix' : 'film';
 
   let splitCompare = false;
   let showHistogram = false;
-  let padModes = { film: false, effects: false, fix: false, colour: false };
+  let padModes = { effects: false, fix: false, colour: false };
   let pendingColourPro: ColourProTab | null = null;
   let fixState: FixPanelState = {
     mode: 'whole',
@@ -99,7 +104,7 @@ export function mountEditorView(
     activeParamKey: 'light',
     autoAppliedSnapshot: null,
   };
-  let healState: HealPanelState = { brushSize: 32, feather: 55 };
+  let healState: HealPanelState = { brushSize: 30, feather: 55 };
   let colourActiveBand: HslChannelId = 'orange';
   let colourActiveParam: ColourParamKey = 'sat';
   let colorMarkerPos: { x: number; y: number; hex: string } | null = null;
@@ -132,7 +137,11 @@ export function mountEditorView(
       <button type="button" class="oms-top-ic" data-tb="redo" aria-label="Redo">${ICONS.redo}</button>
       <button type="button" class="oms-top-ic" data-tb="split" aria-label="Split compare">${ICONS.split}</button>
       <button type="button" class="oms-top-ic" data-tb="more" aria-label="More options">${ICONS.more}</button>
-      <button type="button" class="oms-export-pill" data-tb="export">Share</button>
+      <div class="oms-share-split">
+        <button type="button" class="oms-export-pill oms-share-main" data-tb="export">Share</button>
+        <span class="oms-share-sep" aria-hidden="true"></span>
+        <button type="button" class="oms-export-pill oms-share-caret" data-tb="export-menu" aria-label="Export options menu" aria-haspopup="menu" aria-expanded="false">${ICONS.chevronDown}</button>
+      </div>
     </div>`;
 
   const workspace = document.createElement('div');
@@ -270,6 +279,10 @@ export function mountEditorView(
   const panelHost = document.createElement('div');
   panelHost.className = 'oms-panel-host';
 
+  const desktopPadHost = document.createElement('div');
+  desktopPadHost.className = 'oms-desktop-pad-host';
+  desktopPadHost.hidden = true;
+
   const syncStageFlags = () => {
     const isFixTab = activeTab === 'fix';
     const isHealSub = isFixTab && fixState.mode === 'whole' && fixState.expanded && fixState.wholeProTab === 'heal';
@@ -317,9 +330,9 @@ export function mountEditorView(
     { desktopExcludeFilm: true },
   );
 
-  // Desktop order: top Film grid -> nav bar -> tool panel.
-  // Mobile order: tool panel -> nav bar (handled cleanly by CSS flex order / append).
-  dock.append(desktopFilmHost, panelHost, toolbarNav.el);
+  // Desktop order: top Film grid -> settings -> optional docked Magic Pad (tall displays) -> lower toolbar.
+  // Mobile order: tool panel -> nav bar.
+  dock.append(desktopFilmHost, panelHost, desktopPadHost, toolbarNav.el);
   workspace.append(stageCol, dock);
 
   // Hidden preset file input (.cube / .xmp)
@@ -402,12 +415,6 @@ export function mountEditorView(
     getUserLooks: cb.getUserLooks,
     getFavouriteLookIds: cb.getFavouriteLookIds,
     getThumbSource: () => workSource,
-    getPadMode: () => padModes.film,
-    onTogglePadMode: () => {
-      padModes.film = !padModes.film;
-      desktopLooksHandle?.syncSelection();
-      mobileLooksHandle?.syncSelection();
-    },
     variant,
     onSelectLook: (look: FilmLook) => {
       const prevLook = getLookById(workingEdits.lookId, cb.getUserLooks());
@@ -427,30 +434,6 @@ export function mountEditorView(
     onStrengthCommit: (look: FilmLook, val: number) => {
       workingEdits = { ...workingEdits, lookStrength: val };
       commitEdits(`${look.shortName} ${Math.round(val)}`, workingEdits);
-      desktopLooksHandle?.syncSelection();
-      mobileLooksHandle?.syncSelection();
-    },
-    onDreamyInput: (val: number) => {
-      workingEdits = { ...workingEdits, halation: Math.round(val), bloom: Math.round(val * 0.65) };
-      effectsHandle?.syncValues();
-      renderStage(false);
-    },
-    onDreamyCommit: (val: number) => {
-      workingEdits = { ...workingEdits, halation: Math.round(val), bloom: Math.round(val * 0.65) };
-      commitEdits(`Dreamy ${Math.round(val)}`, workingEdits);
-      effectsHandle?.syncValues();
-      desktopLooksHandle?.syncSelection();
-      mobileLooksHandle?.syncSelection();
-    },
-    onPadCommit: (look: FilmLook, strength: number, dreamy: number) => {
-      workingEdits = {
-        ...workingEdits,
-        lookStrength: strength,
-        halation: Math.round(dreamy),
-        bloom: Math.round(dreamy * 0.65),
-      };
-      commitEdits(`${look.shortName} ${Math.round(strength)}`, workingEdits);
-      effectsHandle?.syncValues();
       desktopLooksHandle?.syncSelection();
       mobileLooksHandle?.syncSelection();
     },
@@ -512,6 +495,7 @@ export function mountEditorView(
     const isFixTab = activeTab === 'fix';
     const isHealSub = isFixTab && fixState.mode === 'whole' && fixState.expanded && fixState.wholeProTab === 'heal';
     const isSpotMode = isFixTab && fixState.mode === 'spot';
+    const fixDialsVisible = isFixTab && !fixState.expanded && (isTallDesktop || !fixState.padMode);
     const selMask = isSpotMode
       ? (workingEdits.masks.find((m) => m.id === fixState.selectedMaskId) ?? workingEdits.masks[0])
       : undefined;
@@ -530,7 +514,7 @@ export function mountEditorView(
       showOriginal: false,
       splitCompare,
       showHistogram,
-      needRgbHistogram: isDesktop && isFixTab && !fixState.expanded && !fixState.padMode,
+      needRgbHistogram: isDesktop && fixDialsVisible,
       isMaskMode: isSpotMode,
       selectedMaskId: selMask?.id ?? null,
       showMaskOverlay: isSpotMode && fixState.showMaskOverlay,
@@ -672,6 +656,8 @@ export function mountEditorView(
     colourHandle = null;
     cropHandle = null;
     panelHost.innerHTML = '';
+    desktopPadHost.innerHTML = '';
+    desktopPadHost.hidden = true;
   };
 
   const renderToolPanel = () => {
@@ -691,6 +677,12 @@ export function mountEditorView(
         getPadMode: () => padModes.effects,
         onTogglePadMode: () => {
           padModes.effects = !padModes.effects;
+        },
+        dockedPadHost: desktopPadHost,
+        canDockPad: () => isTallDesktop,
+        isDockedPadOpen: () => isTallDesktop && desktopPadDocked,
+        onToggleDockedPad: () => {
+          desktopPadDocked = !desktopPadDocked;
         },
         getWorkSource: () => workSource,
         getActiveLook: () => {
@@ -717,6 +709,12 @@ export function mountEditorView(
         getWorkSource: () => workSource,
         getLumaHistogram: () => photoCanvas.getLumaHistogram(),
         getRgbHistogram: () => photoCanvas.getRgbHistogram(),
+        dockedPadHost: desktopPadHost,
+        canDockPad: () => isTallDesktop,
+        isDockedPadOpen: () => isTallDesktop && desktopPadDocked,
+        onToggleDockedPad: () => {
+          desktopPadDocked = !desktopPadDocked;
+        },
         onStateChange: (next, rerender) => {
           fixState = { ...fixState, ...next };
           padModes.fix = fixState.padMode;
@@ -769,6 +767,12 @@ export function mountEditorView(
         initialProMode: openPro,
         onTogglePadMode: () => {
           padModes.colour = !padModes.colour;
+        },
+        dockedPadHost: desktopPadHost,
+        canDockPad: () => isTallDesktop,
+        isDockedPadOpen: () => isTallDesktop && desktopPadDocked,
+        onToggleDockedPad: () => {
+          desktopPadDocked = !desktopPadDocked;
         },
         onActiveChange: (band, param) => {
           colourActiveBand = band;
@@ -989,33 +993,140 @@ export function mountEditorView(
         onExportBackup: () => void cb.onExportBackup(),
         onRestoreBackup: () => backupInput.click(),
       });
+    } else if (act === 'export-menu') {
+      toggleShareMenu();
     } else if (act === 'export') {
-      const dims = photoCanvas.getOutputDimensions();
-      openExportSheet(
-        dims.width || photo.width,
-        dims.height || photo.height,
-        async (opts: ExportOptions) => {
-          if (!fullSource) throw new Error('Photo still loading');
-          const res = await engine.exportToBlob(fullSource, workingEdits, cb.getUserLooks(), opts);
-          const ext = opts.format === 'image/png' ? 'png' : opts.format === 'image/webp' ? 'webp' : 'jpg';
-          const filename = `${photo.name.replace(/[^a-zA-Z0-9._-]+/g, '_')}.${ext}`;
-          const url = URL.createObjectURL(res.blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = filename;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-          await cb.onMarkExported(photo.id);
-          cb.onNotify(`Saved ${filename} (${res.width}×${res.height})`);
-          return res;
-        },
-      );
+      closeShareMenu();
+      void runDirectShare();
     }
   });
 
-  // Responsive desktop <-> mobile layout switch
+  // Flat split-Share dropdown menu (Save photo + Options...)
+  let shareMenuOpen = false;
+  let exportBusy = false;
+  const shareMenu = document.createElement('div');
+  shareMenu.className = 'oms-popover-menu oms-share-menu';
+  shareMenu.setAttribute('role', 'menu');
+  shareMenu.hidden = true;
+  shareMenu.innerHTML = `
+    <button type="button" class="oms-popover-item" role="menuitem" data-share-act="download">
+      <span class="oms-popover-item-txt"><strong>Save photo</strong><small>Full size JPEG · Direct download</small></span>
+    </button>
+    <div class="oms-popover-divider" role="separator"></div>
+    <button type="button" class="oms-popover-item" role="menuitem" data-share-act="options">
+      <span class="oms-popover-item-txt"><strong>Options…</strong><small>Format, size &amp; quality</small></span>
+    </button>`;
+  document.body.appendChild(shareMenu);
+
+  const shareSplitEl = topBar.querySelector<HTMLElement>('.oms-share-split');
+  const shareMainBtn = topBar.querySelector<HTMLButtonElement>('[data-tb="export"]');
+  const shareCaretBtn = topBar.querySelector<HTMLButtonElement>('[data-tb="export-menu"]');
+
+  const closeShareMenu = () => {
+    if (!shareMenuOpen) return;
+    shareMenuOpen = false;
+    shareMenu.hidden = true;
+    shareCaretBtn?.setAttribute('aria-expanded', 'false');
+    shareCaretBtn?.classList.remove('is-open');
+  };
+
+  const toggleShareMenu = () => {
+    if (exportBusy) return;
+    shareMenuOpen = !shareMenuOpen;
+    if (shareMenuOpen && shareSplitEl) {
+      const r = shareSplitEl.getBoundingClientRect();
+      shareMenu.style.top = `${Math.round(r.bottom + 6)}px`;
+      shareMenu.style.right = `${Math.max(12, Math.round(window.innerWidth - r.right))}px`;
+      shareMenu.style.left = 'auto';
+      shareMenu.style.bottom = 'auto';
+      shareMenu.hidden = false;
+      shareCaretBtn?.setAttribute('aria-expanded', 'true');
+      shareCaretBtn?.classList.add('is-open');
+    } else {
+      shareMenu.hidden = true;
+      shareCaretBtn?.setAttribute('aria-expanded', 'false');
+      shareCaretBtn?.classList.remove('is-open');
+    }
+  };
+
+  const setExportBusy = (busy: boolean, label = 'Share') => {
+    exportBusy = busy;
+    if (shareMainBtn) {
+      shareMainBtn.disabled = busy;
+      shareMainBtn.textContent = label;
+    }
+    if (shareCaretBtn) shareCaretBtn.disabled = busy;
+  };
+
+  const runExport = async (opts: ExportOptions, mode: 'share' | 'download') => {
+    if (!fullSource) throw new Error('Photo still loading');
+    const res = await engine.exportToBlob(fullSource, workingEdits, cb.getUserLooks(), opts);
+    const ext = opts.format === 'image/png' ? 'png' : opts.format === 'image/webp' ? 'webp' : 'jpg';
+    const filename = `${photo.name.replace(/[^a-zA-Z0-9._-]+/g, '_')}.${ext}`;
+    if (mode === 'download') {
+      triggerBlobDownload(res.blob, filename);
+      await cb.onMarkExported(photo.id);
+      cb.onNotify(`Saved ${filename} (${res.width}×${res.height})`);
+      return res;
+    }
+    const outcome = await shareOrDownloadPhoto(res.blob, filename, photo.name);
+    if (outcome !== 'cancelled') {
+      await cb.onMarkExported(photo.id);
+      cb.onNotify(
+        outcome === 'download'
+          ? `Saved ${filename} (${res.width}×${res.height})`
+          : `Shared ${filename}`,
+      );
+    }
+    return res;
+  };
+
+  const runDirectShare = async (mode: 'share' | 'download' = 'share') => {
+    if (exportBusy) return;
+    setExportBusy(true, mode === 'share' ? 'Sharing…' : 'Saving…');
+    try {
+      await runExport({ maxEdge: 0, format: 'image/jpeg', quality: 92 }, mode);
+    } catch (err) {
+      cb.onNotify(err instanceof Error ? err.message : 'Export failed');
+    } finally {
+      setExportBusy(false, 'Share');
+    }
+  };
+
+  const openCompactExportOptions = () => {
+    const dims = photoCanvas.getOutputDimensions();
+    openExportSheet(
+      dims.width || photo.width,
+      dims.height || photo.height,
+      (opts: ExportOptions, mode: 'share' | 'download') => runExport(opts, mode),
+    );
+  };
+
+  shareMenu.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const actBtn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-share-act]');
+    if (!actBtn) return;
+    const shareAct = actBtn.dataset.shareAct;
+    closeShareMenu();
+    if (shareAct === 'download') {
+      void runDirectShare('download');
+    } else if (shareAct === 'options') {
+      openCompactExportOptions();
+    }
+  });
+
+  const onShareDocClick = (e: MouseEvent) => {
+    if (!shareMenuOpen) return;
+    const t = e.target as Node;
+    if (!shareMenu.contains(t) && !shareSplitEl?.contains(t)) closeShareMenu();
+  };
+  const onShareWinResize = () => {
+    if (shareMenuOpen) closeShareMenu();
+  };
+  document.addEventListener('click', onShareDocClick);
+  window.addEventListener('resize', onShareWinResize);
+
+  // Responsive desktop <-> mobile and tall-desktop docked pad switches
   const onMediaChange = (e: MediaQueryListEvent) => {
     isDesktop = e.matches;
     if (isDesktop && activeTab === 'film') {
@@ -1025,7 +1136,16 @@ export function mountEditorView(
     renderToolPanel();
     renderStage(false);
   };
+  const syncTallDesktop = () => {
+    const next = typeof window !== 'undefined' && shouldDockDesktopPad(window.innerWidth, window.innerHeight);
+    if (next === isTallDesktop) return;
+    isTallDesktop = next;
+    renderToolPanel();
+    renderStage(false);
+  };
   desktopMq?.addEventListener('change', onMediaChange);
+  tallDesktopMq?.addEventListener('change', syncTallDesktop);
+  window.addEventListener('resize', syncTallDesktop);
 
   // Keyboard shortcuts
   const onKeyDown = (e: KeyboardEvent) => {
@@ -1044,6 +1164,7 @@ export function mountEditorView(
     } else if (e.key === '0') {
       photoCanvas.resetZoom();
     } else if (e.key === 'Escape') {
+      closeShareMenu();
       document.querySelector('.oms-modal-ov')?.remove();
     }
   };
@@ -1067,6 +1188,9 @@ export function mountEditorView(
       renderStage(false);
       (desktopLooksHandle as LooksPanelHandle | null)?.hydrateThumbs();
       (mobileLooksHandle as LooksPanelHandle | null)?.hydrateThumbs();
+      (fixHandle as FixPanelHandle | null)?.syncValues();
+      (effectsHandle as EffectsPanelHandle | null)?.syncValues();
+      (colourHandle as ColourPanelHandle | null)?.syncValues();
     } catch (err) {
       if (!disposed) cb.onNotify(err instanceof Error ? err.message : 'Failed to load photo');
     }
@@ -1084,6 +1208,11 @@ export function mountEditorView(
       if (stageRaf) cancelAnimationFrame(stageRaf);
       chromeRo?.disconnect();
       desktopMq?.removeEventListener('change', onMediaChange);
+      tallDesktopMq?.removeEventListener('change', syncTallDesktop);
+      window.removeEventListener('resize', syncTallDesktop);
+      document.removeEventListener('click', onShareDocClick);
+      window.removeEventListener('resize', onShareWinResize);
+      shareMenu.remove();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       desktopLooksHandle?.dispose();

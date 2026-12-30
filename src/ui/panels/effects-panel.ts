@@ -56,12 +56,12 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     dotColorForValue: (dv) => mixHex([115, 72, 64], [230, 86, 52], dv / 100),
     min: 0,
     max: 100,
-    step: 1,
+    step: 5,
     defaultValue: 0,
     displayScale: 1,
-    tickStep: 10,
+    tickStep: 20,
     signed: false,
-    minorTicks: 0,
+    minorTicks: 1,
   },
   {
     key: 'bloom',
@@ -71,12 +71,12 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     dotColorForValue: (dv) => mixHex([118, 114, 108], [236, 224, 206], dv / 100),
     min: 0,
     max: 100,
-    step: 1,
+    step: 5,
     defaultValue: 0,
     displayScale: 1,
-    tickStep: 10,
+    tickStep: 20,
     signed: false,
-    minorTicks: 0,
+    minorTicks: 1,
   },
   {
     key: 'grain',
@@ -86,12 +86,12 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     dotColorForValue: (dv) => mixHex([98, 102, 110], [218, 222, 228], dv / 100),
     min: 0,
     max: 100,
-    step: 1,
+    step: 5,
     defaultValue: 0,
     displayScale: 1,
-    tickStep: 10,
+    tickStep: 20,
     signed: false,
-    minorTicks: 0,
+    minorTicks: 1,
   },
   {
     key: 'fade',
@@ -101,12 +101,12 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     dotColorForValue: (dv) => mixHex([90, 94, 104], [220, 222, 226], dv / 100),
     min: 0,
     max: 100,
-    step: 1,
+    step: 5,
     defaultValue: 0,
     displayScale: 1,
-    tickStep: 10,
+    tickStep: 20,
     signed: false,
-    minorTicks: 0,
+    minorTicks: 1,
   },
   {
     key: 'vignette',
@@ -116,7 +116,7 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     dotColorForValue: (dv) => mixHex([88, 92, 100], [238, 239, 244], (dv + 100) / 200),
     min: -100,
     max: 100,
-    step: 1,
+    step: 5,
     defaultValue: 0,
     displayScale: 1,
     tickStep: 20,
@@ -154,7 +154,7 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     dotColorForValue: (dv) => mixHex([116, 98, 92], [218, 108, 74], dv / 100),
     min: 0,
     max: 100,
-    step: 1,
+    step: 5,
     defaultValue: 0,
     displayScale: 1,
     tickStep: 20,
@@ -169,7 +169,7 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     dotColorForValue: (dv) => mixHex([112, 110, 108], [228, 220, 208], dv / 100),
     min: 0,
     max: 100,
-    step: 1,
+    step: 5,
     defaultValue: 0,
     displayScale: 1,
     tickStep: 20,
@@ -201,7 +201,7 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     dotColorForValue: (dv) => mixHex([122, 82, 62], [242, 126, 62], dv / 100),
     min: 0,
     max: 100,
-    step: 1,
+    step: 5,
     defaultValue: 0,
     displayScale: 1,
     tickStep: 20,
@@ -234,6 +234,10 @@ export interface EffectsPanelCallbacks {
   getEdits: () => EditState;
   getPadMode: () => boolean;
   onTogglePadMode: () => void;
+  dockedPadHost?: HTMLElement | null;
+  canDockPad?: () => boolean;
+  isDockedPadOpen?: () => boolean;
+  onToggleDockedPad?: () => void;
   getWorkSource?: () => HTMLCanvasElement | null;
   getActiveLook?: () => { name: string; isOriginal: boolean };
   onPatch: (patch: Partial<EditState>, commitLabel?: string) => void;
@@ -376,15 +380,24 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   const formatEffectVal = (spec: EffectSpec, v: number) =>
     spec.format ? spec.format(v) : fmtDialValue(v, spec.displayScale, spec.signed);
 
+  const isDockMode = () => Boolean(cb.canDockPad?.() && cb.dockedPadHost);
+  const clearDockedPad = () => {
+    if (cb.dockedPadHost) {
+      cb.dockedPadHost.innerHTML = '';
+      cb.dockedPadHost.hidden = true;
+    }
+  };
+
   const syncHeaderAndPrint = () => {
     const edits = cb.getEdits();
-    const isPad = cb.getPadMode();
+    const dockMode = isDockMode();
+    const isPad = dockMode ? Boolean(cb.isDockedPadOpen?.()) : cb.getPadMode();
     const spec = ALL_EFFECTS.find((s) => s.key === activeKey) ?? ALL_EFFECTS[0];
     const v = edits[spec.key];
 
     padBtn.hidden = false;
 
-    if (isPad) {
+    if (!dockMode && isPad) {
       activeLbl.textContent = 'Film';
       activeVal.textContent = '';
       subLbl.textContent = formatEffectsSummary(edits);
@@ -403,8 +416,13 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
     if (printMenuOpen) positionPrintMenu();
     printMenu.hidden = !printMenuOpen;
 
-    padBtn.innerHTML = isPad ? ICONS.drumsToggle : ICONS.padDots;
-    padBtn.setAttribute('aria-label', isPad ? 'Switch to Dials mode' : 'Switch to Pad mode');
+    padBtn.innerHTML = dockMode ? ICONS.padDots : (isPad ? ICONS.drumsToggle : ICONS.padDots);
+    padBtn.setAttribute(
+      'aria-label',
+      dockMode
+        ? (isPad ? 'Hide Magic Pad' : 'Show Magic Pad')
+        : (isPad ? 'Switch to Dials mode' : 'Switch to Pad mode'),
+    );
     padBtn.classList.toggle('is-on', isPad);
 
     for (const [id, b] of printItems) {
@@ -420,6 +438,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   const disposeBody = () => {
     padHandle?.dispose();
     padHandle = null;
+    clearDockedPad();
     drumRailHandle?.dispose();
     drumRailHandle = null;
     mountedDrums = [];
@@ -432,61 +451,74 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
     const next = desktopMq?.matches ?? false;
     if (next !== isDesktop) {
       isDesktop = next;
-      if (!cb.getPadMode()) mountBody();
+      if (isDockMode() || !cb.getPadMode()) mountBody();
     }
   };
   desktopMq?.addEventListener('change', onDesktopChange);
 
-  const mountBody = () => {
-    disposeBody();
-    const isPad = cb.getPadMode();
-    const edits = cb.getEdits();
+  const syncDrumsFromEdits = () => {
+    const latest = cb.getEdits();
+    for (const d of mountedDrums) d.handle.setValue(latest[d.spec.key]);
+  };
 
-    if (isPad) {
-      padHandle = createTactilePad({
-        theme: 'effects',
-        getSampleSource: cb.getWorkSource,
-        xAxis: {
-          min: 0,
-          max: 100,
-          step: 1,
-          defaultValue: 0,
-          value: edits.grain,
-          displayScale: 1,
-          negLabel: 'Clean',
-          posLabel: 'Grainy',
-        },
-        yAxis: {
-          min: 0,
-          max: 100,
-          step: 1,
-          defaultValue: 0,
-          value: edits.halation,
-          displayScale: 1,
-          negLabel: 'Clean',
-          posLabel: 'Dreamy',
-        },
-        onInput: (xVal, yVal) => {
-          cb.onPatch({
+  const mountPad = (target: HTMLElement) => {
+    const edits = cb.getEdits();
+    padHandle = createTactilePad({
+      theme: 'effects',
+      getSampleSource: cb.getWorkSource,
+      xAxis: {
+        min: 0,
+        max: 100,
+        step: 5,
+        defaultValue: 0,
+        value: edits.grain,
+        displayScale: 1,
+        negLabel: 'Clean',
+        posLabel: 'Grainy',
+      },
+      yAxis: {
+        min: 0,
+        max: 100,
+        step: 5,
+        defaultValue: 0,
+        value: edits.halation,
+        displayScale: 1,
+        negLabel: 'Clean',
+        posLabel: 'Dreamy',
+      },
+      onInput: (xVal, yVal) => {
+        cb.onPatch({
+          grain: Math.round(xVal),
+          halation: Math.round(yVal),
+          bloom: Math.round(yVal * 0.65),
+        });
+        syncDrumsFromEdits();
+        syncHeaderAndPrint();
+      },
+      onCommit: (xVal, yVal) => {
+        cb.onPatch(
+          {
             grain: Math.round(xVal),
             halation: Math.round(yVal),
             bloom: Math.round(yVal * 0.65),
-          });
-          syncHeaderAndPrint();
-        },
-        onCommit: (xVal, yVal) => {
-          cb.onPatch(
-            {
-              grain: Math.round(xVal),
-              halation: Math.round(yVal),
-              bloom: Math.round(yVal * 0.65),
-            },
-            `Film ${fmtDialValue(yVal, 1, false)} / ${fmtDialValue(xVal, 1, false)}`,
-          );
-          syncHeaderAndPrint();
-        },
-      });
-      body.appendChild(padHandle.el);
+          },
+          `Film ${fmtDialValue(yVal, 1, false)} / ${fmtDialValue(xVal, 1, false)}`,
+        );
+        syncDrumsFromEdits();
+        syncHeaderAndPrint();
+      },
+    });
+    target.appendChild(padHandle.el);
+  };
+
+  const mountBody = () => {
+    disposeBody();
+    const dockMode = isDockMode();
+    const isPad = cb.getPadMode();
+    const edits = cb.getEdits();
+
+    if (!dockMode && isPad) {
+      mountPad(body);
       syncHeaderAndPrint();
       return;
     }
@@ -507,7 +539,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
         tickStep: spec.tickStep,
         signed: spec.signed,
         minorTicks: spec.minorTicks,
-        majorPx: useHorizontal ? 36 : spec.key === 'pushPull' || spec.tickStep !== 10 ? 18 : 15,
+        majorPx: useHorizontal ? 36 : 18,
         allowHorizontalScroll: !useHorizontal,
         format: spec.format,
         formatTick: spec.formatTick,
@@ -518,6 +550,10 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
         onInput: (val: number) => {
           activeKey = spec.key;
           cb.onPatch({ [spec.key]: val } as Partial<EditState>);
+          if (padHandle) {
+            const e = cb.getEdits();
+            padHandle.setValues(e.grain, e.halation);
+          }
           syncHeaderAndPrint();
         },
         onCommit: (val: number) => {
@@ -526,6 +562,10 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
             { [spec.key]: val } as Partial<EditState>,
             `${spec.label} ${formatEffectVal(spec, val)}`,
           );
+          if (padHandle) {
+            const e = cb.getEdits();
+            padHandle.setValues(e.grain, e.halation);
+          }
           syncHeaderAndPrint();
         },
       };
@@ -545,13 +585,18 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
       stack.appendChild(grp);
       for (const spec of LAB_EFFECTS) stack.appendChild(makeControl(spec));
       body.appendChild(stack);
-      syncHeaderAndPrint();
-      return;
+    } else {
+      const items = ALL_EFFECTS.map(makeControl);
+      drumRailHandle = createDrumRail(items);
+      body.appendChild(drumRailHandle.wrap);
     }
 
-    const items = ALL_EFFECTS.map(makeControl);
-    drumRailHandle = createDrumRail(items);
-    body.appendChild(drumRailHandle.wrap);
+    if (dockMode && cb.isDockedPadOpen?.() && cb.dockedPadHost) {
+      cb.dockedPadHost.hidden = false;
+      mountPad(cb.dockedPadHost);
+    } else {
+      clearDockedPad();
+    }
     syncHeaderAndPrint();
   };
 
@@ -564,7 +609,8 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
 
   padBtn.addEventListener('click', () => {
     closePrintMenu();
-    cb.onTogglePadMode();
+    if (isDockMode()) cb.onToggleDockedPad?.();
+    else cb.onTogglePadMode();
     mountBody();
   });
 
@@ -590,12 +636,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
 
   const syncValues = () => {
     const edits = cb.getEdits();
-    const isPad = cb.getPadMode();
-    if (isPad) {
-      padHandle?.setValues(edits.grain, edits.halation);
-      syncHeaderAndPrint();
-      return;
-    }
+    padHandle?.setValues(edits.grain, edits.halation);
     for (const d of mountedDrums) {
       d.handle.setValue(edits[d.spec.key]);
     }
