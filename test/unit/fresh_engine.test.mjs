@@ -17,6 +17,7 @@ import {
 import { DEHANCER_LOOKS } from '../../src/engine/dehancer/dehancer-looks.ts';
 import {
   HSL_CHANNELS,
+  applyLookSelection,
   clampHueToChannel,
   computeHueHistogram,
   constrainCropRect,
@@ -39,6 +40,7 @@ import {
 import { bakeCurvesTex } from '../../src/engine/fxr-webgl.js';
 import { CORE_LOOKS, filterLooks, ORIGINAL_LOOK } from '../../src/engine/looks-catalog.ts';
 import { applyRecipeToThumbPixels, parseCubeLut, parseXmpPreset, sampleLut33 } from '../../src/engine/lut-store.ts';
+import { isSupportedPhotoFile, sniffHeifContainer } from '../../src/engine/decoder.ts';
 import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
 
 test('All category strictly excludes Dehancer film stocks and includes full 135-look catalog', () => {
@@ -638,4 +640,88 @@ test('hitTestMaskAtPoint selects spots inside footprint, near rim, overlapping c
   // Brush stroke hit
   assert.equal(hitTestMaskAtPoint(0.22, 0.86, 400, 300, all)?.id, 'b1');
 });
+
+test('applyLookSelection keeps Lab stocks non-destructive, cleans legacy stamped defaults, and reverts recipes keeping crop', () => {
+  const def = createDefaultEditState(1200, 800);
+  const cine = DEHANCER_LOOKS.find((l) => l.id === 'dehancer-cinestill-800t');
+  assert.ok(cine, 'Missing dehancer-cinestill-800t');
+
+  // Selecting Lab stock must NOT stamp grain/halation/bloom into EditState
+  const withCine = applyLookSelection(def, ORIGINAL_LOOK, cine, 1200, 800);
+  assert.equal(withCine.lookId, cine.id);
+  assert.equal(withCine.grain, 0);
+  assert.equal(withCine.halation, 0);
+  assert.equal(withCine.bloom, 0);
+
+  const backToOrig = applyLookSelection(withCine, cine, ORIGINAL_LOOK, 1200, 800);
+  assert.equal(backToOrig.lookId, 'original');
+  assert.equal(backToOrig.grain, 0);
+  assert.equal(backToOrig.halation, 0);
+  assert.equal(backToOrig.bloom, 0);
+
+  // Legacy photo that had stamped defaultGrain/defaultHalation/defaultBloom gets cleaned on leaving Lab
+  const legacy = {
+    ...def,
+    lookId: cine.id,
+    grain: cine.defaultGrain ?? 0,
+    halation: cine.defaultHalation ?? 0,
+    bloom: 42, // user-customized, differs from stock defaultBloom
+  };
+  const cleaned = applyLookSelection(legacy, cine, ORIGINAL_LOOK, 1200, 800);
+  assert.equal(cleaned.grain, 0);
+  assert.equal(cleaned.halation, 0);
+  assert.equal(cleaned.bloom, 42, 'User-customized bloom must be preserved');
+
+  // Custom recipe look reverts matching recipe-seeded fields while preserving crop
+  const customCrop = { ...def.crop, rect: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 } };
+  const recipe = {
+    id: 'user-recipe-test',
+    name: 'Test Recipe',
+    shortName: 'Test',
+    category: 'custom',
+    description: 'test',
+    recipeEdits: { exposure: 0.6, grain: 35, contrast: 22 },
+  };
+  const croppedBase = { ...def, crop: customCrop };
+  const withRecipe = applyLookSelection(croppedBase, ORIGINAL_LOOK, recipe, 1200, 800);
+  assert.equal(withRecipe.exposure, 0.6);
+  assert.equal(withRecipe.grain, 35);
+  assert.deepEqual(withRecipe.crop.rect, customCrop.rect);
+
+  const tweaked = { ...withRecipe, contrast: 50 };
+  const leftRecipe = applyLookSelection(tweaked, recipe, ORIGINAL_LOOK, 1200, 800);
+  assert.equal(leftRecipe.exposure, 0);
+  assert.equal(leftRecipe.grain, 0);
+  assert.equal(leftRecipe.contrast, 50, 'User-modified field should be preserved when leaving recipe');
+  assert.deepEqual(leftRecipe.crop.rect, customCrop.rect);
+});
+
+test('sniffHeifContainer detects ISO-BMFF HEIF/HEIC brands and isSupportedPhotoFile accepts Android extensionless/octet-stream picks', async () => {
+  const makeFtyp = (major, compat = []) => {
+    const size = 16 + compat.length * 4;
+    const buf = new Uint8Array(size);
+    buf[3] = size;
+    const write4 = (off, s) => { for (let i = 0; i < 4; i++) buf[off + i] = s.charCodeAt(i); };
+    write4(4, 'ftyp');
+    write4(8, major);
+    compat.forEach((b, i) => write4(16 + i * 4, b));
+    return new Blob([buf], { type: 'application/octet-stream' });
+  };
+
+  assert.equal(await sniffHeifContainer(makeFtyp('heic')), true);
+  assert.equal(await sniffHeifContainer(makeFtyp('mif1', ['heic', 'msf1'])), true);
+  assert.equal(await sniffHeifContainer(makeFtyp('heix')), true);
+  assert.equal(await sniffHeifContainer(makeFtyp('msf1')), true);
+  assert.equal(await sniffHeifContainer(makeFtyp('avif')), false);
+  assert.equal(await sniffHeifContainer(new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])])), false);
+  assert.equal(await sniffHeifContainer(new Blob([new Uint8Array([1, 2, 3])])), false);
+
+  assert.equal(isSupportedPhotoFile({ name: 'IMG_1001.HIF', type: '' }), true);
+  assert.equal(isSupportedPhotoFile({ name: 'IMG_1002.heics', type: 'application/octet-stream' }), true);
+  assert.equal(isSupportedPhotoFile({ name: 'content_1234', type: 'application/octet-stream' }), true);
+  assert.equal(isSupportedPhotoFile({ name: 'content_1234', type: '' }), true);
+  assert.equal(isSupportedPhotoFile({ name: 'notes.txt', type: 'text/plain' }), false);
+});
+
+
 

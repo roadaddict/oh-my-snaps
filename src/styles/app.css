@@ -26,19 +26,19 @@
   --oms-accent: #E0312B;
   --oms-accent-fg: #FFFFFF;
   --oms-bg: #08080A;
-  --oms-dock: #0E0E11;
-  --oms-rail: #070709;
+  --oms-dock: rgba(12, 12, 16, 0.72);
+  --oms-rail: rgba(255, 255, 255, 0.05);
   --oms-card: #151519;
   --oms-surface: #0B0B0E;
-  --oms-border: rgba(255, 255, 255, 0.1);
+  --oms-border: rgba(255, 255, 255, 0.12);
   --oms-radius-btn: 5px;
   --oms-radius-rail: 7px;
-  --oms-dock-blur: 0px;
-  --oms-dock-sat: 100%;
-  --oms-glass-top: linear-gradient(180deg, rgba(14, 14, 17, 0.96) 0%, rgba(12, 12, 15, 0.86) 78%, rgba(8, 8, 10, 0.48) 100%);
-  --oms-glass-bottom: linear-gradient(180deg, rgba(10, 10, 13, 0.68) 0%, rgba(14, 14, 17, 0.94) 24%, #0E0E11 100%);
-  --oms-glass-side: linear-gradient(90deg, rgba(12, 12, 15, 0.88) 0%, #0E0E11 20%, #0E0E11 100%);
-  --oms-specular: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --oms-dock-blur: 26px;
+  --oms-dock-sat: 175%;
+  --oms-glass-top: linear-gradient(180deg, rgba(12, 12, 16, 0.72) 0%, rgba(10, 10, 14, 0.56) 72%, rgba(8, 8, 12, 0.34) 100%);
+  --oms-glass-bottom: linear-gradient(180deg, rgba(10, 10, 14, 0.56) 0%, rgba(12, 12, 16, 0.76) 34%, rgba(10, 10, 14, 0.88) 100%);
+  --oms-glass-side: linear-gradient(90deg, rgba(10, 10, 14, 0.62) 0%, rgba(12, 12, 16, 0.80) 24%, rgba(10, 10, 14, 0.90) 100%);
+  --oms-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.45);
 }
 
 [data-theme="material-expressive"] {
@@ -616,11 +616,11 @@ button { cursor: pointer; }
   bottom: 0;
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--oms-dock) 92%, #111114);
+  background: var(--oms-glass-bottom);
   -webkit-backdrop-filter: blur(var(--oms-dock-blur)) saturate(var(--oms-dock-sat));
   backdrop-filter: blur(var(--oms-dock-blur)) saturate(var(--oms-dock-sat));
   border-top: 0;
-  box-shadow: 0 -14px 34px rgba(0, 0, 0, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 -14px 34px rgba(0, 0, 0, 0.36);
   padding-bottom: max(8px, env(safe-area-inset-bottom));
   z-index: 20;
 }
@@ -648,8 +648,8 @@ button { cursor: pointer; }
     width: 380px;
     padding-top: 54px;
     padding-bottom: 12px;
-    background: color-mix(in srgb, var(--oms-dock) 94%, #101013);
-    box-shadow: -16px 0 36px rgba(0, 0, 0, 0.35);
+    background: var(--oms-glass-side);
+    box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.1), -16px 0 36px rgba(0, 0, 0, 0.35);
     overflow: hidden;
   }
   .oms-desktop-film-host {
@@ -688,6 +688,13 @@ button { cursor: pointer; }
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+}
+.oms-panel-head.is-pro-inline {
+  justify-content: flex-start;
+}
+.oms-pro-inline-nav {
+  flex: 1;
   min-width: 0;
 }
 
@@ -1185,6 +1192,59 @@ button { cursor: pointer; }
 .oms-vdrum-grid.is-cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .oms-vdrum-grid.is-cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .oms-vdrum-grid.is-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.oms-vdrum-rail-wrap {
+  position: relative;
+  min-width: 0;
+}
+.oms-vdrum-rail-wrap::before,
+.oms-vdrum-rail-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+  z-index: 6;
+}
+.oms-vdrum-rail-wrap::before {
+  left: -2px;
+  background: linear-gradient(90deg, rgba(10, 10, 14, 0.78) 0%, rgba(10, 10, 14, 0) 100%);
+}
+.oms-vdrum-rail-wrap::after {
+  right: -2px;
+  background: linear-gradient(270deg, rgba(10, 10, 14, 0.78) 0%, rgba(10, 10, 14, 0) 100%);
+}
+.oms-vdrum-rail-wrap.can-scroll-left::before { opacity: 1; }
+.oms-vdrum-rail-wrap.can-scroll-right::after { opacity: 1; }
+.oms-vdrum-rail {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 2px;
+}
+.oms-vdrum-rail > .oms-vdrum {
+  flex: 0 0 calc((100% - 24px) / 5.55);
+}
+.oms-vdrum-rail .oms-vdrum-shell { max-width: 44px; }
+.oms-vdrum-rail .oms-vdrum-knurl { width: 6px; }
+.oms-vdrum-rail .oms-vdrum-track { touch-action: pan-x; }
+.oms-vdrum-rail .oms-vdrum-tick {
+  padding-left: 8px;
+  padding-right: 2px;
+  gap: 3px;
+  font-size: 8.5px;
+}
+.oms-vdrum-rail .oms-vdrum-dot { width: 5px; height: 5px; }
+.oms-vdrum-rail .oms-vdrum-num { min-width: 11px; }
+.oms-vdrum-rail .oms-vdrum-needle { width: 3.5px; }
+.oms-vdrum-rail .oms-vdrum-needle.is-l { left: -5px; }
+.oms-vdrum-rail .oms-vdrum-needle.is-r { right: -5px; }
 
 .oms-vdrum {
   display: flex;
@@ -1916,7 +1976,12 @@ button { cursor: pointer; }
 }
 
 /* Alternate toolbar styles preserved in ThemeShowcaseModal */
-[data-toolbar="bold-flat"] .oms-toolbar-nav { background: rgba(8, 9, 13, 0.62); border-radius: 8px; padding: 4px; }
+[data-toolbar="bold-flat"] .oms-toolbar-nav {
+  background: rgba(14, 15, 20, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 4px;
+}
 [data-toolbar="bold-flat"] .oms-nav-btn { flex-direction: column; border-radius: 6px; min-height: 46px; }
 [data-toolbar="bold-flat"] .oms-nav-lbl { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; }
 [data-toolbar="bold-flat"] .oms-nav-btn.is-active { background: var(--oms-accent); color: var(--oms-accent-fg); }
@@ -2012,6 +2077,12 @@ button { cursor: pointer; }
 .oms-popover-divider { height: 1px; margin: 3px 8px; background: rgba(255, 255, 255, 0.08); }
 
 /* ── Colour Panel (Live 60-bar Color Graph + 8-zone bar + 3 horizontal barrels) ── */
+.oms-colour-pro-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
 .oms-colour-top {
   display: flex;
   align-items: center;
@@ -2320,6 +2391,14 @@ button { cursor: pointer; }
 }
 .oms-pro-tile:hover { background: rgba(255, 255, 255, 0.1); }
 .oms-pro-tile:active { transform: scale(0.98); }
+.oms-pro-tile:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 54px;
+  gap: 12px;
+}
 .oms-pro-tile.is-active {
   background: color-mix(in srgb, var(--oms-accent) 16%, rgba(255, 255, 255, 0.04));
 }

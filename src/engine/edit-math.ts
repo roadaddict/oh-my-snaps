@@ -6,6 +6,7 @@ import type {
   CropRect,
   CurveChannelId,
   EditState,
+  FilmLook,
   HistogramData,
   HistoryEntry,
   HistoryState,
@@ -320,6 +321,52 @@ export function createDefaultEditState(width = 3, height = 2): EditState {
 
 export function cloneEditState(state: EditState): EditState {
   return structuredClone(state);
+}
+
+/**
+ * Transitions from prevLook to nextLook without leaking look-seeded settings:
+ * - Lab/chemistry looks never stamp grain/halation/bloom into EditState (the GPU pipeline
+ *   already evaluates their stock defaults scaled by lookStrength/100 non-destructively).
+ * - Returning from a legacy Lab photo that had stamped defaults resets those matching fields to 0.
+ * - Switching away from a custom recipeEdits look reverts recipe-seeded fields that match the recipe.
+ */
+export function applyLookSelection(
+  current: EditState,
+  prevLook: FilmLook | undefined,
+  nextLook: FilmLook,
+  photoW: number,
+  photoH: number,
+): EditState {
+  const next = cloneEditState(current);
+  const def = createDefaultEditState(photoW, photoH);
+
+  if (prevLook?.recipeEdits) {
+    const nextRec = next as unknown as Record<string, unknown>;
+    const prevRec = prevLook.recipeEdits as unknown as Record<string, unknown>;
+    const defRec = def as unknown as Record<string, unknown>;
+    for (const key of Object.keys(prevRec)) {
+      if (key === 'crop' || key === 'lookId' || key === 'lookStrength') continue;
+      if (prevRec[key] !== undefined && JSON.stringify(nextRec[key]) === JSON.stringify(prevRec[key])) {
+        nextRec[key] = structuredClone(defRec[key]);
+      }
+    }
+  } else if (prevLook?.chemistry) {
+    if (prevLook.defaultHalation !== undefined && next.halation === prevLook.defaultHalation) next.halation = 0;
+    if (prevLook.defaultGrain !== undefined && next.grain === prevLook.defaultGrain) next.grain = 0;
+    if (prevLook.defaultBloom !== undefined && next.bloom === prevLook.defaultBloom) next.bloom = 0;
+  }
+
+  next.lookId = nextLook.id;
+  next.lookStrength = nextLook.id === 'original' ? 100 : (current.lookId === 'original' ? 100 : current.lookStrength);
+
+  if (nextLook.recipeEdits) {
+    const applied = cloneEditState({ ...def, ...nextLook.recipeEdits });
+    applied.lookId = nextLook.id;
+    applied.crop = cloneEditState(current).crop;
+    return applied;
+  }
+
+  return next;
 }
 
 export function hydrateEditState(

@@ -230,28 +230,33 @@ function buildFxrParams(
       (ch) => edits.curves[ch].length !== 2 || edits.curves[ch].some((p) => Math.abs(p.x - p.y) > 0.004),
     );
 
-  const fxrMasks: FxrMaskInput[] = edits.masks.slice(0, 8).map((m) => ({
-    id: m.id,
-    type: m.type,
-    cx: m.x,
-    cy: m.y,
-    rx: m.radiusX,
-    ry: m.radiusY,
-    x0: m.x - Math.cos((m.angle * Math.PI) / 180) * m.radiusX,
-    y0: m.y - Math.sin((m.angle * Math.PI) / 180) * m.radiusX,
-    x1: m.x + Math.cos((m.angle * Math.PI) / 180) * m.radiusX,
-    y1: m.y + Math.sin((m.angle * Math.PI) / 180) * m.radiusX,
-    feather: m.feather / 100,
-    invert: m.inverted,
-    muted: !m.enabled,
-    amount: 100,
-    exp: m.exposure,
-    con: m.contrast / 100,
-    temp: m.temperature / 100,
-    hi: (m.highlights ?? 0) / 100,
-    sh: (m.shadows ?? 0) / 100,
-    sat: m.saturation / 100,
-  }));
+  const fxrMasks: FxrMaskInput[] = edits.masks.slice(0, 8).map((m) => {
+    const rad = (m.angle * Math.PI) / 180;
+    const y0Dom = m.y - Math.sin(rad) * m.radiusX;
+    const y1Dom = m.y + Math.sin(rad) * m.radiusX;
+    return {
+      id: m.id,
+      type: m.type,
+      cx: m.x,
+      cy: 1 - m.y,
+      rx: m.radiusX,
+      ry: m.radiusY,
+      x0: m.x - Math.cos(rad) * m.radiusX,
+      y0: 1 - y0Dom,
+      x1: m.x + Math.cos(rad) * m.radiusX,
+      y1: 1 - y1Dom,
+      feather: (m.feather / 100) * 0.5,
+      invert: m.inverted,
+      muted: !m.enabled,
+      amount: 100,
+      exp: m.exposure,
+      con: m.contrast / 200,
+      temp: m.temperature / 100,
+      hi: (m.highlights ?? 0) / 100,
+      sh: (m.shadows ?? 0) / 100,
+      sat: m.saturation / 100,
+    };
+  });
 
   return {
     lutKey: hasLut ? look.id : '',

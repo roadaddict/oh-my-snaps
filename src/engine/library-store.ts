@@ -224,12 +224,15 @@ export async function importPhotoFiles(files: File[]): Promise<PhotoRecord[]> {
   for (const file of files) {
     const id = `p-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const decoded = await decodeBlobToDisplay(file, file.name);
-    await putBlob(id, file);
+    // Persist the decoded JPEG blob for HEIF imports so Android Chrome/WebView never has to
+    // re-decode raw HEIC bytes on reopen, gallery thumbnail fallback, or export.
+    const blobToStore = decoded.isHeif && decoded.blob !== file ? decoded.blob : file;
+    await putBlob(id, blobToStore);
     try {
       const thumbBlob = await createThumbnailBlob(decoded.blob, 420);
       await idbReq(STORE_THUMBS, 'readwrite', (s) => s.put(thumbBlob, id));
     } catch {
-      // thumbnail fallback uses original blob
+      // thumbnail fallback uses stored blob
     }
     const baseName = file.name.replace(/\.[^.]+$/, '') || file.name;
     const now = Date.now();

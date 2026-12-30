@@ -1,3 +1,4 @@
+import { hapticTap } from './haptics.ts';
 import { ICONS } from './icons.ts';
 import type { EditorTab } from '../engine/types.ts';
 
@@ -31,7 +32,10 @@ export function createToolbarNav(
     btn.className = `oms-nav-btn${t.id === 'film' ? ' is-film-tab' : ''}`;
     btn.dataset.tab = t.id;
     btn.innerHTML = `<span class="oms-nav-led" aria-hidden="true"></span><span class="oms-nav-ic">${t.icon}</span><span class="oms-nav-lbl">${t.label}</span><span class="oms-nav-dot" aria-hidden="true"></span><span class="oms-nav-mod" aria-hidden="true"></span>`;
-    btn.addEventListener('click', () => onSelect(t.id));
+    btn.addEventListener('click', () => {
+      hapticTap();
+      onSelect(t.id);
+    });
     el.appendChild(btn);
     btnMap.set(t.id, btn);
   }

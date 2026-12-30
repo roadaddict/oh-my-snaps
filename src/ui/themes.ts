@@ -32,18 +32,18 @@ export interface ToolbarStyleSpec {
 
 export const UI_THEMES: readonly UiThemeSpec[] = [
   {
+    id: 'leica-crimson',
+    name: 'Leica Crimson',
+    subtitle: 'Smoked dark glass · Leica crimson accent · Crisp 5px radii',
+    accentHex: '#E0312B',
+    swatches: ['#08080A', '#F4F1EA', '#E0312B'],
+  },
+  {
     id: 'liquid-glass',
     name: 'Liquid Glass',
     subtitle: 'iOS 26 smoked translucent glass · Specular rims',
     accentHex: '#7CC4FF',
     swatches: ['#050608', '#1A1E28', '#7CC4FF'],
-  },
-  {
-    id: 'leica-crimson',
-    name: 'Leica Crimson',
-    subtitle: 'Anodized matte darkroom · Crisp 5px radii',
-    accentHex: '#E0312B',
-    swatches: ['#08080A', '#F4F1EA', '#E0312B'],
   },
   {
     id: 'material-expressive',
@@ -63,14 +63,14 @@ export const UI_THEMES: readonly UiThemeSpec[] = [
 
 export const TOOLBAR_STYLES: readonly ToolbarStyleSpec[] = [
   {
+    id: 'bold-flat',
+    name: 'Bold Flat',
+    subtitle: 'Translucent dark tray · solid accent block · heavy type',
+  },
+  {
     id: 'tactile-pill',
     name: 'Darkroom Pill',
     subtitle: 'Clean matte darkroom text pills · soft tonal active capsule',
-  },
-  {
-    id: 'bold-flat',
-    name: 'Bold Flat',
-    subtitle: 'Matte black tray · solid accent block · heavy type',
   },
   {
     id: 'swiss-type',
@@ -99,8 +99,8 @@ export const TOOLBAR_STYLES: readonly ToolbarStyleSpec[] = [
   },
 ];
 
-const THEME_KEY = 'oms_ui_theme_v1';
-const TOOLBAR_KEY = 'oms_toolbar_style_v2';
+const THEME_KEY = 'oms_ui_theme_v2';
+const TOOLBAR_KEY = 'oms_toolbar_style_v3';
 
 let activeTheme: UiThemeId = loadTheme();
 let activeToolbar: ToolbarStyleId = loadToolbar();
@@ -114,7 +114,7 @@ function loadTheme(): UiThemeId {
   } catch {
     // ignore
   }
-  return 'liquid-glass';
+  return 'leica-crimson';
 }
 
 function loadToolbar(): ToolbarStyleId {
@@ -134,7 +134,7 @@ function loadToolbar(): ToolbarStyleId {
   } catch {
     // ignore
   }
-  return 'tactile-pill';
+  return 'bold-flat';
 }
 
 export function getActiveTheme(): UiThemeId {

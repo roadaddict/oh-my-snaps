@@ -7,12 +7,40 @@ const RAW_EXT_RE = /\.(dng|raf|cr2|cr3|nef|arw|rw2|orf|pef|raw|nrw|srw|3fr|fff|i
 const isRawFileName = (name: string): boolean => RAW_EXT_RE.test(name);
 
 export const ACCEPTED_PHOTO_ACCEPT =
-  'image/*,.heic,.heif,.avif,.tif,.tiff,.dng,.raf,.cr2,.cr3,.nef,.arw,.rw2,.orf,.pef,.raw';
+  'image/*,.heic,.heif,.hif,.heics,.heifs,.avif,.tif,.tiff,.dng,.raf,.cr2,.cr3,.nef,.arw,.rw2,.orf,.pef,.raw';
 
-const HEIF_EXT_RE = /\.(heic|heif)$/i;
+const HEIF_EXT_RE = /\.(heic|heif|hif|heics|heifs)$/i;
+const HEIF_BRANDS = new Set([
+  'heic', 'heix', 'hevc', 'hevx',
+  'heim', 'heis', 'hevm', 'hevs',
+  'mif1', 'msf1',
+]);
 
 export function isHeifFile(file: File): boolean {
   return HEIF_EXT_RE.test(file.name) || /image\/hei[cf]/i.test(file.type);
+}
+
+/** Sniff ISO-BMFF ftyp box brands so Android extensionless / octet-stream HEIC/HEIF blobs are detected reliably. */
+export async function sniffHeifContainer(blob: Blob): Promise<boolean> {
+  try {
+    const head = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
+    if (head.byteLength < 12) return false;
+    const tag = String.fromCharCode(head[4], head[5], head[6], head[7]);
+    if (tag !== 'ftyp') return false;
+    const boxSize = Math.min(
+      head.byteLength,
+      ((head[0] << 24) | (head[1] << 16) | (head[2] << 8) | head[3]) >>> 0 || head.byteLength,
+    );
+    const read4 = (off: number) =>
+      String.fromCharCode(head[off], head[off + 1], head[off + 2], head[off + 3]).toLowerCase();
+    if (HEIF_BRANDS.has(read4(8))) return true;
+    for (let off = 16; off + 4 <= boxSize; off += 4) {
+      if (HEIF_BRANDS.has(read4(off))) return true;
+    }
+  } catch {
+    // ignore read errors
+  }
+  return false;
 }
 
 export function isRawFile(file: File): boolean {
@@ -21,7 +49,12 @@ export function isRawFile(file: File): boolean {
 
 export function isSupportedPhotoFile(file: File): boolean {
   if (file.type.startsWith('image/')) return true;
-  return /\.(jpe?g|png|webp|avif|gif|bmp|tiff?|heic|heif|dng|raf|cr2|cr3|nef|arw|rw2|orf|pef|raw)$/i.test(file.name);
+  if (/\.(jpe?g|png|webp|avif|gif|bmp|tiff?|heic|heif|hif|heics|heifs|dng|raf|cr2|cr3|nef|arw|rw2|orf|pef|raw)$/i.test(file.name)) {
+    return true;
+  }
+  // Android photo pickers sometimes omit both MIME and extension for HEIC/RAW content URIs;
+  // allow application/octet-stream so decodeBlobToDisplay can sniff magic bytes.
+  return file.type === '' || file.type === 'application/octet-stream';
 }
 
 /** Lightweight JPEG EXIF reader (Make, Model, FocalLength, FNumber, ExposureTime, ISO). */
@@ -149,9 +182,9 @@ async function blobToBitmap(blob: Blob): Promise<ImageBitmap> {
 export async function decodeBlobToDisplay(
   blob: Blob,
   fileName: string,
+  opts: { isHeif?: boolean } = {},
 ): Promise<DecodedPhotoResult> {
   const isRaw = isRawFileName(fileName);
-  const isHeif = HEIF_EXT_RE.test(fileName) || /image\/hei[cf]/i.test(blob.type);
   const exif = await readBasicExif(blob);
 
   if (isRaw) {
@@ -178,7 +211,24 @@ export async function decodeBlobToDisplay(
     }
   }
 
+  const isHeif =
+    Boolean(opts.isHeif) ||
+    HEIF_EXT_RE.test(fileName) ||
+    /image\/hei[cf]/i.test(blob.type) ||
+    (await sniffHeifContainer(blob));
+
   if (isHeif) {
+    // 1. Try native hardware decode first (fast on Android 14+ / Safari when supported).
+    try {
+      const nativeBmp = await blobToBitmap(blob);
+      if (nativeBmp.width >= 32 && nativeBmp.height >= 32) {
+        return { image: nativeBmp, blob, width: nativeBmp.width, height: nativeBmp.height, isRaw: false, isHeif: true, exif };
+      }
+      nativeBmp.close();
+    } catch {
+      // Native HEIF decoding unavailable (standard on Android Chrome) — fall back to libheif WASM.
+    }
+    // 2. Decode via libheif worker (module worker with classic Blob importScripts fallback).
     const buf = await blob.arrayBuffer();
     const decoded = await decodeHeicInWorker(buf, 2560);
     const bmp = await blobToBitmap(decoded);
@@ -196,7 +246,17 @@ export async function createThumbnailBlob(blob: Blob, maxDim = 420): Promise<Blo
   } catch {
     // fall back to main thread canvas
   }
-  const bmp = await blobToBitmap(blob);
+  let bmp: ImageBitmap;
+  try {
+    bmp = await blobToBitmap(blob);
+  } catch (err) {
+    if (await sniffHeifContainer(blob)) {
+      const decoded = await decodeHeicInWorker(await blob.arrayBuffer(), Math.max(maxDim, 640));
+      bmp = await blobToBitmap(decoded);
+    } else {
+      throw err;
+    }
+  }
   const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
   const w = Math.max(1, Math.round(bmp.width * scale));
   const h = Math.max(1, Math.round(bmp.height * scale));

@@ -1,4 +1,5 @@
 import { clamp } from '../engine/edit-math.ts';
+import { hapticDetent, hapticTick } from './haptics.ts';
 import { ICONS } from './icons.ts';
 
 export interface VernierOptions {
@@ -198,14 +199,9 @@ export function createVernier(initial: VernierOptions): VernierHandle {
     resetBtn.hidden = !isModified || dragging;
   };
 
-  const triggerHaptic = (ms = 4) => {
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(ms);
-      }
-    } catch {
-      // ignore unsupported/blocked vibration
-    }
+  const triggerHaptic = (detent = false) => {
+    if (detent) hapticDetent();
+    else hapticTick();
   };
 
   resetBtn.addEventListener('click', (e) => {
@@ -213,7 +209,7 @@ export function createVernier(initial: VernierOptions): VernierHandle {
     const defVal = clamp(opts.defaultValue ?? 0, opts.min, opts.max);
     if (Math.abs(current - defVal) > 0.0001) {
       current = defVal;
-      triggerHaptic(4);
+      triggerHaptic(true);
       renderDynamic();
       opts.onInput(current);
       opts.onCommit?.(current);
@@ -248,9 +244,10 @@ export function createVernier(initial: VernierOptions): VernierHandle {
       const prev = current;
       const defVal = clamp(opts.defaultValue ?? 0, opts.min, opts.max);
       current = next;
-      if (Math.abs(prev - defVal) > 1e-4 && (Math.abs(next - defVal) <= 1e-4 || (prev - defVal) * (next - defVal) < 0)) {
-        triggerHaptic(4);
-      }
+      const crossedZero =
+        Math.abs(prev - defVal) > 1e-4 &&
+        (Math.abs(next - defVal) <= 1e-4 || (prev - defVal) * (next - defVal) < 0);
+      triggerHaptic(crossedZero);
       renderDynamic();
       opts.onInput(current);
     }
@@ -270,7 +267,7 @@ export function createVernier(initial: VernierOptions): VernierHandle {
         const defVal = clamp(opts.defaultValue ?? 0, opts.min, opts.max);
         if (Math.abs(current - defVal) > 0.001) {
           current = defVal;
-          triggerHaptic(4);
+          triggerHaptic(true);
           opts.onInput(current);
           opts.onCommit?.(current);
         }

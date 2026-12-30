@@ -1,4 +1,5 @@
 import { clamp } from '../engine/edit-math.ts';
+import { hapticDetent, hapticTick } from './haptics.ts';
 
 export type TactilePadTheme = 'film' | 'fix' | 'effects' | 'colour';
 
@@ -416,12 +417,15 @@ export function createTactilePad(initial: TactilePadConfig): TactilePadHandle {
 
     if (Math.abs(nextX - xVal) < 1e-5 && Math.abs(nextY - yVal) < 1e-5) return;
 
+    let snappedZero = false;
     if (xAxis.min < 0 && xAxis.max > 0 && Math.sign(xVal - xAxis.defaultValue) !== 0 && nextX === xAxis.defaultValue) {
-      try { navigator.vibrate?.(4); } catch { /* ignore */ }
+      snappedZero = true;
     }
     if (yAxis.min < 0 && yAxis.max > 0 && Math.sign(yVal - yAxis.defaultValue) !== 0 && nextY === yAxis.defaultValue) {
-      try { navigator.vibrate?.(4); } catch { /* ignore */ }
+      snappedZero = true;
     }
+    if (snappedZero) hapticDetent();
+    else hapticTick();
 
     xVal = nextX;
     yVal = nextY;
@@ -437,6 +441,7 @@ export function createTactilePad(initial: TactilePadConfig): TactilePadHandle {
     const nx = snap(xAxis.defaultValue, xAxis);
     const ny = snap(yAxis.defaultValue, yAxis);
     if (Math.abs(nx - xVal) < 1e-5 && Math.abs(ny - yVal) < 1e-5) return;
+    hapticDetent();
     xVal = nx;
     yVal = ny;
     lastXVal = xVal;

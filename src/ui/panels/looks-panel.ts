@@ -8,6 +8,7 @@ import {
   loadLookLut,
 } from '../../engine/lut-store.ts';
 import type { EditState, FilmLook } from '../../engine/types.ts';
+import { hapticTap } from '../haptics.ts';
 import { ICONS } from '../icons.ts';
 import { createHorizontalWheel, fmtTenths } from '../tactile-dial.ts';
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
@@ -439,6 +440,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
       }
       b.addEventListener('click', () => {
         if (tab.id === cachedCat) return;
+        hapticTap();
         cachedCat = tab.id;
         saveForm.hidden = true;
         renderCats();
@@ -684,6 +686,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
       cardById.set(look.id, card);
 
       card.addEventListener('click', () => {
+        hapticTap();
         const curEdits = cb.getEdits();
         if (curEdits.lookId === look.id && look.id !== 'original') {
           strengthOpen = !strengthOpen;

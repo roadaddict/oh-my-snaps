@@ -1,6 +1,6 @@
 import type { EditState, PrintMediumId } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createVerticalDrum, fmtTenths, type TactileDialHandle } from '../tactile-dial.ts';
+import { createDrumRail, createVerticalDrum, fmtTenths, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 
 const PRINT_MEDIA: readonly { id: PrintMediumId; label: string; short: string; desc: string }[] = [
@@ -210,6 +210,8 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
   },
 ];
 
+const ALL_EFFECTS: readonly EffectSpec[] = [...PRIMARY_EFFECTS, ...LAB_EFFECTS];
+
 export function isEffectsModified(e: EditState): boolean {
   return (
     e.printMedium !== 'auto' ||
@@ -234,14 +236,12 @@ export interface EffectsPanelCallbacks {
   onTogglePadMode: () => void;
   getWorkSource?: () => HTMLCanvasElement | null;
   getActiveLook?: () => { name: string; isOriginal: boolean };
-  initialProMode?: boolean;
   onPatch: (patch: Partial<EditState>, commitLabel?: string) => void;
 }
 
 export interface EffectsPanelHandle {
   el: HTMLElement;
   syncValues: () => void;
-  setProMode: (on: boolean) => void;
   dispose: () => void;
 }
 
@@ -261,22 +261,14 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   const el = document.createElement('div');
   el.className = 'oms-tool-panel oms-effects-panel';
 
-  let proMode = Boolean(cb.initialProMode);
   let printMenuOpen = false;
-  let activeKey: EffectParamKey = proMode ? 'pushPull' : 'halation';
+  let activeKey: EffectParamKey = 'halation';
 
   const head = document.createElement('div');
   head.className = 'oms-panel-head oms-fade-on-scrub';
 
   const headL = document.createElement('div');
   headL.className = 'oms-panel-head-l';
-
-  const proBackBtn = document.createElement('button');
-  proBackBtn.type = 'button';
-  proBackBtn.className = 'oms-pro-back-pill';
-  proBackBtn.dataset.proBack = 'film';
-  proBackBtn.innerHTML = `${ICONS.back}<span>Film</span>`;
-  proBackBtn.hidden = !proMode;
 
   const headStack = document.createElement('div');
   headStack.className = 'oms-effects-head-stack';
@@ -297,7 +289,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   subLbl.className = 'oms-effects-sub tabular-nums';
   subLbl.hidden = true;
   headStack.append(titleRow, subLbl);
-  headL.append(proBackBtn, headStack);
+  headL.append(headStack);
 
   const headR = document.createElement('div');
   headR.className = 'oms-panel-head-r';
@@ -378,6 +370,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   const body = document.createElement('div');
   body.className = 'oms-effects-body';
   let mountedDrums: { spec: EffectSpec; handle: TactileDialHandle }[] = [];
+  let drumRailHandle: { wrap: HTMLElement; rail: HTMLElement; dispose: () => void } | null = null;
   let padHandle: TactilePadHandle | null = null;
 
   const formatEffectVal = (spec: EffectSpec, v: number) =>
@@ -385,12 +378,11 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
 
   const syncHeaderAndPrint = () => {
     const edits = cb.getEdits();
-    const isPad = cb.getPadMode() && !proMode;
-    const spec = [...PRIMARY_EFFECTS, ...LAB_EFFECTS].find((s) => s.key === activeKey) ?? PRIMARY_EFFECTS[0];
+    const isPad = cb.getPadMode();
+    const spec = ALL_EFFECTS.find((s) => s.key === activeKey) ?? ALL_EFFECTS[0];
     const v = edits[spec.key];
 
-    proBackBtn.hidden = !proMode;
-    padBtn.hidden = proMode;
+    padBtn.hidden = false;
 
     if (isPad) {
       activeLbl.textContent = 'Film';
@@ -428,13 +420,15 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   const disposeBody = () => {
     padHandle?.dispose();
     padHandle = null;
+    drumRailHandle?.dispose();
+    drumRailHandle = null;
     mountedDrums = [];
     body.innerHTML = '';
   };
 
   const mountBody = () => {
     disposeBody();
-    const isPad = cb.getPadMode() && !proMode;
+    const isPad = cb.getPadMode();
     const edits = cb.getEdits();
 
     if (isPad) {
@@ -486,13 +480,8 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
       return;
     }
 
-    const drumsGrid = document.createElement('div');
-    drumsGrid.className = 'oms-vdrum-grid is-cols-5';
-    const specs = proMode ? LAB_EFFECTS : PRIMARY_EFFECTS;
-    if (!specs.some((s) => s.key === activeKey)) {
-      activeKey = specs[0].key;
-    }
-    for (const spec of specs) {
+    const items: HTMLElement[] = [];
+    for (const spec of ALL_EFFECTS) {
       const handle = createVerticalDrum({
         label: spec.label,
         icon: spec.icon,
@@ -507,7 +496,8 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
         tickStep: spec.tickStep,
         signed: spec.signed,
         minorTicks: spec.minorTicks,
-        majorPx: spec.tickStep === 1 ? 14 : 18,
+        majorPx: spec.key === 'pushPull' || spec.tickStep !== 1 ? 18 : 15,
+        allowHorizontalScroll: true,
         format: spec.format,
         formatTick: spec.formatTick,
         onFocus: () => {
@@ -529,10 +519,11 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
         },
       });
       handle.el.dataset.effectKey = spec.key;
-      drumsGrid.appendChild(handle.el);
+      items.push(handle.el);
       mountedDrums.push({ spec, handle });
     }
-    body.appendChild(drumsGrid);
+    drumRailHandle = createDrumRail(items);
+    body.appendChild(drumRailHandle.wrap);
     syncHeaderAndPrint();
   };
 
@@ -543,15 +534,8 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
     syncHeaderAndPrint();
   });
 
-  proBackBtn.addEventListener('click', () => {
-    proMode = false;
-    activeKey = 'halation';
-    mountBody();
-  });
-
   padBtn.addEventListener('click', () => {
     closePrintMenu();
-    if (proMode) proMode = false;
     cb.onTogglePadMode();
     mountBody();
   });
@@ -578,7 +562,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
 
   const syncValues = () => {
     const edits = cb.getEdits();
-    const isPad = cb.getPadMode() && !proMode;
+    const isPad = cb.getPadMode();
     if (isPad) {
       padHandle?.setValues(edits.grain, edits.halation);
       syncHeaderAndPrint();
@@ -595,12 +579,6 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   return {
     el,
     syncValues,
-    setProMode(on: boolean) {
-      proMode = on;
-      activeKey = on ? 'pushPull' : 'halation';
-      closePrintMenu();
-      mountBody();
-    },
     dispose() {
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onDocKey);

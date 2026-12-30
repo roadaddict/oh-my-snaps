@@ -1,4 +1,5 @@
 import { clamp } from '../engine/edit-math.ts';
+import { hapticDetent, hapticTick } from './haptics.ts';
 
 export interface TactileDialConfig {
   label: string;
@@ -22,6 +23,8 @@ export interface TactileDialConfig {
   dotColor?: string;
   /** Optional per-tick semantic dot color resolver (receives display units, e.g. -10..+10). */
   dotColorForValue?: (displayVal: number) => string;
+  /** Enable directional axis-locking so horizontal swipes scroll the enclosing drum rail natively. */
+  allowHorizontalScroll?: boolean;
   /** Override value formatter (e.g. "-1.6°", "42°", "1.5×"). */
   format?: (val: number) => string;
   /** Override major tick label formatter. */
@@ -189,6 +192,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   const emitReset = () => {
     const next = snapValue(cfg.defaultValue, cfg.min, cfg.max, cfg.step);
     if (Math.abs(next - value) < 1e-5) return;
+    hapticDetent();
     value = next;
     syncVisual();
     cfg.onInput(value);
@@ -196,13 +200,29 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   };
 
   let dragging = false;
+  let pending = false;
+  let axis: 'none' | 'v' | 'h' = 'none';
+  let startX = 0;
   let startY = 0;
   let startVal = value;
+  let startScrollLeft = 0;
+  let scrollEl: HTMLElement | null = null;
   let changed = false;
   let lastTapTs = 0;
 
-  track.addEventListener('pointerdown', (e) => {
+  const beginVerticalDrag = (pointerId: number) => {
+    dragging = true;
+    el.classList.add('is-dragging');
+    setScrubbing(true);
     cfg.onFocus?.();
+    try {
+      track.setPointerCapture(pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  track.addEventListener('pointerdown', (e) => {
     const now = Date.now();
     if (e.pointerType === 'touch' && now - lastTapTs < 280) {
       lastTapTs = 0;
@@ -211,19 +231,55 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
       return;
     }
     lastTapTs = now;
-    dragging = true;
+    pending = true;
+    dragging = false;
     changed = false;
+    axis = 'none';
+    startX = e.clientX;
     startY = e.clientY;
     startVal = value;
-    track.setPointerCapture(e.pointerId);
-    el.classList.add('is-dragging');
-    setScrubbing(true);
-    e.preventDefault();
+    scrollEl = cfg.allowHorizontalScroll ? track.closest<HTMLElement>('.oms-vdrum-rail') : null;
+    startScrollLeft = scrollEl?.scrollLeft ?? 0;
+
+    if (!cfg.allowHorizontalScroll) {
+      axis = 'v';
+      beginVerticalDrag(e.pointerId);
+      e.preventDefault();
+      return;
+    }
+    if (e.pointerType === 'mouse') {
+      try {
+        track.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      e.preventDefault();
+    }
   });
 
   track.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
+    if (!pending) return;
+    const dx = e.clientX - startX;
     const dy = e.clientY - startY;
+
+    if (axis === 'none') {
+      if (Math.hypot(dx, dy) < 5) return;
+      if (scrollEl && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        axis = 'h';
+      } else {
+        axis = 'v';
+        beginVerticalDrag(e.pointerId);
+      }
+    }
+
+    if (axis === 'h') {
+      if (e.pointerType === 'mouse' && scrollEl) {
+        scrollEl.scrollLeft = startScrollLeft - dx;
+      }
+      return;
+    }
+
+    if (!dragging) return;
     // Physical drum motion: higher numbers sit at top, so dragging DOWN (positive dy) rolls the drum down and increases value.
     const unitsPerPx = (tickStep * dispScale) / majorPx;
     const raw = startVal + dy * unitsPerPx * 0.72;
@@ -231,9 +287,8 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
     if (Math.abs(next - value) < 1e-5) return;
     const prevSide = Math.sign(value - cfg.defaultValue);
     const nextSide = Math.sign(next - cfg.defaultValue);
-    if (prevSide !== 0 && nextSide === 0) {
-      try { navigator.vibrate?.(4); } catch { /* ignore */ }
-    }
+    if (prevSide !== 0 && nextSide === 0) hapticDetent();
+    else hapticTick();
     value = next;
     changed = true;
     syncVisual();
@@ -241,13 +296,17 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   });
 
   const endDrag = () => {
-    if (!dragging) return;
+    if (!pending && !dragging) return;
+    const wasDragging = dragging;
+    const wasChanged = changed;
+    pending = false;
     dragging = false;
-    el.classList.remove('is-dragging');
-    setScrubbing(false);
-    if (changed) {
-      changed = false;
-      cfg.onCommit?.(value);
+    axis = 'none';
+    changed = false;
+    if (wasDragging) {
+      el.classList.remove('is-dragging');
+      setScrubbing(false);
+      if (wasChanged) cfg.onCommit?.(value);
     }
   };
   track.addEventListener('pointerup', endDrag);
@@ -259,12 +318,17 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   });
 
   track.addEventListener('wheel', (e) => {
+    if (cfg.allowHorizontalScroll && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     e.preventDefault();
     cfg.onFocus?.();
     const dir = e.deltaY < 0 ? 1 : -1;
     const mult = e.shiftKey ? 5 : 1;
     const next = snapValue(value + dir * cfg.step * mult, cfg.min, cfg.max, cfg.step);
     if (Math.abs(next - value) < 1e-5) return;
+    const crossedZero =
+      Math.sign(value - cfg.defaultValue) !== 0 && Math.sign(next - cfg.defaultValue) === 0;
+    if (crossedZero) hapticDetent();
+    else hapticTick();
     value = next;
     syncVisual();
     cfg.onInput(value);
@@ -462,6 +526,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   const emitReset = () => {
     const next = snapValue(cfg.defaultValue, cfg.min, cfg.max, cfg.step);
     if (Math.abs(next - value) < 1e-5) return;
+    hapticDetent();
     value = next;
     syncVisual();
     cfg.onInput(value);
@@ -504,9 +569,8 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     if (Math.abs(next - value) < 1e-5) return;
     const prevSide = Math.sign(value - cfg.defaultValue);
     const nextSide = Math.sign(next - cfg.defaultValue);
-    if (prevSide !== 0 && nextSide === 0) {
-      try { navigator.vibrate?.(4); } catch { /* ignore */ }
-    }
+    if (prevSide !== 0 && nextSide === 0) hapticDetent();
+    else hapticTick();
     value = next;
     changed = true;
     syncVisual();
@@ -538,6 +602,10 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     const mult = e.shiftKey ? 5 : 1;
     const next = snapValue(value + dir * cfg.step * mult, cfg.min, cfg.max, cfg.step);
     if (Math.abs(next - value) < 1e-5) return;
+    const crossedZero =
+      Math.sign(value - cfg.defaultValue) !== 0 && Math.sign(next - cfg.defaultValue) === 0;
+    if (crossedZero) hapticDetent();
+    else hapticTick();
     value = next;
     syncVisual();
     cfg.onInput(value);
@@ -597,3 +665,81 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     },
   };
 }
+
+/**
+ * Horizontally scrollable rail of vertical drums with peeking half-dial sizing,
+ * subtle edge fade scrims, and desktop mouse drag-to-scroll outside drum tracks.
+ */
+export function createDrumRail(items: HTMLElement[]): {
+  wrap: HTMLElement;
+  rail: HTMLElement;
+  dispose: () => void;
+} {
+  const wrap = document.createElement('div');
+  wrap.className = 'oms-vdrum-rail-wrap';
+
+  const rail = document.createElement('div');
+  rail.className = 'oms-vdrum-rail no-scrollbar';
+  for (const item of items) rail.appendChild(item);
+  wrap.appendChild(rail);
+
+  const syncEdges = () => {
+    const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+    wrap.classList.toggle('can-scroll-left', rail.scrollLeft > 4);
+    wrap.classList.toggle('can-scroll-right', maxScroll > 4 && rail.scrollLeft < maxScroll - 4);
+  };
+
+  let dragActive = false;
+  let dragStartX = 0;
+  let dragStartScroll = 0;
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('.oms-vdrum-track')) return;
+    dragActive = true;
+    dragStartX = e.clientX;
+    dragStartScroll = rail.scrollLeft;
+    rail.classList.add('is-rail-dragging');
+    try {
+      rail.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    e.preventDefault();
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (!dragActive) return;
+    rail.scrollLeft = dragStartScroll - (e.clientX - dragStartX);
+  };
+  const onPointerEnd = () => {
+    if (!dragActive) return;
+    dragActive = false;
+    rail.classList.remove('is-rail-dragging');
+  };
+
+  rail.addEventListener('scroll', syncEdges, { passive: true });
+  rail.addEventListener('pointerdown', onPointerDown);
+  rail.addEventListener('pointermove', onPointerMove);
+  rail.addEventListener('pointerup', onPointerEnd);
+  rail.addEventListener('pointercancel', onPointerEnd);
+  window.addEventListener('resize', syncEdges);
+
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(syncEdges) : null;
+  ro?.observe(rail);
+  requestAnimationFrame(syncEdges);
+
+  return {
+    wrap,
+    rail,
+    dispose() {
+      rail.removeEventListener('scroll', syncEdges);
+      rail.removeEventListener('pointerdown', onPointerDown);
+      rail.removeEventListener('pointermove', onPointerMove);
+      rail.removeEventListener('pointerup', onPointerEnd);
+      rail.removeEventListener('pointercancel', onPointerEnd);
+      window.removeEventListener('resize', syncEdges);
+      ro?.disconnect();
+    },
+  };
+}
+

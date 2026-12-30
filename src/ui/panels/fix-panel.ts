@@ -6,13 +6,13 @@ import {
 } from '../../engine/edit-math.ts';
 import type { EditState, HealSpot, MaskLayer } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createHorizontalWheel, createVerticalDrum, fmtTenths, type TactileDialHandle } from '../tactile-dial.ts';
+import { createDrumRail, createHorizontalWheel, createVerticalDrum, fmtTenths, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 import { createCurvesPanel, type CurvesPanelHandle } from './curves-panel.ts';
 import { createHealPanel, type HealPanelState } from './heal-panel.ts';
 
 export type FixMode = 'whole' | 'spot';
-export type WholeProTab = 'tone' | 'detail' | 'curves' | 'heal';
+export type WholeProTab = 'detail' | 'curves' | 'heal';
 
 export interface FixPanelState {
   mode: FixMode;
@@ -188,6 +188,29 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   proBackBtn.innerHTML = `${ICONS.back}<span>Light</span>`;
   proBackBtn.hidden = true;
 
+  const proSubNav = document.createElement('div');
+  proSubNav.className = 'oms-sub-nav oms-pro-inline-nav no-scrollbar oms-fade-on-scrub';
+  proSubNav.hidden = true;
+  const proTabBtns = new Map<WholeProTab, HTMLButtonElement>();
+  const proTabs: { id: WholeProTab; label: string }[] = [
+    { id: 'detail', label: 'Detail' },
+    { id: 'curves', label: 'Curves' },
+    { id: 'heal', label: 'Heal' },
+  ];
+  for (const t of proTabs) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'oms-sub-pill';
+    b.dataset.wholePro = t.id;
+    b.textContent = t.label;
+    b.addEventListener('click', () => {
+      cb.onStateChange({ wholeProTab: t.id }, true);
+      renderBody();
+    });
+    proSubNav.appendChild(b);
+    proTabBtns.set(t.id, b);
+  }
+
   const seg = document.createElement('div');
   seg.className = 'oms-seg-pill';
   seg.setAttribute('role', 'tablist');
@@ -245,7 +268,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   padBtn.setAttribute('data-pad-toggle', 'fix');
 
   headR.append(autoBtn, resetBtn, addSpotBtn, delSpotBtn, padBtn);
-  head.append(proBackBtn, seg, headR);
+  head.append(proBackBtn, proSubNav, seg, headR);
 
   const positionSpotMenu = () => {
     const r = addSpotBtn.getBoundingClientRect();
@@ -284,6 +307,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
 
   let primaryDrums: { spec: DrumSpec; handle: TactileDialHandle }[] = [];
   let extraDrums: { field: keyof EditState; handle: TactileDialHandle }[] = [];
+  let drumRailHandle: { wrap: HTMLElement; rail: HTMLElement; dispose: () => void } | null = null;
   let curvesHandle: CurvesPanelHandle | null = null;
   let healHandle: { el: HTMLElement; refreshCount: () => void } | null = null;
   let featherWheel: TactileDialHandle | null = null;
@@ -295,6 +319,8 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   const disposeBody = () => {
     curvesHandle?.dispose();
     curvesHandle = null;
+    drumRailHandle?.dispose();
+    drumRailHandle = null;
     healHandle = null;
     padHandle?.dispose();
     padHandle = null;
@@ -388,6 +414,14 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
 
     proBackBtn.hidden = !isExp;
     proBackBtn.innerHTML = `${ICONS.back}<span>${isSpot ? 'Spot' : 'Light'}</span>`;
+    proSubNav.hidden = !(isExp && !isSpot);
+    head.classList.toggle('is-pro-inline', isExp && !isSpot);
+    if (isExp && !isSpot) {
+      const curTab: WholeProTab = st.wholeProTab === 'detail' || st.wholeProTab === 'heal' ? st.wholeProTab : 'curves';
+      for (const [id, b] of proTabBtns) {
+        b.classList.toggle('is-active', id === curTab);
+      }
+    }
     seg.hidden = isExp;
 
     wholeBtn.classList.toggle('is-active', !isSpot);
@@ -451,8 +485,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     const edits = cb.getEdits();
     const mask = isSpot ? getSelectedMask() : undefined;
 
-    const grid = document.createElement('div');
-    grid.className = 'oms-vdrum-grid is-cols-6';
+    const items: HTMLElement[] = [];
 
     for (const spec of FIX_DRUMS) {
       const currentVal = isSpot
@@ -473,6 +506,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         signed: spec.signed,
         minorTicks: spec.minorTicks,
         majorPx: 19,
+        allowHorizontalScroll: !isSpot,
         onFocus: () => {
           const spotNow = cb.getState().mode === 'spot';
           cb.onStateChange({ activeParamKey: spec.key }, spotNow);
@@ -520,73 +554,64 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       });
       handle.el.dataset.fixKey = spec.key;
       handle.setActive(spec.key === st.activeParamKey);
-      grid.appendChild(handle.el);
+      items.push(handle.el);
       primaryDrums.push({ spec, handle });
     }
-    body.appendChild(grid);
+
+    if (isSpot) {
+      const grid = document.createElement('div');
+      grid.className = 'oms-vdrum-grid is-cols-6';
+      for (const item of items) grid.appendChild(item);
+      body.appendChild(grid);
+      return;
+    }
+
+    // Whole-photo mode appends the 5 Tone dials (Whites, Blacks, Tint, Vibrance, Skin) in the same scrollable rail
+    for (const spec of TONE_EXTRA) {
+      const h = createVerticalDrum({
+        label: spec.label,
+        icon: spec.icon,
+        dotColor: spec.dotColor,
+        dotColorForValue: spec.dotColorForValue,
+        min: spec.min,
+        max: spec.max,
+        step: spec.step,
+        defaultValue: spec.defaultValue,
+        value: Number(edits[spec.key]),
+        displayScale: spec.displayScale,
+        tickStep: 2,
+        signed: true,
+        minorTicks: 1,
+        majorPx: 17,
+        allowHorizontalScroll: true,
+        onInput: (val) => {
+          cb.onPatch({ [spec.key]: val } as Partial<EditState>);
+          if (cb.getState().autoAppliedSnapshot) cb.onStateChange({ autoAppliedSnapshot: null }, false);
+          syncHeader();
+        },
+        onCommit: (val) => {
+          cb.onPatch(
+            { [spec.key]: val } as Partial<EditState>,
+            `${spec.label} ${fmtTenths(val, 10, true)}`,
+          );
+          syncHeader();
+        },
+      });
+      h.el.dataset.fixKey = spec.key;
+      items.push(h.el);
+      extraDrums.push({ field: spec.key, handle: h });
+    }
+
+    drumRailHandle = createDrumRail(items);
+    body.appendChild(drumRailHandle.wrap);
   };
 
   const renderWholeExpanded = () => {
     const st = cb.getState();
-    const subNav = document.createElement('div');
-    subNav.className = 'oms-sub-nav oms-fade-on-scrub';
-    const tabs: { id: WholeProTab; label: string }[] = [
-      { id: 'tone', label: 'Tone' },
-      { id: 'detail', label: 'Detail' },
-      { id: 'curves', label: 'Curves' },
-      { id: 'heal', label: 'Heal' },
-    ];
-    for (const t of tabs) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `oms-sub-pill${st.wholeProTab === t.id ? ' is-active' : ''}`;
-      b.dataset.wholePro = t.id;
-      b.textContent = t.label;
-      b.addEventListener('click', () => {
-        cb.onStateChange({ wholeProTab: t.id }, true);
-        renderBody();
-      });
-      subNav.appendChild(b);
-    }
-    body.appendChild(subNav);
-
     const edits = cb.getEdits();
-    if (st.wholeProTab === 'tone') {
-      const grid = document.createElement('div');
-      grid.className = 'oms-vdrum-grid is-cols-5';
-      for (const spec of TONE_EXTRA) {
-        const h = createVerticalDrum({
-          label: spec.label,
-          icon: spec.icon,
-          dotColor: spec.dotColor,
-          dotColorForValue: spec.dotColorForValue,
-          min: spec.min,
-          max: spec.max,
-          step: spec.step,
-          defaultValue: spec.defaultValue,
-          value: Number(edits[spec.key]),
-          displayScale: spec.displayScale,
-          tickStep: 2,
-          signed: true,
-          minorTicks: 1,
-          majorPx: 17,
-          onInput: (val) => {
-            cb.onPatch({ [spec.key]: val } as Partial<EditState>);
-            syncHeader();
-          },
-          onCommit: (val) => {
-            cb.onPatch(
-              { [spec.key]: val } as Partial<EditState>,
-              `${spec.label} ${fmtTenths(val, 10, true)}`,
-            );
-            syncHeader();
-          },
-        });
-        grid.appendChild(h.el);
-        extraDrums.push({ field: spec.key, handle: h });
-      }
-      body.appendChild(grid);
-    } else if (st.wholeProTab === 'detail') {
+    const tab: WholeProTab = st.wholeProTab === 'detail' || st.wholeProTab === 'heal' ? st.wholeProTab : 'curves';
+
+    if (tab === 'detail') {
       const grid = document.createElement('div');
       grid.className = 'oms-vdrum-grid is-cols-4';
       for (const spec of DETAIL_EXTRA) {
@@ -621,7 +646,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         extraDrums.push({ field: spec.key, handle: h });
       }
       body.appendChild(grid);
-    } else if (st.wholeProTab === 'curves') {
+    } else if (tab === 'curves') {
       curvesHandle = createCurvesPanel(
         cb.getEdits,
         (nextCurves, commitLabel) => {
@@ -632,7 +657,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       );
       body.appendChild(curvesHandle.el);
       curvesHandle.redraw();
-    } else if (st.wholeProTab === 'heal') {
+    } else if (tab === 'heal') {
       healHandle = createHealPanel(
         cb.getEdits,
         cb.getHealState(),

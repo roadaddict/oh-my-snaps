@@ -1,6 +1,7 @@
 import { decodeBlobToDisplay, downscaleToWorkingCanvas } from '../engine/decoder.ts';
 import {
   HSL_CHANNELS,
+  applyLookSelection,
   cloneEditState,
   cloneHistory,
   createDefaultEditState,
@@ -23,6 +24,7 @@ import { getPhotoOriginalBlob } from '../engine/library-store.ts';
 import { getLookById } from '../engine/looks-catalog.ts';
 import { parseCubeLut, parseXmpPreset, lut33ToBytes } from '../engine/lut-store.ts';
 import type { EditorTab, EditState, FilmLook, HslChannelId, MaskLayer, PhotoRecord } from '../engine/types.ts';
+import { hapticTap } from './haptics.ts';
 import { ICONS } from './icons.ts';
 import { openColorCopyModal } from './modals/color-copy-modal.ts';
 import { openExportSheet, type ExportOptions } from './modals/export-sheet.ts';
@@ -86,13 +88,12 @@ export function mountEditorView(
   let splitCompare = false;
   let showHistogram = false;
   let padModes = { film: false, effects: false, fix: false, colour: false };
-  let pendingEffectsPro = false;
   let pendingColourPro: ColourProTab | null = null;
   let fixState: FixPanelState = {
     mode: 'whole',
     expanded: false,
     padMode: false,
-    wholeProTab: 'tone',
+    wholeProTab: 'detail',
     selectedMaskId: workingEdits.masks[0]?.id ?? null,
     showMaskOverlay: false,
     activeParamKey: 'light',
@@ -184,6 +185,7 @@ export function mountEditorView(
       renderStage(false);
     },
     onSelectMask: (maskId) => {
+      hapticTap();
       fixState = { ...fixState, mode: 'spot', selectedMaskId: maskId };
       if (activeTab === 'fix') renderToolPanel();
       syncStageFlags();
@@ -302,7 +304,6 @@ export function mountEditorView(
       if (activeTab === tab) return;
       activeTab = tab;
       fixState = { ...fixState, expanded: false };
-      pendingEffectsPro = false;
       pendingColourPro = null;
       if (tab !== 'colour') colorMarkerPos = null;
       toolbarNav.setActive(tab);
@@ -406,24 +407,14 @@ export function mountEditorView(
     },
     variant,
     onSelectLook: (look: FilmLook) => {
-      const next: EditState = {
-        ...workingEdits,
-        lookId: look.id,
-        lookStrength: look.id === 'original' ? 100 : (workingEdits.lookId === 'original' ? 100 : workingEdits.lookStrength),
-      };
-      if (look.recipeEdits) {
-        Object.assign(next, cloneEditState({ ...createDefaultEditState(photo.width, photo.height), ...look.recipeEdits }));
-        next.lookId = look.id;
-        next.crop = workingEdits.crop;
-      } else if (look.chemistry) {
-        if (look.defaultHalation !== undefined && workingEdits.halation === 0) next.halation = look.defaultHalation;
-        if (look.defaultGrain !== undefined && workingEdits.grain === 0) next.grain = look.defaultGrain;
-        if (look.defaultBloom !== undefined && workingEdits.bloom === 0) next.bloom = look.defaultBloom;
-      }
+      const prevLook = getLookById(workingEdits.lookId, cb.getUserLooks());
+      const next = applyLookSelection(workingEdits, prevLook, look, photo.width, photo.height);
       commitEdits(look.id === 'original' ? 'Original' : look.shortName, next);
       desktopLooksHandle?.syncSelection();
       mobileLooksHandle?.syncSelection();
       effectsHandle?.syncValues();
+      fixHandle?.syncValues();
+      colourHandle?.syncValues();
       renderStage(false);
     },
     onStrengthInput: (val: number) => {
@@ -691,12 +682,9 @@ export function mountEditorView(
     }
 
     if (activeTab === 'effects') {
-      const openPro = pendingEffectsPro;
-      pendingEffectsPro = false;
       effectsHandle = createEffectsPanel({
         getEdits: () => workingEdits,
         getPadMode: () => padModes.effects,
-        initialProMode: openPro,
         onTogglePadMode: () => {
           padModes.effects = !padModes.effects;
         },
@@ -835,6 +823,7 @@ export function mountEditorView(
 
   const applyUndo = () => {
     if (history.index <= 0) return;
+    hapticTap();
     const undoneLabel = history.entries[history.index].label;
     history = undoHistory(history);
     workingEdits = cloneEditState(getPresentState(history));
@@ -854,6 +843,7 @@ export function mountEditorView(
 
   const applyRedo = () => {
     if (history.index >= history.entries.length - 1) return;
+    hapticTap();
     history = redoHistory(history);
     const redoneLabel = history.entries[history.index].label;
     workingEdits = cloneEditState(getPresentState(history));
@@ -891,6 +881,7 @@ export function mountEditorView(
     if (act === 'undo') applyUndo();
     else if (act === 'redo') applyRedo();
     else if (act === 'split') {
+      hapticTap();
       splitCompare = !splitCompare;
       syncChrome();
       renderStage(false);
@@ -914,9 +905,8 @@ export function mountEditorView(
         },
         onOpenStyles: () => openThemeShowcaseModal(),
         onOpenProTool: (tool) => {
-          pendingEffectsPro = false;
           pendingColourPro = null;
-          if (tool === 'curves' || tool === 'heal' || tool === 'tone') {
+          if (tool === 'curves' || tool === 'heal' || tool === 'detail') {
             activeTab = 'fix';
             colorMarkerPos = null;
             fixState = { ...fixState, mode: 'whole', expanded: true, padMode: false, wholeProTab: tool };
@@ -924,11 +914,6 @@ export function mountEditorView(
             activeTab = 'colour';
             fixState = { ...fixState, expanded: false };
             pendingColourPro = 'wheels';
-          } else if (tool === 'lab') {
-            activeTab = 'effects';
-            colorMarkerPos = null;
-            fixState = { ...fixState, expanded: false };
-            pendingEffectsPro = true;
           }
           renderToolPanel();
           syncStageFlags();
@@ -981,7 +966,6 @@ export function mountEditorView(
           workingEdits = cloneEditState(fresh);
           history = createHistory(fresh);
           colorMarkerPos = null;
-          pendingEffectsPro = false;
           pendingColourPro = null;
           fixState = {
             ...fixState,
@@ -1070,7 +1054,7 @@ export function mountEditorView(
     try {
       const blob = await getPhotoOriginalBlob(photo);
       if (disposed) return;
-      const decoded = await decodeBlobToDisplay(blob, photo.name);
+      const decoded = await decodeBlobToDisplay(blob, photo.name, { isHeif: photo.isHeif });
       if (disposed) return;
       fullSource = decoded.image;
       workSource = downscaleToWorkingCanvas(decoded.image, 1600);

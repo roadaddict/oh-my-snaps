@@ -197,12 +197,39 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   padBtn.className = 'oms-circle-icon-btn oms-pad-toggle';
   padBtn.setAttribute('data-pad-toggle', 'colour');
 
-  topRow.append(proBackBtn, graphWrap, padBtn);
+  const proRow = document.createElement('div');
+  proRow.className = 'oms-colour-pro-row oms-fade-on-scrub';
+  proRow.hidden = true;
+
+  const proSubNav = document.createElement('div');
+  proSubNav.className = 'oms-sub-nav oms-pro-inline-nav no-scrollbar';
+  const proWheelsBtn = document.createElement('button');
+  proWheelsBtn.type = 'button';
+  proWheelsBtn.className = 'oms-sub-pill';
+  proWheelsBtn.dataset.colourPro = 'wheels';
+  proWheelsBtn.textContent = 'Wheels';
+  proWheelsBtn.addEventListener('click', () => {
+    proTab = 'wheels';
+    renderBody();
+  });
+  const proRangeBtn = document.createElement('button');
+  proRangeBtn.type = 'button';
+  proRangeBtn.className = 'oms-sub-pill';
+  proRangeBtn.dataset.colourPro = 'spectrum';
+  proRangeBtn.textContent = 'Hue Range';
+  proRangeBtn.addEventListener('click', () => {
+    proTab = 'spectrum';
+    renderBody();
+  });
+  proSubNav.append(proWheelsBtn, proRangeBtn);
+  proRow.append(proBackBtn, proSubNav);
+
+  topRow.append(graphWrap, padBtn);
 
   const body = document.createElement('div');
   body.className = 'oms-colour-body';
 
-  el.append(topRow, body);
+  el.append(proRow, topRow, body);
 
   let richWheel: TactileDialHandle | null = null;
   let lumWheel: TactileDialHandle | null = null;
@@ -365,7 +392,12 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     }
 
     const isPad = cb.getPadMode() && !proTab;
+    proRow.hidden = !proTab;
     proBackBtn.hidden = !proTab;
+    proWheelsBtn.classList.toggle('is-active', proTab === 'wheels');
+    proWheelsBtn.classList.toggle('is-mod', isWheelsModified(e.wheels));
+    proRangeBtn.classList.toggle('is-active', proTab === 'spectrum');
+    topRow.hidden = proTab === 'wheels';
     graphWrap.hidden = proTab === 'wheels';
     padBtn.hidden = Boolean(proTab);
     padBtn.innerHTML = isPad ? ICONS.dialsToggle : ICONS.padDots;
@@ -510,32 +542,6 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   };
 
   const renderPro = () => {
-    const subNav = document.createElement('div');
-    subNav.className = 'oms-sub-nav oms-fade-on-scrub';
-    const bWheels = document.createElement('button');
-    bWheels.type = 'button';
-    bWheels.className = `oms-sub-pill${proTab === 'wheels' ? ' is-active' : ''}`;
-    bWheels.dataset.colourPro = 'wheels';
-    bWheels.textContent = 'Wheels';
-    if (isWheelsModified(cb.getEdits().wheels)) bWheels.classList.add('is-mod');
-    bWheels.addEventListener('click', () => {
-      proTab = 'wheels';
-      renderBody();
-    });
-
-    const bRange = document.createElement('button');
-    bRange.type = 'button';
-    bRange.className = `oms-sub-pill${proTab === 'spectrum' ? ' is-active' : ''}`;
-    bRange.dataset.colourPro = 'spectrum';
-    bRange.textContent = 'Hue Range';
-    bRange.addEventListener('click', () => {
-      proTab = 'spectrum';
-      renderBody();
-    });
-
-    subNav.append(bWheels, bRange);
-    body.appendChild(subNav);
-
     if (proTab === 'wheels') {
       wheelsHandle = createWheelsPanel(cb.getEdits, cb.onWheelsChange);
       body.appendChild(wheelsHandle.el);

@@ -60,9 +60,12 @@ workerSelf.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     if (!imgs || !imgs.length) throw new Error('Empty HEIC image');
     imgsToFree.push(...imgs);
 
-    const img = imgs.find((im) => im.is_primary?.()) ?? imgs[0];
+    const img =
+      imgs.find((im) => im.is_primary?.()) ??
+      [...imgs].sort((a, b) => b.get_width() * b.get_height() - a.get_width() * a.get_height())[0];
     const w = img.get_width();
     const h = img.get_height();
+    if (!w || !h) throw new Error('HEIF frame has empty dimensions');
     const rgba = new Uint8ClampedArray(w * h * 4);
     const imgData =
       typeof ImageData !== 'undefined'
@@ -77,29 +80,33 @@ workerSelf.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     });
 
     if (typeof OffscreenCanvas !== 'undefined') {
-      const srcCanvas = new OffscreenCanvas(w, h);
-      const srcCtx = srcCanvas.getContext('2d');
-      if (srcCtx) {
-        srcCtx.putImageData(imgData, 0, 0);
-        let outCanvas = srcCanvas;
-        if (maxDim > 0 && Math.max(w, h) > maxDim) {
-          const scale = maxDim / Math.max(w, h);
-          const tw = Math.max(1, Math.round(w * scale));
-          const th = Math.max(1, Math.round(h * scale));
-          const scaled = new OffscreenCanvas(tw, th);
-          const scaledCtx = scaled.getContext('2d');
-          if (scaledCtx) {
-            scaledCtx.imageSmoothingQuality = 'high';
-            scaledCtx.drawImage(srcCanvas, 0, 0, tw, th);
-            outCanvas = scaled;
+      try {
+        const srcCanvas = new OffscreenCanvas(w, h);
+        const srcCtx = srcCanvas.getContext('2d');
+        if (srcCtx) {
+          srcCtx.putImageData(imgData, 0, 0);
+          let outCanvas = srcCanvas;
+          if (maxDim > 0 && Math.max(w, h) > maxDim) {
+            const scale = maxDim / Math.max(w, h);
+            const tw = Math.max(1, Math.round(w * scale));
+            const th = Math.max(1, Math.round(h * scale));
+            const scaled = new OffscreenCanvas(tw, th);
+            const scaledCtx = scaled.getContext('2d');
+            if (scaledCtx) {
+              scaledCtx.imageSmoothingQuality = 'high';
+              scaledCtx.drawImage(srcCanvas, 0, 0, tw, th);
+              outCanvas = scaled;
+            }
+          }
+          if (typeof outCanvas.convertToBlob === 'function') {
+            const blob = await outCanvas.convertToBlob({ type: 'image/jpeg', quality: 0.94 });
+            const jpegBuf = await blob.arrayBuffer();
+            workerSelf.postMessage({ id, ok: true, mode: 'jpeg', buffer: jpegBuf }, [jpegBuf]);
+            return;
           }
         }
-        if (typeof outCanvas.convertToBlob === 'function') {
-          const blob = await outCanvas.convertToBlob({ type: 'image/jpeg', quality: 0.94 });
-          const jpegBuf = await blob.arrayBuffer();
-          workerSelf.postMessage({ id, ok: true, mode: 'jpeg', buffer: jpegBuf }, [jpegBuf]);
-          return;
-        }
+      } catch {
+        // Fall through to RGBA transfer when Android WebView OffscreenCanvas encode fails.
       }
     }
 

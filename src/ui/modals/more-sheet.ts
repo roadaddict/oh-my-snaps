@@ -12,7 +12,7 @@ export interface MoreSheetCallbacks {
   onToggleHistogram: () => void;
   onToggleFavourite: () => void;
   onOpenStyles: () => void;
-  onOpenProTool: (tool: 'curves' | 'heal' | 'tone' | 'wheels' | 'lab') => void;
+  onOpenProTool: (tool: 'curves' | 'heal' | 'detail' | 'wheels') => void;
   onImportPreset: () => void;
   onOpenColorCopy: () => void;
   onOpenHistory: () => void;
@@ -55,17 +55,13 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
         <span class="oms-pro-tile-ic">${ICONS.heal}</span>
         <span class="oms-pro-tile-lbl">Spot Heal</span>
       </button>
-      <button type="button" class="oms-pro-tile" data-act="pro-tone">
+      <button type="button" class="oms-pro-tile" data-act="pro-detail">
         <span class="oms-pro-tile-ic">${ICONS.sliders}</span>
-        <span class="oms-pro-tile-lbl">Tone &amp; Detail</span>
+        <span class="oms-pro-tile-lbl">Detail</span>
       </button>
       <button type="button" class="oms-pro-tile" data-act="pro-wheels">
         <span class="oms-pro-tile-ic">${ICONS.disc}</span>
         <span class="oms-pro-tile-lbl">Color Wheels</span>
-      </button>
-      <button type="button" class="oms-pro-tile" data-act="pro-lab">
-        <span class="oms-pro-tile-ic">${ICONS.filmFrame}</span>
-        <span class="oms-pro-tile-lbl">Film Chemistry</span>
       </button>
       <button type="button" class="oms-pro-tile${cb.photo.edits.colorCopy.active ? ' is-active' : ''}" data-act="colorcopy">
         <span class="oms-pro-tile-ic">${ICONS.pipette}</span>
@@ -109,9 +105,8 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
     switch (act) {
       case 'pro-curves': cb.onOpenProTool('curves'); break;
       case 'pro-heal': cb.onOpenProTool('heal'); break;
-      case 'pro-tone': cb.onOpenProTool('tone'); break;
+      case 'pro-detail': cb.onOpenProTool('detail'); break;
       case 'pro-wheels': cb.onOpenProTool('wheels'); break;
-      case 'pro-lab': cb.onOpenProTool('lab'); break;
       case 'fav': cb.onToggleFavourite(); break;
       case 'histogram': cb.onToggleHistogram(); break;
       case 'styles': cb.onOpenStyles(); break;
