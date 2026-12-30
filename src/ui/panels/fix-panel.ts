@@ -483,11 +483,25 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     lastMaskSig = computeMaskSig();
   };
 
+  const desktopMq = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)') : null;
+  let isDesktop = desktopMq?.matches ?? false;
+  const onDesktopChange = () => {
+    const next = desktopMq?.matches ?? false;
+    if (next !== isDesktop) {
+      isDesktop = next;
+      const st = cb.getState();
+      if (!st.expanded && !st.padMode) renderBody();
+    }
+  };
+  desktopMq?.addEventListener('change', onDesktopChange);
+
   const renderPrimaryDrums = () => {
     const st = cb.getState();
     const isSpot = st.mode === 'spot';
     const edits = cb.getEdits();
     const mask = isSpot ? getSelectedMask() : undefined;
+    const totalCount = isSpot ? FIX_DRUMS.length : FIX_DRUMS.length + TONE_EXTRA.length;
+    const useHorizontal = isDesktop && totalCount > 5;
 
     const items: HTMLElement[] = [];
 
@@ -495,7 +509,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       const currentVal = isSpot
         ? Number(mask?.[spec.editField] ?? 0)
         : Number(edits[spec.editField] ?? 0);
-      const handle = createVerticalDrum({
+      const cfg = {
         label: spec.label,
         icon: spec.icon,
         dotColor: spec.dotColor,
@@ -509,14 +523,14 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         tickStep: spec.tickStep,
         signed: spec.signed,
         minorTicks: spec.minorTicks,
-        majorPx: 19,
-        allowHorizontalScroll: !isSpot,
+        majorPx: useHorizontal ? 34 : 19,
+        allowHorizontalScroll: !isSpot && !useHorizontal,
         onFocus: () => {
           const spotNow = cb.getState().mode === 'spot';
           cb.onStateChange({ activeParamKey: spec.key }, spotNow);
           primaryDrums.forEach((d) => d.handle.setActive(d.spec.key === spec.key));
         },
-        onInput: (val) => {
+        onInput: (val: number) => {
           const spotNow = cb.getState().mode === 'spot';
           cb.onStateChange({ activeParamKey: spec.key }, false);
           if (spotNow) {
@@ -533,7 +547,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
           }
           syncHeader();
         },
-        onCommit: (val) => {
+        onCommit: (val: number) => {
           const spotNow = cb.getState().mode === 'spot';
           const disp = fmtTenths(val, spec.displayScale, true);
           if (spotNow) {
@@ -555,7 +569,8 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
           }
           syncHeader();
         },
-      });
+      };
+      const handle = useHorizontal ? createHorizontalWheel(cfg) : createVerticalDrum(cfg);
       handle.el.dataset.fixKey = spec.key;
       handle.setActive(spec.key === st.activeParamKey);
       items.push(handle.el);
@@ -563,6 +578,13 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     }
 
     if (isSpot) {
+      if (useHorizontal) {
+        const stack = document.createElement('div');
+        stack.className = 'oms-hwheel-stack is-dense';
+        for (const item of items) stack.appendChild(item);
+        body.appendChild(stack);
+        return;
+      }
       const grid = document.createElement('div');
       grid.className = 'oms-vdrum-grid is-cols-6';
       for (const item of items) grid.appendChild(item);
@@ -570,9 +592,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       return;
     }
 
-    // Whole-photo mode appends the 5 Tone dials (Whites, Blacks, Tint, Vibrance, Skin) in the same scrollable rail
+    // Whole-photo mode appends the 5 Tone dials (Whites, Blacks, Tint, Vibrance, Skin)
+    const extraItems: HTMLElement[] = [];
     for (const spec of TONE_EXTRA) {
-      const h = createVerticalDrum({
+      const cfg = {
         label: spec.label,
         icon: spec.icon,
         dotColor: spec.dotColor,
@@ -586,27 +609,41 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         tickStep: 2,
         signed: true,
         minorTicks: 1,
-        majorPx: 17,
-        allowHorizontalScroll: true,
-        onInput: (val) => {
+        majorPx: useHorizontal ? 34 : 17,
+        allowHorizontalScroll: !useHorizontal,
+        onInput: (val: number) => {
           cb.onPatch({ [spec.key]: val } as Partial<EditState>);
           if (cb.getState().autoAppliedSnapshot) cb.onStateChange({ autoAppliedSnapshot: null }, false);
           syncHeader();
         },
-        onCommit: (val) => {
+        onCommit: (val: number) => {
           cb.onPatch(
             { [spec.key]: val } as Partial<EditState>,
             `${spec.label} ${fmtTenths(val, 10, true)}`,
           );
           syncHeader();
         },
-      });
+      };
+      const h = useHorizontal ? createHorizontalWheel(cfg) : createVerticalDrum(cfg);
       h.el.dataset.fixKey = spec.key;
-      items.push(h.el);
+      extraItems.push(h.el);
       extraDrums.push({ field: spec.key, handle: h });
     }
 
-    drumRailHandle = createDrumRail(items);
+    if (useHorizontal) {
+      const stack = document.createElement('div');
+      stack.className = 'oms-hwheel-stack is-dense';
+      for (const item of items) stack.appendChild(item);
+      const grp = document.createElement('div');
+      grp.className = 'oms-hwheel-group-lbl oms-fade-on-scrub';
+      grp.textContent = 'Tone';
+      stack.appendChild(grp);
+      for (const item of extraItems) stack.appendChild(item);
+      body.appendChild(stack);
+      return;
+    }
+
+    drumRailHandle = createDrumRail([...items, ...extraItems]);
     body.appendChild(drumRailHandle.wrap);
   };
 
@@ -1097,6 +1134,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     syncValues,
     refreshHealCount: () => healHandle?.refreshCount(),
     dispose() {
+      desktopMq?.removeEventListener('change', onDesktopChange);
       document.removeEventListener('click', onSpotDocClick);
       document.removeEventListener('keydown', onSpotDocKey);
       window.removeEventListener('resize', onSpotWinResize);

@@ -628,7 +628,7 @@ button { cursor: pointer; }
 .oms-panel-host { display: flex; flex-direction: column; min-height: 0; }
 .oms-tool-panel { display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 8px; }
 
-/* Desktop split layout matching image_2.png: persistent 4-col Film top + 4 tabs + bottom tool panel */
+/* Desktop split layout: compact Looks top -> spacious Settings middle -> Toolbar anchored bottom */
 @media (min-width: 1024px) {
   .oms-editor { --oms-top-h: 52px; }
   .oms-topbar {
@@ -647,7 +647,7 @@ button { cursor: pointer; }
     bottom: 0;
     width: 380px;
     padding-top: 54px;
-    padding-bottom: 12px;
+    padding-bottom: 10px;
     background: var(--oms-glass-side);
     box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.1), -16px 0 36px rgba(0, 0, 0, 0.35);
     overflow: hidden;
@@ -656,24 +656,26 @@ button { cursor: pointer; }
     order: 1;
     display: flex;
     flex-direction: column;
-    flex: 1 1 50%;
+    flex: 0 0 clamp(200px, 28dvh, 248px);
     min-height: 0;
-    padding: 4px 16px 8px;
+    padding: 2px 16px 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     overflow: hidden;
   }
-  .oms-dock .oms-toolbar-nav {
-    order: 2;
-    margin: 8px 16px 10px;
-    padding: 4px;
-  }
   .oms-panel-host {
+    order: 2;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 16px 8px;
+  }
+  .oms-dock .oms-toolbar-nav {
     order: 3;
     flex: 0 0 auto;
-    max-height: 44%;
-    overflow-y: auto;
-    padding: 2px 16px 8px;
+    margin: 8px 16px 2px;
+    padding: 4px;
   }
-  .oms-tool-panel { padding: 10px 0 8px; gap: 12px; }
+  .oms-tool-panel { padding: 6px 0 4px; gap: 12px; }
 }
 
 /* ── Shared Tactile Panel Header & Buttons ────────────────────────────────── */
@@ -1441,6 +1443,26 @@ button { cursor: pointer; }
 
 /* ── Machined Horizontal Barrel Wheel (Looks Strength, Colour, Crop Straighten) ── */
 .oms-hwheel-stack { display: flex; flex-direction: column; gap: 4px; }
+.oms-hwheel-stack.is-dense { gap: 3px; }
+.oms-hwheel-stack.is-dense .oms-hwheel {
+  grid-template-columns: 88px minmax(0, 1fr) 38px;
+  gap: 8px;
+}
+.oms-hwheel-stack.is-dense .oms-hwheel-hit { padding: 1px 0; }
+.oms-hwheel-stack.is-dense .oms-hwheel-track {
+  height: 26px;
+  border-radius: 8px;
+}
+.oms-hwheel-stack.is-dense .oms-hwheel-ruler { top: 9px; }
+.oms-hwheel-group-lbl {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(244, 244, 248, 0.42);
+  padding: 5px 0 1px;
+}
 
 .oms-hwheel {
   display: grid;
@@ -1800,11 +1822,15 @@ button { cursor: pointer; }
 
 @media (min-width: 1024px) {
   .oms-pad { height: 142px; }
-  .oms-looks-panel.is-desktop .oms-cat-row { padding: 0 0 2px; gap: 6px; }
-  .oms-looks-panel.is-desktop .oms-cat-tab { font-size: 11px; }
+  .oms-looks-panel.is-desktop { gap: 4px; }
+  .oms-looks-panel.is-desktop .oms-pad { height: 118px; }
+  .oms-looks-panel.is-desktop .oms-cat-row { padding: 0 0 1px; gap: 6px; }
+  .oms-looks-panel.is-desktop .oms-cat-tab { font-size: 10.5px; padding: 2px 2px; }
   .oms-looks-panel.is-desktop .oms-save-look-form { margin: 0; }
-  .oms-looks-panel.is-desktop .oms-film-head { padding: 4px 0 0; }
-  .oms-looks-panel.is-desktop .oms-film-pad-host { padding: 4px 0 0; }
+  .oms-looks-panel.is-desktop .oms-film-head { padding: 0; min-height: 26px; }
+  .oms-looks-panel.is-desktop .oms-film-title { font-size: 13px; }
+  .oms-looks-panel.is-desktop .oms-film-spec { font-size: 10px; }
+  .oms-looks-panel.is-desktop .oms-film-pad-host { padding: 2px 0 0; }
   .oms-looks-panel.is-desktop .oms-film-strip-row {
     display: flex;
     flex-direction: column;
@@ -1818,12 +1844,12 @@ button { cursor: pointer; }
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     align-content: start;
-    gap: 8px 7px;
+    gap: 5px 6px;
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 4px 2px 18px;
-    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 22px), transparent 100%);
-    mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 22px), transparent 100%);
+    padding: 2px 2px 14px;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 18px), transparent 100%);
+    mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 18px), transparent 100%);
   }
 }
 
@@ -1839,7 +1865,7 @@ button { cursor: pointer; }
   text-align: center;
   cursor: pointer;
 }
-@media (min-width: 1024px) { .oms-look-card { flex: auto; width: 100%; align-items: flex-start; text-align: left; } }
+@media (min-width: 1024px) { .oms-look-card { flex: auto; width: 100%; align-items: flex-start; text-align: left; gap: 2px; } }
 
 .oms-look-thumb {
   position: relative;
@@ -1853,7 +1879,7 @@ button { cursor: pointer; }
   transition: opacity 140ms ease, box-shadow 140ms ease;
 }
 .oms-look-card:hover .oms-look-thumb { opacity: 1; }
-@media (min-width: 1024px) { .oms-look-thumb { width: 100%; aspect-ratio: 4 / 2.75; border-radius: 6px; } }
+@media (min-width: 1024px) { .oms-look-thumb { width: 100%; aspect-ratio: 16 / 9; border-radius: 5px; } }
 .oms-look-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .oms-look-thumb img:not([src]) { visibility: hidden; }
 .oms-look-card.is-sel .oms-look-thumb { opacity: 1; box-shadow: 0 0 0 2px #FFFFFF; }
@@ -1896,6 +1922,7 @@ button { cursor: pointer; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@media (min-width: 1024px) { .oms-look-nm { font-size: 9.5px; line-height: 1.15; } }
 .oms-look-card.is-sel .oms-look-nm { color: #FFFFFF; font-weight: 800; }
 
 .oms-look-act-box {
@@ -1911,7 +1938,7 @@ button { cursor: pointer; }
   justify-content: center;
   gap: 3px;
 }
-@media (min-width: 1024px) { .oms-look-act-box { width: 100%; aspect-ratio: 4 / 2.75; border-radius: 6px; } }
+@media (min-width: 1024px) { .oms-look-act-box { width: 100%; aspect-ratio: 16 / 9; border-radius: 5px; } }
 .oms-look-act-box small { font-family: var(--font-mono); font-size: 7.5px; font-weight: 600; color: #A1A1AA; }
 .oms-looks-empty { color: #71717A; font-size: 12px; padding: 14px 6px; margin: 0; }
 

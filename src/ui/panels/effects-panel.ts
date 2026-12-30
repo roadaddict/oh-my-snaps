@@ -1,6 +1,6 @@
 import type { EditState, PrintMediumId } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createDrumRail, createVerticalDrum, fmtTenths, type TactileDialHandle } from '../tactile-dial.ts';
+import { createDrumRail, createHorizontalWheel, createVerticalDrum, fmtTenths, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 
 const PRINT_MEDIA: readonly { id: PrintMediumId; label: string; short: string; desc: string }[] = [
@@ -426,6 +426,17 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
     body.innerHTML = '';
   };
 
+  const desktopMq = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)') : null;
+  let isDesktop = desktopMq?.matches ?? false;
+  const onDesktopChange = () => {
+    const next = desktopMq?.matches ?? false;
+    if (next !== isDesktop) {
+      isDesktop = next;
+      if (!cb.getPadMode()) mountBody();
+    }
+  };
+  desktopMq?.addEventListener('change', onDesktopChange);
+
   const mountBody = () => {
     disposeBody();
     const isPad = cb.getPadMode();
@@ -480,9 +491,9 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
       return;
     }
 
-    const items: HTMLElement[] = [];
-    for (const spec of ALL_EFFECTS) {
-      const handle = createVerticalDrum({
+    const useHorizontal = isDesktop && ALL_EFFECTS.length > 5;
+    const makeControl = (spec: EffectSpec) => {
+      const cfg = {
         label: spec.label,
         icon: spec.icon,
         dotColor: spec.dotColor,
@@ -496,20 +507,20 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
         tickStep: spec.tickStep,
         signed: spec.signed,
         minorTicks: spec.minorTicks,
-        majorPx: spec.key === 'pushPull' || spec.tickStep !== 1 ? 18 : 15,
-        allowHorizontalScroll: true,
+        majorPx: useHorizontal ? 34 : spec.key === 'pushPull' || spec.tickStep !== 1 ? 18 : 15,
+        allowHorizontalScroll: !useHorizontal,
         format: spec.format,
         formatTick: spec.formatTick,
         onFocus: () => {
           activeKey = spec.key;
           syncHeaderAndPrint();
         },
-        onInput: (val) => {
+        onInput: (val: number) => {
           activeKey = spec.key;
           cb.onPatch({ [spec.key]: val } as Partial<EditState>);
           syncHeaderAndPrint();
         },
-        onCommit: (val) => {
+        onCommit: (val: number) => {
           activeKey = spec.key;
           cb.onPatch(
             { [spec.key]: val } as Partial<EditState>,
@@ -517,11 +528,28 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
           );
           syncHeaderAndPrint();
         },
-      });
+      };
+      const handle = useHorizontal ? createHorizontalWheel(cfg) : createVerticalDrum(cfg);
       handle.el.dataset.effectKey = spec.key;
-      items.push(handle.el);
       mountedDrums.push({ spec, handle });
+      return handle.el;
+    };
+
+    if (useHorizontal) {
+      const stack = document.createElement('div');
+      stack.className = 'oms-hwheel-stack is-dense';
+      for (const spec of PRIMARY_EFFECTS) stack.appendChild(makeControl(spec));
+      const grp = document.createElement('div');
+      grp.className = 'oms-hwheel-group-lbl oms-fade-on-scrub';
+      grp.textContent = 'Chemistry';
+      stack.appendChild(grp);
+      for (const spec of LAB_EFFECTS) stack.appendChild(makeControl(spec));
+      body.appendChild(stack);
+      syncHeaderAndPrint();
+      return;
     }
+
+    const items = ALL_EFFECTS.map(makeControl);
     drumRailHandle = createDrumRail(items);
     body.appendChild(drumRailHandle.wrap);
     syncHeaderAndPrint();
@@ -580,6 +608,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
     el,
     syncValues,
     dispose() {
+      desktopMq?.removeEventListener('change', onDesktopChange);
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onDocKey);
       window.removeEventListener('resize', onWinResize);

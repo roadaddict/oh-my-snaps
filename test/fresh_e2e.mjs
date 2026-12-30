@@ -766,36 +766,55 @@ async function run() {
     await dp.waitForFunction(() => document.querySelectorAll('.oms-desktop-film-host .oms-look-card.is-ready').length >= 8, null, { timeout: 15000 });
     await dp.waitForTimeout(450);
 
-    // Verify persistent 4-col Film grid top + 4 tool tabs between Film & panel + 6 vertical drums bottom + Spot ring
+    // Verify compact Looks top (<= 35% of sidebar height) -> spacious Settings middle -> 4 tool tabs anchored at bottom
     const dInfo = await dp.evaluate(() => {
+      const dock = document.querySelector('.oms-dock');
       const filmHost = document.querySelector('.oms-desktop-film-host');
       const filmGrid = document.querySelector('.oms-desktop-film-host .oms-looks-grid');
       const nav = document.querySelector('.oms-dock .oms-toolbar-nav');
       const panelHost = document.querySelector('.oms-panel-host');
       const cols = getComputedStyle(filmGrid).gridTemplateColumns.split(' ').length;
       const visibleTabs = Array.from(document.querySelectorAll('.oms-nav-btn')).filter((b) => getComputedStyle(b).display !== 'none').map((b) => b.dataset.tab);
-      const drums = document.querySelectorAll('.oms-fix-panel .oms-vdrum').length;
+      const hwheels = document.querySelectorAll('.oms-fix-panel .oms-hwheel').length;
       const expandCount = document.querySelectorAll('[data-expand]').length;
+      const dockR = dock.getBoundingClientRect();
+      const filmR = filmHost.getBoundingClientRect();
+      const panelR = panelHost.getBoundingClientRect();
+      const navR = nav.getBoundingClientRect();
       return {
         cols,
         visibleTabs,
-        drums,
+        hwheels,
         expandCount,
-        filmBottom: filmHost.getBoundingClientRect().bottom,
-        navTop: nav.getBoundingClientRect().top,
-        navBottom: nav.getBoundingClientRect().bottom,
-        panelTop: panelHost.getBoundingClientRect().top,
+        filmShare: filmR.height / dockR.height,
+        panelShare: panelR.height / dockR.height,
+        filmBottom: filmR.bottom,
+        panelTop: panelR.top,
+        panelBottom: panelR.bottom,
+        navTop: navR.top,
+        navBottom: navR.bottom,
+        dockBottom: dockR.bottom,
       };
     });
     assert.equal(dInfo.cols, 4, `Desktop Film grid must be 4 columns, got ${dInfo.cols}`);
     assert.deepEqual(dInfo.visibleTabs, ['effects', 'fix', 'colour', 'crop'], `Unexpected desktop tabs: ${JSON.stringify(dInfo.visibleTabs)}`);
-    assert.equal(dInfo.drums, 11, `Desktop Fix panel must show 11 vertical drums, got ${dInfo.drums}`);
+    assert.equal(dInfo.hwheels, 11, `Desktop Light Whole photo (>5 controls) must render 11 horizontal wheels, got ${dInfo.hwheels}`);
     assert.equal(dInfo.expandCount, 0, 'Desktop must not render [data-expand] buttons');
-    assert.ok(dInfo.navTop >= dInfo.filmBottom - 4 && dInfo.panelTop >= dInfo.navBottom - 4, `Desktop nav bar must sit between Looks grid and tool panel: ${JSON.stringify(dInfo)}`);
+    assert.ok(dInfo.filmShare <= 0.35, `Desktop Looks must occupy <= 35% of dock height, got ${(dInfo.filmShare * 100).toFixed(1)}%`);
+    assert.ok(dInfo.panelShare >= 0.50, `Desktop Settings should occupy >= 50% of dock height, got ${(dInfo.panelShare * 100).toFixed(1)}%`);
+    assert.ok(dInfo.panelTop >= dInfo.filmBottom - 4 && dInfo.navTop >= dInfo.panelBottom - 4 && dInfo.dockBottom - dInfo.navBottom <= 20, `Desktop order must be Looks -> Settings -> Toolbar at bottom: ${JSON.stringify(dInfo)}`);
+    await maybeShot(dp, 'revamp_desktop_fix_whole.png');
 
+    await dp.click('[data-tab="effects"]');
+    await dp.waitForSelector('.oms-effects-panel .oms-hwheel');
+    assert.equal(await dp.locator('.oms-effects-panel .oms-hwheel').count(), 10, 'Desktop Film (>5 controls) must render 10 horizontal wheels');
+    await maybeShot(dp, 'revamp_desktop_effects.png');
+
+    await dp.click('[data-tab="fix"]');
     await dp.click('[data-fix-mode="spot"]');
     await dp.waitForSelector('.oms-mask-pin.is-radial');
-    await dragVerticalDrum(dp, '[data-fix-key="light"]', 48);
+    assert.equal(await dp.locator('.oms-fix-panel .oms-hwheel').count(), 6, 'Desktop Spot (>5 controls) must render 6 horizontal wheels');
+    await dragHorizontalWheel(dp, '[data-fix-key="light"]', -48);
     await maybeShot(dp, 'revamp_desktop_fix_spot.png');
 
     assert.deepEqual(dErrors, [], `Desktop console/page errors:\n${dErrors.join('\n')}`);
