@@ -394,6 +394,19 @@ async function run() {
     assert.ok(spotPopBox && spotPopBox.y >= 0 && spotPopBox.x >= 0 && spotPopBox.x + spotPopBox.width <= 390 && spotPopBox.y + spotPopBox.height <= 844, `Spot popover clipped: ${JSON.stringify(spotPopBox)}`);
     await mp.click('[data-add-mask="radial"]');
     await mp.waitForFunction(() => document.querySelectorAll('[data-spot-chip]').length === 2, null, { timeout: 5000 });
+    const spotRowAlign = await mp.evaluate(() => {
+      const seg = document.querySelector('.oms-fix-panel .oms-seg-pill')?.getBoundingClientRect();
+      const chip = document.querySelector('[data-spot-chip]')?.getBoundingClientRect();
+      const bar = document.querySelector('.oms-spot-bar-inline')?.getBoundingClientRect();
+      const head = document.querySelector('.oms-fix-panel .oms-panel-head')?.getBoundingClientRect();
+      if (!seg || !chip || !bar || !head) return null;
+      return {
+        dy: Math.abs((seg.top + seg.bottom) / 2 - (chip.top + chip.bottom) / 2),
+        insideHead: bar.left >= seg.right - 1 && bar.right <= head.right + 1,
+        barWidth: Math.round(bar.width),
+      };
+    });
+    assert.ok(spotRowAlign && spotRowAlign.dy < 6 && spotRowAlign.insideHead, `Spot chips must share one row with Whole/Spot controls: ${JSON.stringify(spotRowAlign)}`);
     assert.equal(await mp.locator('.oms-mask-inactive-dot').count(), 1, 'Expected 1 inactive spot dot on stage when 2 spots exist');
     assert.equal(await mp.locator('.oms-mask-inactive-ring').count(), 1, 'Expected 1 dashed inactive spot ring when 2 spots exist');
     const inDotBox = await mp.locator('.oms-mask-inactive-dot').boundingBox();

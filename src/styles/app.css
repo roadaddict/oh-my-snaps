@@ -2015,6 +2015,21 @@ button { cursor: pointer; }
 .oms-fix-body { display: flex; flex-direction: column; gap: 10px; }
 .oms-spot-chips, .oms-spot-actions, .oms-spot-bar { display: flex; align-items: center; gap: 5px; overflow-x: auto; }
 .oms-spot-bar { padding-bottom: 1px; }
+.oms-panel-head.is-spot-multi .oms-seg-pill { flex-shrink: 0; }
+.oms-panel-head.is-spot-multi .oms-seg-opt { padding: 0 9px; font-size: 11.5px; }
+.oms-spot-bar-inline {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 4px;
+  padding: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.oms-spot-bar-inline .oms-sub-pill {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 11px;
+}
 
 .oms-pro-back-pill {
   display: inline-flex;

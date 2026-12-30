@@ -267,8 +267,12 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   padBtn.className = 'oms-circle-icon-btn oms-pad-toggle';
   padBtn.setAttribute('data-pad-toggle', 'fix');
 
+  const spotBarEl = document.createElement('div');
+  spotBarEl.className = 'oms-spot-bar oms-spot-bar-inline no-scrollbar oms-fade-on-scrub';
+  spotBarEl.hidden = true;
+
   headR.append(autoBtn, resetBtn, addSpotBtn, delSpotBtn, padBtn);
-  head.append(proBackBtn, proSubNav, seg, headR);
+  head.append(proBackBtn, proSubNav, seg, spotBarEl, headR);
 
   const positionSpotMenu = () => {
     const r = addSpotBtn.getBoundingClientRect();
@@ -313,7 +317,6 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
   let featherWheel: TactileDialHandle | null = null;
   let brushWheel: TactileDialHandle | null = null;
   let padHandle: TactilePadHandle | null = null;
-  let spotBarEl: HTMLElement | null = null;
   let lastMaskSig = '';
 
   const disposeBody = () => {
@@ -328,7 +331,6 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     extraDrums = [];
     featherWheel = null;
     brushWheel = null;
-    spotBarEl = null;
     lastMaskSig = '';
     body.innerHTML = '';
   };
@@ -428,6 +430,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     wholeBtn.setAttribute('aria-selected', String(!isSpot));
     spotBtn.classList.toggle('is-active', isSpot);
     spotBtn.setAttribute('aria-selected', String(isSpot));
+    const hasMultiSpots = isSpot && !isExp && edits.masks.length > 1;
+    head.classList.toggle('is-spot-multi', hasMultiSpots);
+    wholeBtn.textContent = hasMultiSpots ? 'Whole' : 'Whole photo';
+    spotBarEl.hidden = !hasMultiSpots;
 
     autoBtn.hidden = isSpot || isExp;
     autoBtn.classList.toggle('is-on', Boolean(st.autoAppliedSnapshot));
@@ -452,17 +458,13 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     const edits = cb.getEdits();
     const st = cb.getState();
     if (st.mode !== 'spot' || st.expanded || edits.masks.length <= 1) {
-      spotBarEl?.remove();
-      spotBarEl = null;
+      spotBarEl.hidden = true;
+      spotBarEl.innerHTML = '';
       lastMaskSig = computeMaskSig();
       return;
     }
     const cur = getSelectedMask();
-    if (!spotBarEl) {
-      spotBarEl = document.createElement('div');
-      spotBarEl.className = 'oms-spot-bar no-scrollbar oms-fade-on-scrub';
-      body.prepend(spotBarEl);
-    }
+    spotBarEl.hidden = false;
     spotBarEl.innerHTML = '';
     edits.masks.forEach((m, idx) => {
       const chip = document.createElement('button');
@@ -474,8 +476,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         cb.onStateChange({ selectedMaskId: m.id }, true);
         renderBody();
       });
-      spotBarEl!.appendChild(chip);
+      spotBarEl.appendChild(chip);
     });
+    const activeChip = spotBarEl.querySelector<HTMLElement>('.oms-sub-pill.is-active');
+    activeChip?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     lastMaskSig = computeMaskSig();
   };
 
