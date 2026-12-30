@@ -2,6 +2,19 @@ import { clamp } from '../engine/edit-math.ts';
 import { hapticDetent, hapticTick } from './haptics.ts';
 import { ICONS } from './icons.ts';
 
+export const DIAL_MAJOR_PX = {
+  vertical: 18,
+  horizontalDense: 36,
+  horizontal: 38,
+} as const;
+
+export const DIAL_PRESETS = {
+  signed100: { min: -100, max: 100, step: 5, defaultValue: 0, displayScale: 1, tickStep: 20, minorTicks: 1, signed: true },
+  unsigned100: { min: 0, max: 100, step: 5, defaultValue: 0, displayScale: 1, tickStep: 20, minorTicks: 1, signed: false },
+  exposureEv: { min: -2, max: 2, step: 0.1, defaultValue: 0, displayScale: 0.02, tickStep: 20, minorTicks: 1, signed: true },
+  hueShift: { min: -50, max: 50, step: 2.5, defaultValue: 0, displayScale: 0.5, tickStep: 20, minorTicks: 1, signed: true },
+} as const;
+
 export interface TactileDialConfig {
   label: string;
   icon?: string;

@@ -1,5 +1,6 @@
 import { clamp } from '../engine/edit-math.ts';
 import { hapticDetent, hapticTick } from './haptics.ts';
+import { ICONS } from './icons.ts';
 
 export type TactilePadTheme = 'film' | 'fix' | 'effects' | 'colour';
 
@@ -9,6 +10,23 @@ export const DESKTOP_PAD_MEDIA_QUERY = `(min-width: ${DESKTOP_PAD_MIN_WIDTH}px) 
 
 export function shouldDockDesktopPad(width: number, height: number): boolean {
   return width >= DESKTOP_PAD_MIN_WIDTH && height >= DESKTOP_PAD_MIN_HEIGHT;
+}
+
+export function syncPadToggleBtn(
+  btn: HTMLButtonElement,
+  opts: { isPad: boolean; dockMode: boolean; dialsIcon?: 'drums' | 'dials' },
+): void {
+  const { isPad, dockMode, dialsIcon = 'drums' } = opts;
+  btn.innerHTML = dockMode
+    ? ICONS.padDots
+    : (isPad ? (dialsIcon === 'dials' ? ICONS.dialsToggle : ICONS.drumsToggle) : ICONS.padDots);
+  btn.setAttribute(
+    'aria-label',
+    dockMode
+      ? (isPad ? 'Hide Magic Pad' : 'Show Magic Pad')
+      : (isPad ? 'Switch to Dials mode' : 'Switch to Pad mode'),
+  );
+  btn.classList.toggle('is-on', isPad);
 }
 
 export interface TactilePadAxis {

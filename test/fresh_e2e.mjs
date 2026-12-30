@@ -185,8 +185,10 @@ async function run() {
     assert.equal(mLayout.dockBorder, '0px', 'Dock should have 0px top border');
     assert.ok(mLayout.topBlur.includes('blur('), 'Topbar should have standard backdrop-filter blur');
     assert.ok(mLayout.dockBlur.includes('blur('), 'Dock should have standard backdrop-filter blur');
-    const navBlur = await mp.evaluate(() => getComputedStyle(document.querySelector('[data-toolbar="bold-flat"] .oms-toolbar-nav')).backdropFilter);
-    assert.ok(navBlur.includes('blur('), `Bottom toolbar should use liquid-glass backdrop-filter blur, got "${navBlur}"`);
+    const navBgImg = await mp.evaluate(() => getComputedStyle(document.querySelector('[data-toolbar="bold-flat"] .oms-toolbar-nav')).backgroundImage);
+    assert.ok(navBgImg.includes('linear-gradient'), `Bottom toolbar should use transparent gradient glass tray, got "${navBgImg}"`);
+    const activeNavBg = await mp.evaluate(() => getComputedStyle(document.querySelector('[data-toolbar="bold-flat"] .oms-nav-btn.is-active')).backgroundColor);
+    assert.notEqual(activeNavBg, 'rgb(224, 49, 43)', `Active bold-flat tab must be frosted transparent glass, not solid red: ${activeNavBg}`);
     assert.ok(mLayout.canvasRect.top >= mLayout.topRect.bottom - 1, 'Canvas should not overlap topbar');
     assert.ok(mLayout.canvasRect.bottom <= mLayout.dockRect.top + 1, 'Canvas should not overlap dock');
     assert.equal(await mp.locator('[data-pad-toggle="film"]').count(), 0, 'Looks must not render Magic Pad toggle');
@@ -705,15 +707,18 @@ async function run() {
     assert.ok(shareMenuBox && shareMenuBox.x >= 0 && shareMenuBox.y >= 0 && shareMenuBox.x + shareMenuBox.width <= 390 && shareMenuBox.y + shareMenuBox.height <= 844, `Share dropdown clipped: ${JSON.stringify(shareMenuBox)}`);
     assert.equal(await mp.locator('[data-share-act="download"]').count(), 1, 'Share menu must include Save photo');
     assert.equal(await mp.locator('[data-share-act="options"]').count(), 1, 'Share menu must include Options');
+    const shareBlur = await mp.evaluate(() => getComputedStyle(document.querySelector('.oms-share-menu')).backdropFilter);
+    assert.ok(shareBlur.includes('blur('), `Share dropdown should use smoked glass backdrop-filter blur, got "${shareBlur}"`);
     await maybeShot(mp, 'share_dropdown_mobile.png');
 
     await mp.click('[data-share-act="options"]');
     await mp.waitForSelector('.oms-exp-ov .oms-exp-save-btn');
     const expFit = await mp.evaluate(() => {
       const card = document.querySelector('.oms-exp-card');
-      return card ? { scrollH: card.scrollHeight, clientH: card.clientHeight } : null;
+      return card ? { scrollH: card.scrollHeight, clientH: card.clientHeight, blur: getComputedStyle(card).backdropFilter } : null;
     });
     assert.ok(expFit && expFit.scrollH <= expFit.clientH + 2, `Compact Export dialog should fit without scrolling: ${JSON.stringify(expFit)}`);
+    assert.ok(expFit && expFit.blur.includes('blur('), `Export dialog card should use smoked glass backdrop-filter blur, got "${expFit?.blur}"`);
     await maybeShot(mp, 'export_compact_mobile.png');
     await mp.click('[data-close]');
     await mp.waitForTimeout(100);
@@ -1043,6 +1048,53 @@ async function run() {
     assert.equal((await dp.locator('[data-effect-key="grain"] .oms-hwheel-val').textContent())?.trim(), '26', 'Desktop CineStill 800T must update Grain wheel to 26');
     assert.ok((await dp.locator('.oms-print-toggle').textContent())?.includes('2383'), 'Desktop CineStill 800T must update Print pill to 2383');
     await maybeShot(dp, 'revamp_desktop_effects.png');
+
+    // Option A · Summary Header collapse/expand on desktop Looks
+    const expandedGeom = await dp.evaluate(() => ({
+      filmH: document.querySelector('.oms-desktop-film-host')?.getBoundingClientRect().height ?? 0,
+      panelH: document.querySelector('.oms-panel-host')?.getBoundingClientRect().height ?? 0,
+    }));
+    await dp.click('.oms-desktop-film-host [data-looks-collapse]');
+    await dp.waitForTimeout(160);
+    const colState = await dp.evaluate(() => {
+      const host = document.querySelector('.oms-desktop-film-host');
+      const btn = host?.querySelector('[data-looks-collapse]');
+      const miniImg = host?.querySelector('.oms-film-mini-img');
+      return {
+        isCollapsed: host?.classList.contains('is-collapsed') ?? false,
+        ariaExpanded: btn?.getAttribute('aria-expanded'),
+        title: host?.querySelector('.oms-film-title')?.textContent?.trim() ?? '',
+        miniSrc: miniImg?.getAttribute('src') ?? '',
+        filmH: host?.getBoundingClientRect().height ?? 999,
+        panelH: document.querySelector('.oms-panel-host')?.getBoundingClientRect().height ?? 0,
+        stored: localStorage.getItem('oms.desktopLooksCollapsed'),
+      };
+    });
+    assert.equal(colState.isCollapsed, true, 'Desktop Looks host must have is-collapsed class');
+    assert.equal(colState.ariaExpanded, 'false', 'Collapse button must report aria-expanded="false"');
+    assert.equal(await dp.locator('.oms-desktop-film-host .oms-looks-collapsible:visible').count(), 0, 'Collapsible grid/tabs must hide when collapsed');
+    assert.equal(await dp.locator('.oms-desktop-film-host .oms-film-mini-thumb:visible').count(), 1, 'Mini thumbnail must show when collapsed');
+    assert.ok(colState.miniSrc.startsWith('data:image/'), `Mini thumbnail must render data URL, got "${colState.miniSrc.slice(0, 32)}"`);
+    assert.ok(colState.title.includes('800T'), `Collapsed Summary Header must show active look title 800T, got "${colState.title}"`);
+    assert.ok(colState.filmH <= 64, `Collapsed Looks header should be compact (<=64px), got ${colState.filmH}`);
+    assert.ok(colState.panelH >= expandedGeom.panelH + 180, `Collapsing Looks must give Settings >=180px more height: before=${expandedGeom.panelH}, after=${colState.panelH}`);
+    assert.equal(colState.stored, '1', 'Collapse state must persist in localStorage');
+
+    // Inline Strength stays accessible while collapsed, and chevron remains visible
+    await dp.click('.oms-desktop-film-host .oms-film-strength-chip');
+    await dp.waitForSelector('.oms-desktop-film-host .oms-film-strength-row:not([hidden])');
+    assert.equal(await dp.locator('.oms-desktop-film-host [data-looks-collapse]:visible').count(), 1, 'Collapse chevron must remain visible when inline Strength is open');
+    await dp.click('.oms-desktop-film-host .oms-film-strength-row .oms-hwheel-meta');
+    await dp.waitForSelector('.oms-desktop-film-host .oms-film-head-info:not([hidden])');
+    await maybeShot(dp, 'desktop_looks_collapsed.png');
+
+    await dp.click('.oms-desktop-film-host [data-looks-collapse]');
+    await dp.waitForTimeout(160);
+    assert.equal(await dp.locator('.oms-desktop-film-host.is-collapsed').count(), 0, 'Expanding Looks must remove is-collapsed');
+    assert.equal(await dp.locator('.oms-desktop-film-host [data-looks-collapse]').getAttribute('aria-expanded'), 'true', 'Expanded chevron must report aria-expanded="true"');
+    assert.equal(await dp.locator('.oms-desktop-film-host .oms-looks-collapsible:visible').count(), 1, 'Collapsible grid/tabs must show when expanded');
+    assert.equal(await dp.locator('.oms-desktop-film-host .oms-film-mini-thumb:visible').count(), 0, 'Mini thumbnail must hide when expanded');
+    assert.equal(await dp.evaluate(() => localStorage.getItem('oms.desktopLooksCollapsed')), '0', 'Expanded state must persist "0" in localStorage');
 
     await dp.click('.oms-desktop-film-host [data-look-id="original"]');
     await dp.waitForTimeout(180);

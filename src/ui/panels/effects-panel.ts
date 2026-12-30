@@ -1,8 +1,8 @@
 import { DEFAULT_FILM_CONTROLS } from '../../engine/edit-math.ts';
 import type { EditState, PrintMediumId } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createDrumRail, createHorizontalWheel, createVerticalDrum, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
-import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
+import { DIAL_MAJOR_PX, DIAL_PRESETS, createDrumRail, createHorizontalWheel, createVerticalDrum, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
+import { createTactilePad, syncPadToggleBtn, type TactilePadHandle } from '../tactile-pad.ts';
 
 const PRINT_MEDIA: readonly { id: PrintMediumId; label: string; short: string; desc: string }[] = [
   { id: 'auto', label: 'Auto', short: 'Auto', desc: 'Stock default paper' },
@@ -55,14 +55,7 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     icon: ICONS.halation,
     dotColor: '#D95838',
     dotColorForValue: (dv) => mixHex([115, 72, 64], [230, 86, 52], dv / 100),
-    min: 0,
-    max: 100,
-    step: 5,
-    defaultValue: 0,
-    displayScale: 1,
-    tickStep: 20,
-    signed: false,
-    minorTicks: 1,
+    ...DIAL_PRESETS.unsigned100,
   },
   {
     key: 'bloom',
@@ -70,14 +63,7 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     icon: ICONS.bloom,
     dotColor: '#B8AFA3',
     dotColorForValue: (dv) => mixHex([118, 114, 108], [236, 224, 206], dv / 100),
-    min: 0,
-    max: 100,
-    step: 5,
-    defaultValue: 0,
-    displayScale: 1,
-    tickStep: 20,
-    signed: false,
-    minorTicks: 1,
+    ...DIAL_PRESETS.unsigned100,
   },
   {
     key: 'grain',
@@ -85,14 +71,7 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     icon: ICONS.grain,
     dotColor: '#A2A6AE',
     dotColorForValue: (dv) => mixHex([98, 102, 110], [218, 222, 228], dv / 100),
-    min: 0,
-    max: 100,
-    step: 5,
-    defaultValue: 0,
-    displayScale: 1,
-    tickStep: 20,
-    signed: false,
-    minorTicks: 1,
+    ...DIAL_PRESETS.unsigned100,
   },
   {
     key: 'fade',
@@ -100,14 +79,7 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     icon: ICONS.fade,
     dotColor: '#858992',
     dotColorForValue: (dv) => mixHex([90, 94, 104], [220, 222, 226], dv / 100),
-    min: 0,
-    max: 100,
-    step: 5,
-    defaultValue: 0,
-    displayScale: 1,
-    tickStep: 20,
-    signed: false,
-    minorTicks: 1,
+    ...DIAL_PRESETS.unsigned100,
   },
   {
     key: 'vignette',
@@ -115,14 +87,7 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     icon: ICONS.vignette,
     dotColor: '#E4E5EA',
     dotColorForValue: (dv) => mixHex([88, 92, 100], [238, 239, 244], (dv + 100) / 200),
-    min: -100,
-    max: 100,
-    step: 5,
-    defaultValue: 0,
-    displayScale: 1,
-    tickStep: 20,
-    signed: true,
-    minorTicks: 1,
+    ...DIAL_PRESETS.signed100,
   },
 ];
 
@@ -153,14 +118,7 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     icon: ICONS.droplet,
     dotColor: '#C46E4E',
     dotColorForValue: (dv) => mixHex([116, 98, 92], [218, 108, 74], dv / 100),
-    min: 0,
-    max: 100,
-    step: 5,
-    defaultValue: 0,
-    displayScale: 1,
-    tickStep: 20,
-    signed: false,
-    minorTicks: 1,
+    ...DIAL_PRESETS.unsigned100,
   },
   {
     key: 'filmCompression',
@@ -168,14 +126,7 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     icon: ICONS.highlights,
     dotColor: '#B8B0A4',
     dotColorForValue: (dv) => mixHex([112, 110, 108], [228, 220, 208], dv / 100),
-    min: 0,
-    max: 100,
-    step: 5,
-    defaultValue: 0,
-    displayScale: 1,
-    tickStep: 20,
-    signed: false,
-    minorTicks: 1,
+    ...DIAL_PRESETS.unsigned100,
   },
   {
     key: 'grainSize',
@@ -200,14 +151,7 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     icon: ICONS.sparkle,
     dotColor: '#E07A48',
     dotColorForValue: (dv) => mixHex([122, 82, 62], [242, 126, 62], dv / 100),
-    min: 0,
-    max: 100,
-    step: 5,
-    defaultValue: 0,
-    displayScale: 1,
-    tickStep: 20,
-    signed: false,
-    minorTicks: 1,
+    ...DIAL_PRESETS.unsigned100,
   },
 ];
 
@@ -417,14 +361,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
     if (printMenuOpen) positionPrintMenu();
     printMenu.hidden = !printMenuOpen;
 
-    padBtn.innerHTML = dockMode ? ICONS.padDots : (isPad ? ICONS.drumsToggle : ICONS.padDots);
-    padBtn.setAttribute(
-      'aria-label',
-      dockMode
-        ? (isPad ? 'Hide Magic Pad' : 'Show Magic Pad')
-        : (isPad ? 'Switch to Dials mode' : 'Switch to Pad mode'),
-    );
-    padBtn.classList.toggle('is-on', isPad);
+    syncPadToggleBtn(padBtn, { isPad, dockMode, dialsIcon: 'drums' });
 
     for (const [id, b] of printItems) {
       const on = id === edits.printMedium;
@@ -540,7 +477,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
         tickStep: spec.tickStep,
         signed: spec.signed,
         minorTicks: spec.minorTicks,
-        majorPx: useHorizontal ? 36 : 18,
+        majorPx: useHorizontal ? DIAL_MAJOR_PX.horizontalDense : DIAL_MAJOR_PX.vertical,
         allowHorizontalScroll: !useHorizontal,
         format: spec.format,
         formatTick: spec.formatTick,

@@ -75,6 +75,26 @@ export interface EditorCallbacks {
   onNotify: (msg: string) => void;
 }
 
+const DESKTOP_LOOKS_COLLAPSED_KEY = 'oms.desktopLooksCollapsed';
+
+function readDesktopLooksCollapsed(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(DESKTOP_LOOKS_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeDesktopLooksCollapsed(collapsed: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(DESKTOP_LOOKS_COLLAPSED_KEY, collapsed ? '1' : '0');
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function mountEditorView(
   container: HTMLElement,
   cb: EditorCallbacks,
@@ -88,6 +108,7 @@ export function mountEditorView(
   const tallDesktopMq = typeof window !== 'undefined' ? window.matchMedia(DESKTOP_PAD_MEDIA_QUERY) : null;
   let isTallDesktop = tallDesktopMq?.matches ?? false;
   let desktopPadDocked = true;
+  let desktopLooksCollapsed = readDesktopLooksCollapsed();
   let activeTab: EditorTab = isDesktop ? 'fix' : 'film';
 
   let splitCompare = false;
@@ -416,6 +437,16 @@ export function mountEditorView(
     getFavouriteLookIds: cb.getFavouriteLookIds,
     getThumbSource: () => workSource,
     variant,
+    ...(variant === 'desktop'
+      ? {
+          initialCollapsed: desktopLooksCollapsed,
+          onToggleCollapsed: (collapsed: boolean) => {
+            desktopLooksCollapsed = collapsed;
+            writeDesktopLooksCollapsed(collapsed);
+            desktopFilmHost.classList.toggle('is-collapsed', collapsed);
+          },
+        }
+      : {}),
     onSelectLook: (look: FilmLook) => {
       const prevLook = getLookById(workingEdits.lookId, cb.getUserLooks());
       const next = applyLookSelection(workingEdits, prevLook, look, photo.width, photo.height);
@@ -481,9 +512,11 @@ export function mountEditorView(
     desktopFilmHost.innerHTML = '';
     if (!isDesktop) {
       desktopFilmHost.hidden = true;
+      desktopFilmHost.classList.remove('is-collapsed');
       return;
     }
     desktopFilmHost.hidden = false;
+    desktopFilmHost.classList.toggle('is-collapsed', desktopLooksCollapsed);
     desktopLooksHandle = createLooksPanel(buildLooksCallbacks('desktop'));
     desktopFilmHost.appendChild(desktopLooksHandle.el);
   };

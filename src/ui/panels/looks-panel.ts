@@ -39,6 +39,8 @@ export interface LooksPanelCallbacks {
   onDeleteUserLook: (id: string) => void;
   /** Compact mode keeps header lean inside desktop persistent top rail. */
   variant?: 'mobile' | 'desktop';
+  initialCollapsed?: boolean;
+  onToggleCollapsed?: (collapsed: boolean) => void;
 }
 
 export interface LooksPanelHandle {
@@ -96,6 +98,8 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
   const el = document.createElement('div');
   el.className = `oms-looks-panel${cb.variant === 'desktop' ? ' is-desktop' : ''}`;
 
+  const isDesktopVariant = cb.variant === 'desktop';
+  let collapsed = isDesktopVariant && Boolean(cb.initialCollapsed);
   let strengthOpen = false;
 
   // Header row: Look name + spec + fav/delete/strength badge, OR inline Strength wheel!
@@ -107,6 +111,20 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
 
   const titleWrap = document.createElement('div');
   titleWrap.className = 'oms-film-title-wrap';
+  let miniThumb: HTMLSpanElement | null = null;
+  let miniThumbImg: HTMLImageElement | null = null;
+  if (isDesktopVariant) {
+    miniThumb = document.createElement('span');
+    miniThumb.className = 'oms-film-mini-thumb';
+    miniThumb.setAttribute('aria-hidden', 'true');
+    miniThumb.hidden = !collapsed;
+    miniThumbImg = document.createElement('img');
+    miniThumbImg.className = 'oms-film-mini-img';
+    miniThumbImg.alt = '';
+    miniThumbImg.decoding = 'async';
+    miniThumb.appendChild(miniThumbImg);
+    titleWrap.appendChild(miniThumb);
+  }
   const titleEl = document.createElement('span');
   titleEl.className = 'oms-film-title';
   const specEl = document.createElement('span');
@@ -186,7 +204,18 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
   }
   strengthRow.appendChild(strengthWheel.el);
 
-  headerBar.append(infoWrap, strengthRow);
+  let collapseBtn: HTMLButtonElement | null = null;
+  let collapsibleWrap: HTMLDivElement | null = null;
+  if (isDesktopVariant) {
+    collapseBtn = document.createElement('button');
+    collapseBtn.type = 'button';
+    collapseBtn.className = 'oms-circle-icon-btn oms-looks-collapse-btn oms-fade-on-scrub';
+    collapseBtn.setAttribute('data-looks-collapse', '');
+    collapseBtn.innerHTML = ICONS.chevronDown;
+    headerBar.append(infoWrap, strengthRow, collapseBtn);
+  } else {
+    headerBar.append(infoWrap, strengthRow);
+  }
 
   const catsRow = document.createElement('div');
   catsRow.className = 'oms-cat-row no-scrollbar oms-fade-on-scrub';
@@ -222,9 +251,12 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
   grid.className = 'oms-looks-grid no-scrollbar';
   stripRow.append(grid);
 
-  // Desktop persistent rail places Categories -> Grid -> Look header / inline Strength cleanly.
-  if (cb.variant === 'desktop') {
-    el.append(catsRow, saveForm, stripRow, headerBar);
+  // Desktop persistent rail places collapsible Summary Header ALWAYS at top, above Categories -> Grid.
+  if (isDesktopVariant) {
+    collapsibleWrap = document.createElement('div');
+    collapsibleWrap.className = 'oms-looks-collapsible';
+    collapsibleWrap.append(catsRow, saveForm, stripRow);
+    el.append(headerBar, collapsibleWrap);
   } else {
     el.append(catsRow, saveForm, headerBar, stripRow);
   }
@@ -245,8 +277,13 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     strengthRow.hidden = !(strengthOpen && !isOrig);
 
     titleEl.textContent = look.shortName;
-    specEl.textContent = isOrig ? '' : (look.stockSpec || look.category.toUpperCase());
-    specEl.hidden = isOrig;
+    if (isDesktopVariant) {
+      specEl.textContent = isOrig ? 'LOOKS' : (look.stockSpec || look.category.toUpperCase());
+      specEl.hidden = false;
+    } else {
+      specEl.textContent = isOrig ? '' : (look.stockSpec || look.category.toUpperCase());
+      specEl.hidden = isOrig;
+    }
 
     const isFav = cb.getFavouriteLookIds().includes(look.id);
     favBtn.hidden = isOrig;
@@ -259,6 +296,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
       strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtDialValue(edits.lookStrength, 1, false)}</span>`;
       strengthWheel.setValue(edits.lookStrength);
     }
+    syncMiniThumb();
   };
 
   favBtn.addEventListener('click', () => {
@@ -340,19 +378,16 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     }
   };
 
-  const renderThumbJob = async (
+  const computeLookThumbUrl = async (
     look: FilmLook,
-    img: HTMLImageElement,
-    card: HTMLElement,
     base: { w: number; h: number; px: Uint8ClampedArray },
-    gen: number,
-  ) => {
-    if (gen !== renderGen || card.classList.contains('is-ready')) return;
+  ): Promise<string | null> => {
     const hit = thumbUrlCache.get(look.id);
-    if (hit) {
-      img.src = hit;
-      card.classList.add('is-ready');
-      return;
+    if (hit) return hit;
+    if (look.id === 'original') {
+      const origUrl = encodeThumbDataUrl(base.w, base.h, base.px);
+      if (origUrl) thumbUrlCache.set('original', origUrl);
+      return origUrl || null;
     }
     try {
       if (look.recipeEdits) {
@@ -399,7 +434,6 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
           printMix = 1;
         }
 
-        if (gen !== renderGen) return;
         const out = applyRecipeToThumbPixels(base.px, recipe, {
           baseLut,
           isChemBase,
@@ -409,31 +443,81 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
         const url = encodeThumbDataUrl(base.w, base.h, out);
         if (url) {
           thumbUrlCache.set(look.id, url);
-          img.src = url;
-          card.classList.add('is-ready');
+          return url;
         }
-        return;
+        return null;
       }
 
       const lut = await loadLookLut(look);
-      if (gen !== renderGen) return;
       if (lut) {
         const out = applyLutToThumbPixels(base.px, lut);
         const url = encodeThumbDataUrl(base.w, base.h, out);
         if (url) {
           thumbUrlCache.set(look.id, url);
-          img.src = url;
-          card.classList.add('is-ready');
+          return url;
         }
       }
     } catch {
       // ignore missing/failed thumb render silently
     }
+    return null;
+  };
+
+  function syncMiniThumb(): void {
+    if (!isDesktopVariant || !miniThumb || !miniThumbImg) return;
+    miniThumb.hidden = !collapsed;
+    if (!collapsed) return;
+    const edits = cb.getEdits();
+    const look = getLookById(edits.lookId, cb.getUserLooks());
+    const hit = thumbUrlCache.get(look.id);
+    if (hit) {
+      miniThumbImg.src = hit;
+      miniThumb.classList.add('is-ready');
+      return;
+    }
+    const base = ensureSharedThumbBase(cb.getThumbSource());
+    if (!base) {
+      miniThumbImg.removeAttribute('src');
+      miniThumb.classList.remove('is-ready');
+      return;
+    }
+    if (look.id === 'original') {
+      const origUrl = encodeThumbDataUrl(base.w, base.h, base.px);
+      if (origUrl) {
+        thumbUrlCache.set('original', origUrl);
+        miniThumbImg.src = origUrl;
+        miniThumb.classList.add('is-ready');
+      }
+      return;
+    }
+    const requestedId = look.id;
+    void computeLookThumbUrl(look, base).then((url) => {
+      if (!url || !miniThumb || !miniThumbImg) return;
+      if (cb.getEdits().lookId !== requestedId) return;
+      miniThumbImg.src = url;
+      miniThumb.classList.add('is-ready');
+    });
+  }
+
+  const renderThumbJob = async (
+    look: FilmLook,
+    img: HTMLImageElement,
+    card: HTMLElement,
+    base: { w: number; h: number; px: Uint8ClampedArray },
+    gen: number,
+  ) => {
+    if (gen !== renderGen || card.classList.contains('is-ready')) return;
+    const url = await computeLookThumbUrl(look, base);
+    if (!url || gen !== renderGen || card.classList.contains('is-ready')) return;
+    img.src = url;
+    card.classList.add('is-ready');
+    if (isDesktopVariant && cb.getEdits().lookId === look.id) syncMiniThumb();
   };
 
   const hydrateThumbs = () => {
     const base = ensureSharedThumbBase(cb.getThumbSource());
     if (!base) return;
+    syncMiniThumb();
     const gen = ++renderGen;
     observer?.disconnect();
     observer = null;
@@ -616,9 +700,38 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     hydrateThumbs();
   };
 
+  const setCollapsed = (next: boolean, notify: boolean) => {
+    if (!isDesktopVariant || !collapseBtn || !collapsibleWrap) return;
+    const wasCollapsed = collapsed;
+    collapsed = next;
+    el.classList.toggle('is-collapsed', collapsed);
+    collapsibleWrap.hidden = collapsed;
+    collapseBtn.classList.toggle('is-expanded', !collapsed);
+    collapseBtn.setAttribute('aria-expanded', String(!collapsed));
+    const label = collapsed ? 'Expand Looks' : 'Collapse Looks';
+    collapseBtn.setAttribute('aria-label', label);
+    collapseBtn.title = label;
+    titleWrap.title = label;
+    syncMiniThumb();
+    if (!collapsed && wasCollapsed) hydrateThumbs();
+    if (notify) cb.onToggleCollapsed?.(collapsed);
+  };
+
+  if (isDesktopVariant && collapseBtn) {
+    collapseBtn.addEventListener('click', () => {
+      hapticTap();
+      setCollapsed(!collapsed, true);
+    });
+    titleWrap.addEventListener('click', () => {
+      hapticTap();
+      setCollapsed(!collapsed, true);
+    });
+  }
+
   renderCats();
   renderGrid();
   syncHeader();
+  if (isDesktopVariant) setCollapsed(collapsed, false);
 
   return {
     el,

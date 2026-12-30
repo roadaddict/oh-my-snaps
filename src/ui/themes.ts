@@ -65,7 +65,7 @@ export const TOOLBAR_STYLES: readonly ToolbarStyleSpec[] = [
   {
     id: 'bold-flat',
     name: 'Bold Flat',
-    subtitle: 'Translucent dark tray · solid accent block · heavy type',
+    subtitle: 'Liquid-glass tray · frosted active tile · breathing edge glow',
   },
   {
     id: 'tactile-pill',
@@ -171,8 +171,8 @@ export function initTheme(): void {
 }
 
 const PREVIEW_TABS: { id: EditorTab; label: string; icon: string }[] = [
-  { id: 'film', label: 'Film', icon: ICONS.filmRoll },
-  { id: 'effects', label: 'Effects', icon: ICONS.halation },
+  { id: 'film', label: 'Looks', icon: ICONS.aperture },
+  { id: 'effects', label: 'Film', icon: ICONS.filmRoll },
   { id: 'fix', label: 'Light', icon: ICONS.sliders },
   { id: 'colour', label: 'Colour', icon: ICONS.droplet },
   { id: 'crop', label: 'Crop', icon: ICONS.crop },

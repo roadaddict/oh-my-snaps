@@ -15,8 +15,8 @@ import {
 } from '../../engine/edit-math.ts';
 import type { ColorWheels, EditState, HslChannelId, HslChannelValue } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createHorizontalWheel, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
-import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
+import { DIAL_MAJOR_PX, DIAL_PRESETS, createHorizontalWheel, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
+import { createTactilePad, syncPadToggleBtn, type TactilePadHandle } from '../tactile-pad.ts';
 import { createWheelsPanel, type WheelsPanelHandle } from './wheels-panel.ts';
 
 export type ColourParamKey = 'sat' | 'lum' | 'hue';
@@ -405,14 +405,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     topRow.hidden = proTab === 'wheels';
     graphWrap.hidden = proTab === 'wheels';
     padBtn.hidden = Boolean(proTab);
-    padBtn.innerHTML = dockMode ? ICONS.padDots : (isPad ? ICONS.dialsToggle : ICONS.padDots);
-    padBtn.setAttribute(
-      'aria-label',
-      dockMode
-        ? (isPad ? 'Hide Magic Pad' : 'Show Magic Pad')
-        : (isPad ? 'Switch to Dials mode' : 'Switch to Pad mode'),
-    );
-    padBtn.classList.toggle('is-on', isPad);
+    syncPadToggleBtn(padBtn, { isPad, dockMode, dialsIcon: 'dials' });
 
     rangeWheel?.setValue(cur.range ?? spec.defaultRange);
   };
@@ -446,16 +439,9 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       label: 'Richness',
       icon: ICONS.droplet,
       dotColor: activeHex,
-      min: -100,
-      max: 100,
-      step: 5,
-      defaultValue: 0,
+      ...DIAL_PRESETS.signed100,
       value: ch.saturation,
-      displayScale: 1,
-      tickStep: 20,
-      minorTicks: 1,
-      majorPx: 38,
-      signed: true,
+      majorPx: DIAL_MAJOR_PX.horizontal,
       onFocus: () => {
         activeParam = 'sat';
         cb.onActiveChange(activeBand, activeParam);
@@ -489,16 +475,9 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       label: 'Brightness',
       icon: ICONS.sunSm,
       dotColor: activeHex,
-      min: -100,
-      max: 100,
-      step: 5,
-      defaultValue: 0,
+      ...DIAL_PRESETS.signed100,
       value: ch.luminance,
-      displayScale: 1,
-      tickStep: 20,
-      minorTicks: 1,
-      majorPx: 38,
-      signed: true,
+      majorPx: DIAL_MAJOR_PX.horizontal,
       onFocus: () => {
         activeParam = 'lum';
         cb.onActiveChange(activeBand, activeParam);
@@ -532,16 +511,9 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       label: 'Hue',
       icon: ICONS.huePie,
       dotColor: activeHex,
-      min: -50,
-      max: 50,
-      step: 2.5,
-      defaultValue: 0,
+      ...DIAL_PRESETS.hueShift,
       value: ch.hue,
-      displayScale: 0.5,
-      tickStep: 20,
-      minorTicks: 1,
-      majorPx: 38,
-      signed: true,
+      majorPx: DIAL_MAJOR_PX.horizontal,
       onFocus: () => {
         activeParam = 'hue';
         cb.onActiveChange(activeBand, activeParam);
@@ -587,7 +559,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       displayScale: 1,
       tickStep: 10,
       minorTicks: 0,
-      majorPx: 38,
+      majorPx: DIAL_MAJOR_PX.horizontal,
       signed: false,
       format: (v) => `${Math.round(v)}°`,
       formatTick: (dv) => `${Math.round(dv)}°`,
