@@ -10,7 +10,7 @@ import {
 import type { EditState, FilmLook } from '../../engine/types.ts';
 import { hapticTap } from '../haptics.ts';
 import { ICONS } from '../icons.ts';
-import { createHorizontalWheel, fmtTenths } from '../tactile-dial.ts';
+import { createHorizontalWheel, fmtDialValue } from '../tactile-dial.ts';
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 
 // Heart icon placed directly beside All per user request.
@@ -162,21 +162,21 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     step: 1,
     defaultValue: 85,
     value: cb.getEdits().lookStrength,
-    displayScale: 10,
-    tickStep: 2,
+    displayScale: 1,
+    tickStep: 20,
     minorTicks: 1,
-    majorPx: 36,
+    majorPx: 38,
     signed: false,
-    format: (v) => fmtTenths(v, 10, false),
+    format: (v) => fmtDialValue(v, 1, false),
     onInput: (val) => {
       cb.onStrengthInput(val);
       const id = cb.getEdits().lookId;
       const c = cardById.get(id);
       if (c) {
         const em = c.querySelector('.oms-look-sel-ov em');
-        if (em) em.textContent = fmtTenths(val, 10, false);
+        if (em) em.textContent = fmtDialValue(val, 1, false);
       }
-      strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtTenths(val, 10, false)}</span>`;
+      strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtDialValue(val, 1, false)}</span>`;
       padHandle?.setValues(val, cb.getEdits().halation);
     },
     onCommit: (val) => {
@@ -284,7 +284,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
           step: 1,
           defaultValue: 100,
           value: edits.lookStrength,
-          displayScale: 10,
+          displayScale: 1,
           negLabel: 'Less',
           posLabel: 'More film',
         },
@@ -294,7 +294,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
           step: 1,
           defaultValue: 0,
           value: edits.halation,
-          displayScale: 10,
+          displayScale: 1,
           negLabel: 'Clean',
           posLabel: 'Dreamy',
         },
@@ -305,9 +305,9 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
           const c = cardById.get(id);
           if (c) {
             const em = c.querySelector('.oms-look-sel-ov em');
-            if (em) em.textContent = fmtTenths(strength, 10, false);
+            if (em) em.textContent = fmtDialValue(strength, 1, false);
           }
-          strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtTenths(strength, 10, false)}</span>`;
+          strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtDialValue(strength, 1, false)}</span>`;
         },
         onCommit: (strength, dreamy) => {
           const curLook = getLookById(cb.getEdits().lookId, cb.getUserLooks());
@@ -357,7 +357,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     delBtn.hidden = isOrig || !look.isUser;
     strengthChip.hidden = isOrig;
     if (!isOrig) {
-      strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtTenths(edits.lookStrength, 10, false)}</span>`;
+      strengthChip.innerHTML = `${ICONS.strengthKnob}<span>${fmtDialValue(edits.lookStrength, 1, false)}</span>`;
       strengthWheel.setValue(edits.lookStrength);
     }
     mountOrSyncPad();
@@ -404,7 +404,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     if (isSel && lookId !== 'original') {
       const ov = document.createElement('span');
       ov.className = 'oms-look-sel-ov tabular-nums';
-      ov.innerHTML = `${ICONS.slidersTiny}<em>${fmtTenths(strength, 10, false)}</em>`;
+      ov.innerHTML = `${ICONS.slidersTiny}<em>${fmtDialValue(strength, 1, false)}</em>`;
       thumb.appendChild(ov);
     } else if (lookId !== 'original' && isFav) {
       const badge = document.createElement('span');

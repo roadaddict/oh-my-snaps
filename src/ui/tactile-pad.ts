@@ -88,7 +88,7 @@ function setScrubbing(on: boolean): void {
 }
 
 function fmtAbs(val: number, scale: number): string {
-  return Math.abs(val / scale).toFixed(1);
+  return String(Math.round(Math.abs(val / scale)));
 }
 
 function hslToRgb(hDeg: number, sPct: number, lPct: number): [number, number, number] {
@@ -240,7 +240,7 @@ export function createTactilePad(initial: TactilePadConfig): TactilePadHandle {
     posEl: HTMLElement,
   ) => {
     const isBipolar = axis.min < 0 && axis.max > 0;
-    const thr = Math.max(axis.step * 0.49, axis.displayScale * 0.05);
+    const thr = Math.max(axis.step * 0.49, axis.displayScale * 0.5);
     if (isBipolar) {
       if (val > thr) {
         posEl.textContent = `${axis.posLabel} ${fmtAbs(val, axis.displayScale)}`;

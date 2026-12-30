@@ -213,7 +213,7 @@ async function run() {
     await mp.mouse.up();
     await mp.waitForTimeout(180);
     const goldStrength = await mp.locator('.oms-film-strength-row .oms-hwheel-val').textContent();
-    assert.ok(Number(goldStrength) < 10.0, `Expected reduced strength readout, got ${goldStrength}`);
+    assert.ok(Number(goldStrength) < 100, `Expected reduced strength readout, got ${goldStrength}`);
     await maybeShot(mp, 'revamp_mobile_film_strength.png');
 
     // Return from Strength wheel to header row, then open Film 2D Pad mode (C Film)
@@ -223,8 +223,8 @@ async function run() {
     await dragPad(mp, '.oms-looks-panel .oms-pad', 0.84, 0.3);
     const filmPadR = await mp.locator('.oms-looks-panel .oms-pad-lbl.is-right').textContent();
     const filmPadT = await mp.locator('.oms-looks-panel .oms-pad-lbl.is-top').textContent();
-    assert.ok(/^More film \d+\.\d$/.test(filmPadR || ''), `Expected Film pad right label "More film X.X", got "${filmPadR}"`);
-    assert.ok(/^Dreamy \d+\.\d$/.test(filmPadT || ''), `Expected Film pad top label "Dreamy X.X", got "${filmPadT}"`);
+    assert.ok(/^More film \d+$/.test(filmPadR || ''), `Expected Film pad right label "More film XX", got "${filmPadR}"`);
+    assert.ok(/^Dreamy \d+$/.test(filmPadT || ''), `Expected Film pad top label "Dreamy XX", got "${filmPadT}"`);
     await maybeShot(mp, 'revamp_mobile_film_pad.png');
     await mp.click('[data-pad-toggle="film-strip"]');
     await mp.waitForSelector('.oms-looks-panel:not(.is-pad-mode)');
@@ -269,6 +269,9 @@ async function run() {
       };
     });
     assert.ok(lightRailCheck.scrollW > lightRailCheck.clientW + 20, `Light drum rail should overflow horizontally: ${JSON.stringify(lightRailCheck)}`);
+    await mp.click('[data-fix-key="light"] .oms-vdrum-val');
+    await mp.waitForTimeout(100);
+    assert.equal(await mp.locator('.oms-dial-input').count(), 0, 'Mobile touch readout tap must not spawn inline .oms-dial-input');
     await maybeShot(mp, 'revamp_mobile_fix_whole.png');
 
     // Horizontal drag on Light drum rail scrolls without changing Light value
@@ -404,7 +407,7 @@ async function run() {
     assert.ok(Math.abs(botLumaDelta) < 4, `Spot at top (y=0.24) must NOT affect bottom mirror (y=0.76), got delta=${botLumaDelta.toFixed(2)}`);
 
     const pillTxt = await mp.locator('.oms-spot-pill').textContent();
-    assert.ok(/^Light \+\d+\.\d$/.test(pillTxt || ''), `Expected spot pill "Light +X.X", got "${pillTxt}"`);
+    assert.ok(/^Light \+\d+$/.test(pillTxt || ''), `Expected spot pill "Light +XX", got "${pillTxt}"`);
     await maybeShot(mp, 'revamp_mobile_fix_spot.png');
 
     // Multi-mask Spot + popover (viewport containment) & switcher chips
@@ -464,9 +467,9 @@ async function run() {
     const fixPadT = await mp.locator('.oms-fix-panel .oms-pad-lbl.is-top').textContent();
     const fixPadR = await mp.locator('.oms-fix-panel .oms-pad-lbl.is-right').textContent();
     const fixSpotPadPill = await mp.locator('.oms-spot-pill').textContent();
-    assert.ok(/^Brighter \d+\.\d$/.test(fixPadT || ''), `Expected Fix pad top label "Brighter X.X", got "${fixPadT}"`);
-    assert.ok(/^Warmer \d+\.\d$/.test(fixPadR || ''), `Expected Fix pad right label "Warmer X.X", got "${fixPadR}"`);
-    assert.ok(/^(Light|Warmth) \+\d+\.\d$/.test(fixSpotPadPill || ''), `Expected live spot pill during Fix pad drag, got "${fixSpotPadPill}"`);
+    assert.ok(/^Brighter \d+$/.test(fixPadT || ''), `Expected Fix pad top label "Brighter XX", got "${fixPadT}"`);
+    assert.ok(/^Warmer \d+$/.test(fixPadR || ''), `Expected Fix pad right label "Warmer XX", got "${fixPadR}"`);
+    assert.ok(/^(Light|Warmth) \+\d+$/.test(fixSpotPadPill || ''), `Expected live spot pill during Fix pad drag, got "${fixSpotPadPill}"`);
     await maybeShot(mp, 'revamp_mobile_fix_spot_pad.png');
     await mp.click('[data-pad-toggle="fix"]');
     await mp.waitForSelector('.oms-fix-panel .oms-vdrum');
@@ -536,8 +539,8 @@ async function run() {
     const fxPadR = await mp.locator('.oms-effects-panel .oms-pad-lbl.is-right').textContent();
     const fxPadT = await mp.locator('.oms-effects-panel .oms-pad-lbl.is-top').textContent();
     const fxSub = await mp.locator('.oms-effects-panel .oms-effects-sub:visible').textContent();
-    assert.ok(/^Grainy \d+\.\d$/.test(fxPadR || ''), `Expected Film pad right label "Grainy X.X", got "${fxPadR}"`);
-    assert.ok(/^Dreamy \d+\.\d$/.test(fxPadT || ''), `Expected Film pad top label "Dreamy X.X", got "${fxPadT}"`);
+    assert.ok(/^Grainy \d+$/.test(fxPadR || ''), `Expected Film pad right label "Grainy XX", got "${fxPadR}"`);
+    assert.ok(/^Dreamy \d+$/.test(fxPadT || ''), `Expected Film pad top label "Dreamy XX", got "${fxPadT}"`);
     assert.ok(fxSub && /Halation/i.test(fxSub) && /grain/i.test(fxSub), `Expected live Film summary subtitle with Halation & grain, got "${fxSub}"`);
     await maybeShot(mp, 'revamp_mobile_effects_pad.png');
     await mp.click('[data-pad-toggle="effects"]');
@@ -614,9 +617,9 @@ async function run() {
     const colPadR = await mp.locator('.oms-colour-panel .oms-pad-lbl.is-right').textContent();
     const colPadB = await mp.locator('.oms-colour-panel .oms-pad-lbl.is-bottom').textContent();
     const colDotPill = await mp.locator('.oms-color-dot-pill').textContent();
-    assert.ok(/^Richer \d+\.\d$/.test(colPadR || ''), `Expected Colour pad right label "Richer X.X", got "${colPadR}"`);
-    assert.ok(/^Deeper \d+\.\d$/.test(colPadB || ''), `Expected Colour pad bottom label "Deeper X.X", got "${colPadB}"`);
-    assert.ok(/^(Richness|Brightness) [+-]\d+\.\d$/.test(colDotPill || ''), `Expected live colour sample pill during Colour pad drag, got "${colDotPill}"`);
+    assert.ok(/^Richer \d+$/.test(colPadR || ''), `Expected Colour pad right label "Richer XX", got "${colPadR}"`);
+    assert.ok(/^Deeper \d+$/.test(colPadB || ''), `Expected Colour pad bottom label "Deeper XX", got "${colPadB}"`);
+    assert.ok(/^(Richness|Brightness) [+-]\d+$/.test(colDotPill || ''), `Expected live colour sample pill during Colour pad drag, got "${colDotPill}"`);
     await maybeShot(mp, 'revamp_mobile_colour_pad.png');
     await mp.click('[data-pad-toggle="colour"]');
     await mp.waitForSelector('.oms-colour-panel .oms-hwheel');
@@ -711,7 +714,7 @@ async function run() {
     assert.equal(await mp.locator('[data-tb="redo"]:disabled').count(), 1, 'Redo must be disabled immediately after Reset all edits');
     assert.equal(await mp.locator('.oms-nav-btn.has-edit').count(), 0, 'Reset all edits must clear every tab edit indicator');
 
-    // Original revert bug check: Lab stock (CineStill 800T) -> Original leaves Film unmodified & Grain/Halation/Bloom at 0.0
+    // Original revert bug check: Lab stock (CineStill 800T) -> Original leaves Film unmodified & Grain/Halation/Bloom at 0
     await mp.click('[data-tab="film"]');
     await mp.click('[data-look-cat="dehancer"]');
     await mp.waitForSelector('[data-look-id="dehancer-cinestill-800t"]');
@@ -724,7 +727,7 @@ async function run() {
     await mp.waitForSelector('.oms-effects-panel .oms-vdrum');
     for (const key of ['halation', 'bloom', 'grain']) {
       const val = (await mp.locator(`[data-effect-key="${key}"] .oms-vdrum-val`).textContent())?.trim();
-      assert.equal(val, '0.0', `Expected ${key} to remain 0.0 after reverting Lab stock to Original, got ${val}`);
+      assert.equal(val, '0', `Expected ${key} to remain 0 after reverting Lab stock to Original, got ${val}`);
     }
     await mp.click('[data-tb="more"]');
     await mp.waitForSelector('[data-act="reset"]');
@@ -825,25 +828,65 @@ async function run() {
     assert.ok(dInfo.panelTop >= dInfo.filmBottom - 4 && dInfo.navTop >= dInfo.panelBottom - 4 && dInfo.dockBottom - dInfo.navBottom <= 20, `Desktop order must be Looks -> Settings -> Toolbar at bottom: ${JSON.stringify(dInfo)}`);
     await maybeShot(dp, 'revamp_desktop_fix_whole.png');
 
-    // Dynamic reset button on horizontal wheel: hidden/disabled at 0.0 -> enabled after drag -> resets to 0.0 on click
+    // Dynamic reset button on horizontal wheel: hidden/disabled at 0 -> enabled after drag -> resets to 0 on click
     const lightReset = dp.locator('[data-fix-key="light"] .oms-hwheel-reset');
-    assert.equal(await lightReset.isDisabled(), true, 'Light reset button must be disabled at 0.0');
+    assert.equal(await lightReset.isDisabled(), true, 'Light reset button must be disabled at 0');
     await dragHorizontalWheel(dp, '[data-fix-key="light"]', -48);
     assert.equal(await lightReset.isDisabled(), false, 'Light reset button must enable once modified');
     const lightResetOpacity = await lightReset.evaluate((el) => parseFloat(getComputedStyle(el).opacity));
     assert.ok(lightResetOpacity > 0.8, `Modified Light reset button should be visible (opacity > 0.8), got ${lightResetOpacity}`);
     await lightReset.click();
     await dp.waitForTimeout(160);
-    assert.equal((await dp.locator('[data-fix-key="light"] .oms-hwheel-val').textContent())?.trim(), '0.0', 'Clicking dynamic reset must restore Light to 0.0');
+    assert.equal((await dp.locator('[data-fix-key="light"] .oms-hwheel-val').textContent())?.trim(), '0', 'Clicking dynamic reset must restore Light to 0');
     assert.equal(await lightReset.isDisabled(), true, 'Light reset button must disable again after reset');
 
-    // Magnetic zero-snap: move Contrast positive, then drag right past zero into the hold cushion -> lands cleanly on 0.0
+    // Magnetic zero-snap: move Contrast positive, then drag right past zero into the hold cushion -> lands cleanly on 0
     await dragHorizontalWheel(dp, '[data-fix-key="contrast"]', -48);
-    const conMidVal = (await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim() || '0.0';
+    const conMidVal = (await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim() || '0';
     assert.ok(Number(conMidVal) > 0, `Expected positive Contrast before zero-snap test, got ${conMidVal}`);
     await dragHorizontalWheel(dp, '[data-fix-key="contrast"]', 56);
     const conSnapped = (await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim();
-    assert.equal(conSnapped, '0.0', `Magnetic zero-snap must catch Contrast on 0.0, got ${conSnapped}`);
+    assert.equal(conSnapped, '0', `Magnetic zero-snap must catch Contrast on 0, got ${conSnapped}`);
+
+    // Desktop direct inline exact-value entry: Enter commits, Escape cancels, scaled Light maps 25 -> +25
+    await dp.click('[data-fix-key="contrast"] .oms-hwheel-val');
+    const conInput = dp.locator('[data-fix-key="contrast"] .oms-dial-input');
+    await conInput.waitFor({ state: 'visible', timeout: 3000 });
+    await conInput.fill('-37');
+    await conInput.press('Enter');
+    await dp.waitForTimeout(120);
+    assert.equal((await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim(), '-37', 'Typing -37 + Enter must set Contrast to -37');
+
+    await dp.click('[data-fix-key="light"] .oms-hwheel-val');
+    const lightInput = dp.locator('[data-fix-key="light"] .oms-dial-input');
+    await lightInput.waitFor({ state: 'visible', timeout: 3000 });
+    await lightInput.fill('25');
+    await lightInput.press('Enter');
+    await dp.waitForTimeout(120);
+    assert.equal((await dp.locator('[data-fix-key="light"] .oms-hwheel-val').textContent())?.trim(), '+25', 'Typing 25 + Enter must set Light to +25');
+
+    await dp.click('[data-fix-key="light"] .oms-hwheel-val');
+    await lightInput.waitFor({ state: 'visible', timeout: 3000 });
+    await lightInput.fill('999');
+    await lightInput.press('Escape');
+    await dp.waitForTimeout(120);
+    assert.equal((await dp.locator('[data-fix-key="light"] .oms-hwheel-val').textContent())?.trim(), '+25', 'Escape must cancel inline edit and preserve +25');
+
+    // Capture 1440×1020 desktop shot with active inline edit input & modified dials
+    await dp.setViewportSize({ width: 1440, height: 1020 });
+    await dp.waitForTimeout(250);
+    await dp.click('[data-fix-key="highlights"] .oms-hwheel-val');
+    const hiInput = dp.locator('[data-fix-key="highlights"] .oms-dial-input');
+    await hiInput.waitFor({ state: 'visible', timeout: 3000 });
+    await hiInput.fill('-18');
+    await maybeShot(dp, 'dials_100_desktop_edit.png');
+    await hiInput.press('Escape');
+    await dp.setViewportSize({ width: 1366, height: 820 });
+    await dp.waitForTimeout(200);
+    await dp.click('[data-fix-key="contrast"] .oms-hwheel-reset');
+    await dp.click('[data-fix-key="light"] .oms-hwheel-reset');
+    await dp.waitForTimeout(160);
+    assert.equal((await dp.locator('[data-fix-key="light"] .oms-hwheel-val').textContent())?.trim(), '0', 'Reset after inline edit must restore Light to 0');
 
     await dp.click('[data-tab="effects"]');
     await dp.waitForSelector('.oms-effects-panel .oms-hwheel');

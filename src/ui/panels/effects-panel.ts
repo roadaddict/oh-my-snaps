@@ -1,6 +1,6 @@
 import type { EditState, PrintMediumId } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createDrumRail, createHorizontalWheel, createVerticalDrum, fmtTenths, type TactileDialHandle } from '../tactile-dial.ts';
+import { createDrumRail, createHorizontalWheel, createVerticalDrum, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 
 const PRINT_MEDIA: readonly { id: PrintMediumId; label: string; short: string; desc: string }[] = [
@@ -53,13 +53,13 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     label: 'Halation',
     icon: ICONS.halation,
     dotColor: '#D95838',
-    dotColorForValue: (dv) => mixHex([115, 72, 64], [230, 86, 52], dv / 10),
+    dotColorForValue: (dv) => mixHex([115, 72, 64], [230, 86, 52], dv / 100),
     min: 0,
     max: 100,
     step: 1,
     defaultValue: 0,
-    displayScale: 10,
-    tickStep: 1,
+    displayScale: 1,
+    tickStep: 10,
     signed: false,
     minorTicks: 0,
   },
@@ -68,13 +68,13 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     label: 'Bloom',
     icon: ICONS.bloom,
     dotColor: '#B8AFA3',
-    dotColorForValue: (dv) => mixHex([118, 114, 108], [236, 224, 206], dv / 10),
+    dotColorForValue: (dv) => mixHex([118, 114, 108], [236, 224, 206], dv / 100),
     min: 0,
     max: 100,
     step: 1,
     defaultValue: 0,
-    displayScale: 10,
-    tickStep: 1,
+    displayScale: 1,
+    tickStep: 10,
     signed: false,
     minorTicks: 0,
   },
@@ -83,13 +83,13 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     label: 'Grain',
     icon: ICONS.grain,
     dotColor: '#A2A6AE',
-    dotColorForValue: (dv) => mixHex([98, 102, 110], [218, 222, 228], dv / 10),
+    dotColorForValue: (dv) => mixHex([98, 102, 110], [218, 222, 228], dv / 100),
     min: 0,
     max: 100,
     step: 1,
     defaultValue: 0,
-    displayScale: 10,
-    tickStep: 1,
+    displayScale: 1,
+    tickStep: 10,
     signed: false,
     minorTicks: 0,
   },
@@ -98,13 +98,13 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     label: 'Fade',
     icon: ICONS.fade,
     dotColor: '#858992',
-    dotColorForValue: (dv) => mixHex([90, 94, 104], [220, 222, 226], dv / 10),
+    dotColorForValue: (dv) => mixHex([90, 94, 104], [220, 222, 226], dv / 100),
     min: 0,
     max: 100,
     step: 1,
     defaultValue: 0,
-    displayScale: 10,
-    tickStep: 1,
+    displayScale: 1,
+    tickStep: 10,
     signed: false,
     minorTicks: 0,
   },
@@ -113,13 +113,13 @@ const PRIMARY_EFFECTS: readonly EffectSpec[] = [
     label: 'Vignette',
     icon: ICONS.vignette,
     dotColor: '#E4E5EA',
-    dotColorForValue: (dv) => mixHex([88, 92, 100], [238, 239, 244], (dv + 10) / 20),
+    dotColorForValue: (dv) => mixHex([88, 92, 100], [238, 239, 244], (dv + 100) / 200),
     min: -100,
     max: 100,
-    step: 2,
+    step: 1,
     defaultValue: 0,
-    displayScale: 10,
-    tickStep: 2,
+    displayScale: 1,
+    tickStep: 20,
     signed: true,
     minorTicks: 1,
   },
@@ -143,7 +143,7 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     tickStep: 1,
     signed: true,
     minorTicks: 1,
-    format: (v) => `${v > 0.04 ? '+' : ''}${Math.abs(v) < 0.05 ? '0.0' : v.toFixed(1)}`,
+    format: (v) => (Math.abs(v) < 0.05 ? '0' : `${v > 0 ? '+' : ''}${v.toFixed(1)}`),
     formatTick: (dv) => `${dv > 0 ? '+' : ''}${dv}`,
   },
   {
@@ -151,13 +151,13 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     label: 'Density',
     icon: ICONS.droplet,
     dotColor: '#C46E4E',
-    dotColorForValue: (dv) => mixHex([116, 98, 92], [218, 108, 74], dv / 10),
+    dotColorForValue: (dv) => mixHex([116, 98, 92], [218, 108, 74], dv / 100),
     min: 0,
     max: 100,
     step: 1,
     defaultValue: 0,
-    displayScale: 10,
-    tickStep: 2,
+    displayScale: 1,
+    tickStep: 20,
     signed: false,
     minorTicks: 1,
   },
@@ -166,13 +166,13 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     label: 'Compress',
     icon: ICONS.highlights,
     dotColor: '#B8B0A4',
-    dotColorForValue: (dv) => mixHex([112, 110, 108], [228, 220, 208], dv / 10),
+    dotColorForValue: (dv) => mixHex([112, 110, 108], [228, 220, 208], dv / 100),
     min: 0,
     max: 100,
     step: 1,
     defaultValue: 0,
-    displayScale: 10,
-    tickStep: 2,
+    displayScale: 1,
+    tickStep: 20,
     signed: false,
     minorTicks: 1,
   },
@@ -198,13 +198,13 @@ const LAB_EFFECTS: readonly EffectSpec[] = [
     label: 'Light Leak',
     icon: ICONS.sparkle,
     dotColor: '#E07A48',
-    dotColorForValue: (dv) => mixHex([122, 82, 62], [242, 126, 62], dv / 10),
+    dotColorForValue: (dv) => mixHex([122, 82, 62], [242, 126, 62], dv / 100),
     min: 0,
     max: 100,
     step: 1,
     defaultValue: 0,
-    displayScale: 10,
-    tickStep: 2,
+    displayScale: 1,
+    tickStep: 20,
     signed: false,
     minorTicks: 1,
   },
@@ -247,11 +247,11 @@ export interface EffectsPanelHandle {
 
 function formatEffectsSummary(e: EditState): string {
   const parts: string[] = [];
-  if (e.halation > 0) parts.push(`Halation ${fmtTenths(e.halation, 10, false)}`);
-  if (e.grain > 0) parts.push(`grain ${fmtTenths(e.grain, 10, false)}`);
-  if (parts.length === 0 && e.bloom > 0) parts.push(`Bloom ${fmtTenths(e.bloom, 10, false)}`);
-  if (parts.length === 0 && e.fade > 0) parts.push(`Fade ${fmtTenths(e.fade, 10, false)}`);
-  if (parts.length === 0 && Math.abs(e.vignette) > 0) parts.push(`Vignette ${fmtTenths(e.vignette, 10, true)}`);
+  if (e.halation > 0) parts.push(`Halation ${fmtDialValue(e.halation, 1, false)}`);
+  if (e.grain > 0) parts.push(`grain ${fmtDialValue(e.grain, 1, false)}`);
+  if (parts.length === 0 && e.bloom > 0) parts.push(`Bloom ${fmtDialValue(e.bloom, 1, false)}`);
+  if (parts.length === 0 && e.fade > 0) parts.push(`Fade ${fmtDialValue(e.fade, 1, false)}`);
+  if (parts.length === 0 && Math.abs(e.vignette) > 0) parts.push(`Vignette ${fmtDialValue(e.vignette, 1, true)}`);
   if (parts.length === 0) return 'Clean';
   const joined = parts.join(', ');
   return joined.charAt(0).toUpperCase() + joined.slice(1);
@@ -374,7 +374,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   let padHandle: TactilePadHandle | null = null;
 
   const formatEffectVal = (spec: EffectSpec, v: number) =>
-    spec.format ? spec.format(v) : fmtTenths(v, spec.displayScale, spec.signed);
+    spec.format ? spec.format(v) : fmtDialValue(v, spec.displayScale, spec.signed);
 
   const syncHeaderAndPrint = () => {
     const edits = cb.getEdits();
@@ -452,7 +452,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
           step: 1,
           defaultValue: 0,
           value: edits.grain,
-          displayScale: 10,
+          displayScale: 1,
           negLabel: 'Clean',
           posLabel: 'Grainy',
         },
@@ -462,7 +462,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
           step: 1,
           defaultValue: 0,
           value: edits.halation,
-          displayScale: 10,
+          displayScale: 1,
           negLabel: 'Clean',
           posLabel: 'Dreamy',
         },
@@ -481,7 +481,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
               halation: Math.round(yVal),
               bloom: Math.round(yVal * 0.65),
             },
-            `Film ${fmtTenths(yVal, 10, false)} / ${fmtTenths(xVal, 10, false)}`,
+            `Film ${fmtDialValue(yVal, 1, false)} / ${fmtDialValue(xVal, 1, false)}`,
           );
           syncHeaderAndPrint();
         },
@@ -507,7 +507,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
         tickStep: spec.tickStep,
         signed: spec.signed,
         minorTicks: spec.minorTicks,
-        majorPx: useHorizontal ? 34 : spec.key === 'pushPull' || spec.tickStep !== 1 ? 18 : 15,
+        majorPx: useHorizontal ? 36 : spec.key === 'pushPull' || spec.tickStep !== 10 ? 18 : 15,
         allowHorizontalScroll: !useHorizontal,
         format: spec.format,
         formatTick: spec.formatTick,

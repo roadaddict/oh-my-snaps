@@ -6,7 +6,7 @@ import {
 } from '../../engine/edit-math.ts';
 import type { EditState, HealSpot, MaskLayer } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createDrumRail, createHorizontalWheel, createVerticalDrum, fmtTenths, type TactileDialHandle } from '../tactile-dial.ts';
+import { createDrumRail, createHorizontalWheel, createVerticalDrum, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 import { createCurvesPanel, type CurvesPanelHandle } from './curves-panel.ts';
 import { createHealPanel, type HealPanelState } from './heal-panel.ts';
@@ -51,27 +51,27 @@ interface DrumSpec {
 }
 
 const FIX_DRUMS: readonly DrumSpec[] = [
-  { key: 'light', label: 'Light', icon: ICONS.sunSm, dotColor: '#E8E3D8', dotColorForValue: (dv) => mixHex([112, 115, 124], [244, 238, 224], (dv + 10) / 20), min: -2, max: 2, step: 0.04, defaultValue: 0, displayScale: 0.2, tickStep: 2, signed: true, minorTicks: 1, editField: 'exposure' },
-  { key: 'contrast', label: 'Contrast', icon: ICONS.contrast, dotColor: '#B9BCC4', dotColorForValue: (dv) => mixHex([96, 102, 114], [234, 236, 242], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'contrast' },
-  { key: 'warmth', label: 'Warmth', icon: ICONS.warmth, dotColor: '#E09A58', dotColorForValue: (dv) => (dv < 0 ? mixHex([200, 204, 212], [92, 168, 246], -dv / 10) : mixHex([200, 204, 212], [242, 138, 56], dv / 10)), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'temperature' },
-  { key: 'highlights', label: 'Highlights', icon: ICONS.highlights, dotColor: '#EAE6DC', dotColorForValue: (dv) => mixHex([114, 116, 124], [248, 243, 230], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'highlights' },
-  { key: 'shadows', label: 'Shadows', icon: ICONS.shadows, dotColor: '#7F8694', dotColorForValue: (dv) => mixHex([82, 92, 112], [214, 220, 232], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'shadows' },
-  { key: 'colour', label: 'Colour', icon: ICONS.rgbVenn, dotColor: '#D67C6E', dotColorForValue: (dv) => mixHex([116, 118, 124], [232, 118, 102], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, tickStep: 2, signed: true, minorTicks: 1, editField: 'saturation' },
+  { key: 'light', label: 'Light', icon: ICONS.sunSm, dotColor: '#E8E3D8', dotColorForValue: (dv) => mixHex([112, 115, 124], [244, 238, 224], (dv + 100) / 200), min: -2, max: 2, step: 0.02, defaultValue: 0, displayScale: 0.02, tickStep: 20, signed: true, minorTicks: 1, editField: 'exposure' },
+  { key: 'contrast', label: 'Contrast', icon: ICONS.contrast, dotColor: '#B9BCC4', dotColorForValue: (dv) => mixHex([96, 102, 114], [234, 236, 242], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'contrast' },
+  { key: 'warmth', label: 'Warmth', icon: ICONS.warmth, dotColor: '#E09A58', dotColorForValue: (dv) => (dv < 0 ? mixHex([200, 204, 212], [92, 168, 246], -dv / 100) : mixHex([200, 204, 212], [242, 138, 56], dv / 100)), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'temperature' },
+  { key: 'highlights', label: 'Highlights', icon: ICONS.highlights, dotColor: '#EAE6DC', dotColorForValue: (dv) => mixHex([114, 116, 124], [248, 243, 230], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'highlights' },
+  { key: 'shadows', label: 'Shadows', icon: ICONS.shadows, dotColor: '#7F8694', dotColorForValue: (dv) => mixHex([82, 92, 112], [214, 220, 232], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'shadows' },
+  { key: 'colour', label: 'Colour', icon: ICONS.rgbVenn, dotColor: '#D67C6E', dotColorForValue: (dv) => mixHex([116, 118, 124], [232, 118, 102], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, tickStep: 20, signed: true, minorTicks: 1, editField: 'saturation' },
 ];
 
 const TONE_EXTRA = [
-  { key: 'whites' as const, label: 'Whites', icon: ICONS.highlights, dotColor: '#F2F1EC', dotColorForValue: (dv: number) => mixHex([118, 120, 126], [248, 247, 242], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'blacks' as const, label: 'Blacks', icon: ICONS.shadows, dotColor: '#6E7480', dotColorForValue: (dv: number) => mixHex([72, 78, 92], [202, 206, 214], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'tint' as const, label: 'Tint', icon: ICONS.droplet, dotColor: '#C98BB8', dotColorForValue: (dv: number) => (dv < 0 ? mixHex([200, 204, 212], [84, 198, 140], -dv / 10) : mixHex([200, 204, 212], [224, 108, 190], dv / 10)), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'vibrance' as const, label: 'Vibrance', icon: ICONS.sparkle, dotColor: '#6AB8D4', dotColorForValue: (dv: number) => mixHex([116, 122, 130], [92, 188, 224], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
-  { key: 'skinTone' as const, label: 'Skin', icon: ICONS.sunSm, dotColor: '#D9A07E', dotColorForValue: (dv: number) => mixHex([132, 122, 116], [226, 160, 120], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10 },
+  { key: 'whites' as const, label: 'Whites', icon: ICONS.highlights, dotColor: '#F2F1EC', dotColorForValue: (dv: number) => mixHex([118, 120, 126], [248, 247, 242], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1 },
+  { key: 'blacks' as const, label: 'Blacks', icon: ICONS.shadows, dotColor: '#6E7480', dotColorForValue: (dv: number) => mixHex([72, 78, 92], [202, 206, 214], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1 },
+  { key: 'tint' as const, label: 'Tint', icon: ICONS.droplet, dotColor: '#C98BB8', dotColorForValue: (dv: number) => (dv < 0 ? mixHex([200, 204, 212], [84, 198, 140], -dv / 100) : mixHex([200, 204, 212], [224, 108, 190], dv / 100)), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1 },
+  { key: 'vibrance' as const, label: 'Vibrance', icon: ICONS.sparkle, dotColor: '#6AB8D4', dotColorForValue: (dv: number) => mixHex([116, 122, 130], [92, 188, 224], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1 },
+  { key: 'skinTone' as const, label: 'Skin', icon: ICONS.sunSm, dotColor: '#D9A07E', dotColorForValue: (dv: number) => mixHex([132, 122, 116], [226, 160, 120], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1 },
 ];
 
 const DETAIL_EXTRA = [
-  { key: 'clarity' as const, label: 'Clarity', icon: ICONS.contrast, dotColor: '#C4C8D0', dotColorForValue: (dv: number) => mixHex([100, 104, 112], [228, 232, 238], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: true },
-  { key: 'dehaze' as const, label: 'Dehaze', icon: ICONS.fade, dotColor: '#8CA4C2', dotColorForValue: (dv: number) => mixHex([112, 124, 142], [202, 214, 232], (dv + 10) / 20), min: -100, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: true },
-  { key: 'sharpen' as const, label: 'Sharpen', icon: ICONS.highlights, dotColor: '#E4E5EA', dotColorForValue: (dv: number) => mixHex([108, 112, 120], [240, 241, 245], dv / 10), min: 0, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: false },
-  { key: 'denoise' as const, label: 'Denoise', icon: ICONS.grain, dotColor: '#989FA8', dotColorForValue: (dv: number) => mixHex([96, 100, 108], [210, 214, 222], dv / 10), min: 0, max: 100, step: 2, defaultValue: 0, displayScale: 10, signed: false },
+  { key: 'clarity' as const, label: 'Clarity', icon: ICONS.contrast, dotColor: '#C4C8D0', dotColorForValue: (dv: number) => mixHex([100, 104, 112], [228, 232, 238], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, signed: true },
+  { key: 'dehaze' as const, label: 'Dehaze', icon: ICONS.fade, dotColor: '#8CA4C2', dotColorForValue: (dv: number) => mixHex([112, 124, 142], [202, 214, 232], (dv + 100) / 200), min: -100, max: 100, step: 1, defaultValue: 0, displayScale: 1, signed: true },
+  { key: 'sharpen' as const, label: 'Sharpen', icon: ICONS.highlights, dotColor: '#E4E5EA', dotColorForValue: (dv: number) => mixHex([108, 112, 120], [240, 241, 245], dv / 100), min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 1, signed: false },
+  { key: 'denoise' as const, label: 'Denoise', icon: ICONS.grain, dotColor: '#989FA8', dotColorForValue: (dv: number) => mixHex([96, 100, 108], [210, 214, 222], dv / 100), min: 0, max: 100, step: 1, defaultValue: 0, displayScale: 1, signed: false },
 ];
 
 export function createCircularRadialMask(
@@ -109,7 +109,7 @@ export function createCircularRadialMask(
 export function formatSpotPillLabel(mask: MaskLayer | undefined, activeKey: FixDrumKey): string {
   const spec = FIX_DRUMS.find((d) => d.key === activeKey) ?? FIX_DRUMS[0];
   const val = mask ? Number(mask[spec.editField] ?? 0) : 0;
-  return `${spec.label} ${fmtTenths(val, spec.displayScale, true)}`;
+  return `${spec.label} ${fmtDialValue(val, spec.displayScale, true)}`;
 }
 
 export function isWholeFixModified(e: EditState): boolean {
@@ -523,7 +523,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         tickStep: spec.tickStep,
         signed: spec.signed,
         minorTicks: spec.minorTicks,
-        majorPx: useHorizontal ? 34 : 19,
+        majorPx: useHorizontal ? 36 : 19,
         allowHorizontalScroll: !isSpot && !useHorizontal,
         onFocus: () => {
           const spotNow = cb.getState().mode === 'spot';
@@ -549,7 +549,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         },
         onCommit: (val: number) => {
           const spotNow = cb.getState().mode === 'spot';
-          const disp = fmtTenths(val, spec.displayScale, true);
+          const disp = fmtDialValue(val, spec.displayScale, true);
           if (spotNow) {
             const curMask = getSelectedMask();
             if (!curMask) return;
@@ -606,10 +606,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         defaultValue: spec.defaultValue,
         value: Number(edits[spec.key]),
         displayScale: spec.displayScale,
-        tickStep: 2,
+        tickStep: 20,
         signed: true,
         minorTicks: 1,
-        majorPx: useHorizontal ? 34 : 17,
+        majorPx: useHorizontal ? 36 : 17,
         allowHorizontalScroll: !useHorizontal,
         onInput: (val: number) => {
           cb.onPatch({ [spec.key]: val } as Partial<EditState>);
@@ -619,7 +619,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         onCommit: (val: number) => {
           cb.onPatch(
             { [spec.key]: val } as Partial<EditState>,
-            `${spec.label} ${fmtTenths(val, 10, true)}`,
+            `${spec.label} ${fmtDialValue(val, 1, true)}`,
           );
           syncHeader();
         },
@@ -667,7 +667,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
           defaultValue: spec.defaultValue,
           value: Number(edits[spec.key]),
           displayScale: spec.displayScale,
-          tickStep: 2,
+          tickStep: 20,
           signed: spec.signed,
           minorTicks: 1,
           majorPx: 17,
@@ -678,7 +678,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
           onCommit: (val) => {
             cb.onPatch(
               { [spec.key]: val } as Partial<EditState>,
-              `${spec.label} ${fmtTenths(val, 10, spec.signed)}`,
+              `${spec.label} ${fmtDialValue(val, 1, spec.signed)}`,
             );
             syncHeader();
           },
@@ -817,10 +817,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       step: 1,
       defaultValue: 60,
       value: cur.feather,
-      displayScale: 10,
-      tickStep: 2,
+      displayScale: 1,
+      tickStep: 20,
       minorTicks: 1,
-      majorPx: 36,
+      majorPx: 38,
       signed: false,
       format: (v) => String(Math.round(v)),
       onInput: (val) => {
@@ -853,10 +853,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         step: 1,
         defaultValue: 40,
         value: cur.brushSize,
-        displayScale: 10,
-        tickStep: 2,
+        displayScale: 1,
+        tickStep: 20,
         minorTicks: 1,
-        majorPx: 36,
+        majorPx: 38,
         signed: false,
         format: (v) => String(Math.round(v)),
         onInput: (val) => {
@@ -896,20 +896,20 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       xAxis: {
         min: -100,
         max: 100,
-        step: 2,
+        step: 1,
         defaultValue: 0,
         value: tempVal,
-        displayScale: 10,
+        displayScale: 1,
         negLabel: 'Cooler',
         posLabel: 'Warmer',
       },
       yAxis: {
         min: -2,
         max: 2,
-        step: 0.04,
+        step: 0.02,
         defaultValue: 0,
         value: expVal,
-        displayScale: 0.2,
+        displayScale: 0.02,
         negLabel: 'Darker',
         posLabel: 'Brighter',
       },
@@ -933,8 +933,8 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       },
       onCommit: (nextTemp, nextExp) => {
         const spotNow = cb.getState().mode === 'spot';
-        const expDisp = fmtTenths(nextExp, 0.2, true);
-        const tempDisp = fmtTenths(nextTemp, 10, true);
+        const expDisp = fmtDialValue(nextExp, 0.02, true);
+        const tempDisp = fmtDialValue(nextTemp, 1, true);
         if (spotNow) {
           const curMask = getSelectedMask();
           if (!curMask) return;

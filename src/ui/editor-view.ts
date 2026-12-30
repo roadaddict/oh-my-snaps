@@ -423,7 +423,7 @@ export function mountEditorView(
     },
     onStrengthCommit: (look: FilmLook, val: number) => {
       workingEdits = { ...workingEdits, lookStrength: val };
-      commitEdits(`${look.shortName} ${(val / 10).toFixed(1)}`, workingEdits);
+      commitEdits(`${look.shortName} ${Math.round(val)}`, workingEdits);
       desktopLooksHandle?.syncSelection();
       mobileLooksHandle?.syncSelection();
     },
@@ -434,7 +434,7 @@ export function mountEditorView(
     },
     onDreamyCommit: (val: number) => {
       workingEdits = { ...workingEdits, halation: Math.round(val), bloom: Math.round(val * 0.65) };
-      commitEdits(`Dreamy ${(val / 10).toFixed(1)}`, workingEdits);
+      commitEdits(`Dreamy ${Math.round(val)}`, workingEdits);
       effectsHandle?.syncValues();
       desktopLooksHandle?.syncSelection();
       mobileLooksHandle?.syncSelection();
@@ -446,7 +446,7 @@ export function mountEditorView(
         halation: Math.round(dreamy),
         bloom: Math.round(dreamy * 0.65),
       };
-      commitEdits(`${look.shortName} ${(strength / 10).toFixed(1)}`, workingEdits);
+      commitEdits(`${look.shortName} ${Math.round(strength)}`, workingEdits);
       effectsHandle?.syncValues();
       desktopLooksHandle?.syncSelection();
       mobileLooksHandle?.syncSelection();

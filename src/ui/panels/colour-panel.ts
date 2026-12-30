@@ -15,7 +15,7 @@ import {
 } from '../../engine/edit-math.ts';
 import type { ColorWheels, EditState, HslChannelId, HslChannelValue } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createHorizontalWheel, fmtTenths, type TactileDialHandle } from '../tactile-dial.ts';
+import { createHorizontalWheel, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, type TactilePadHandle } from '../tactile-pad.ts';
 import { createWheelsPanel, type WheelsPanelHandle } from './wheels-panel.ts';
 
@@ -61,9 +61,9 @@ export function formatColourSampleLabel(
   param: ColourParamKey,
 ): string {
   const ch = edits.hsl[band];
-  if (param === 'sat') return `Richness ${fmtTenths(ch.saturation, 10, true)}`;
-  if (param === 'lum') return `Brightness ${fmtTenths(ch.luminance, 10, true)}`;
-  return `Hue ${fmtTenths(ch.hue, 5, true)}`;
+  if (param === 'sat') return `Richness ${fmtDialValue(ch.saturation, 1, true)}`;
+  if (param === 'lum') return `Brightness ${fmtDialValue(ch.luminance, 1, true)}`;
+  return `Hue ${fmtDialValue(ch.hue, 0.5, true)}`;
 }
 
 export function isColourModified(e: EditState): boolean {
@@ -438,13 +438,13 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       dotColor: activeHex,
       min: -100,
       max: 100,
-      step: 2,
+      step: 1,
       defaultValue: 0,
       value: ch.saturation,
-      displayScale: 10,
-      tickStep: 2,
+      displayScale: 1,
+      tickStep: 20,
       minorTicks: 1,
-      majorPx: 36,
+      majorPx: 38,
       signed: true,
       onFocus: () => {
         activeParam = 'sat';
@@ -462,7 +462,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       onCommit: (val) => {
         activeParam = 'sat';
         cb.onActiveChange(activeBand, activeParam);
-        updateChannel({ saturation: val }, false, `${channelSpec(activeBand).label} Richness ${fmtTenths(val, 10, true)}`);
+        updateChannel({ saturation: val }, false, `${channelSpec(activeBand).label} Richness ${fmtDialValue(val, 1, true)}`);
         syncGraph();
       },
     });
@@ -473,13 +473,13 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       dotColor: activeHex,
       min: -100,
       max: 100,
-      step: 2,
+      step: 1,
       defaultValue: 0,
       value: ch.luminance,
-      displayScale: 10,
-      tickStep: 2,
+      displayScale: 1,
+      tickStep: 20,
       minorTicks: 1,
-      majorPx: 36,
+      majorPx: 38,
       signed: true,
       onFocus: () => {
         activeParam = 'lum';
@@ -497,7 +497,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       onCommit: (val) => {
         activeParam = 'lum';
         cb.onActiveChange(activeBand, activeParam);
-        updateChannel({ luminance: val }, false, `${channelSpec(activeBand).label} Brightness ${fmtTenths(val, 10, true)}`);
+        updateChannel({ luminance: val }, false, `${channelSpec(activeBand).label} Brightness ${fmtDialValue(val, 1, true)}`);
         syncGraph();
       },
     });
@@ -508,13 +508,13 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       dotColor: activeHex,
       min: -50,
       max: 50,
-      step: 1,
+      step: 0.5,
       defaultValue: 0,
       value: ch.hue,
-      displayScale: 5,
-      tickStep: 2,
+      displayScale: 0.5,
+      tickStep: 20,
       minorTicks: 1,
-      majorPx: 36,
+      majorPx: 38,
       signed: true,
       onFocus: () => {
         activeParam = 'hue';
@@ -532,7 +532,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       onCommit: (val) => {
         activeParam = 'hue';
         cb.onActiveChange(activeBand, activeParam);
-        updateChannel({ hue: val }, false, `${channelSpec(activeBand).label} Hue ${fmtTenths(val, 5, true)}`);
+        updateChannel({ hue: val }, false, `${channelSpec(activeBand).label} Hue ${fmtDialValue(val, 0.5, true)}`);
         syncGraph();
       },
     });
@@ -558,13 +558,13 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       step: 1,
       defaultValue: spec.defaultRange,
       value: cb.getEdits().hsl[activeBand].range ?? spec.defaultRange,
-      displayScale: 10,
-      tickStep: 1,
+      displayScale: 1,
+      tickStep: 10,
       minorTicks: 0,
-      majorPx: 36,
+      majorPx: 38,
       signed: false,
       format: (v) => `${Math.round(v)}°`,
-      formatTick: (dv) => `${Math.round(dv * 10)}°`,
+      formatTick: (dv) => `${Math.round(dv)}°`,
       onInput: (val) => {
         updateChannel({ range: val }, true);
         syncGraph();
@@ -587,20 +587,20 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       xAxis: {
         min: -100,
         max: 100,
-        step: 2,
+        step: 1,
         defaultValue: 0,
         value: ch.saturation,
-        displayScale: 10,
+        displayScale: 1,
         negLabel: 'Quieter',
         posLabel: 'Richer',
       },
       yAxis: {
         min: -100,
         max: 100,
-        step: 2,
+        step: 1,
         defaultValue: 0,
         value: ch.luminance,
-        displayScale: 10,
+        displayScale: 1,
         negLabel: 'Deeper',
         posLabel: 'Lighter',
       },
@@ -614,7 +614,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
         updateChannel(
           { saturation: sat, luminance: lum },
           false,
-          `${channelSpec(activeBand).label} ${fmtTenths(sat, 10, true)} / ${fmtTenths(lum, 10, true)}`,
+          `${channelSpec(activeBand).label} ${fmtDialValue(sat, 1, true)} / ${fmtDialValue(lum, 1, true)}`,
         );
         syncGraph();
       },

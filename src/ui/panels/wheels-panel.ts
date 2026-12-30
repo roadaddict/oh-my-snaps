@@ -1,7 +1,7 @@
 import { clamp, createDefaultWheels, isWheelsModified } from '../../engine/edit-math.ts';
 import type { ColorWheels, EditState } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { createHorizontalWheel, fmtTenths } from '../tactile-dial.ts';
+import { createHorizontalWheel, fmtDialValue } from '../tactile-dial.ts';
 
 type Zone = 'lift' | 'gamma' | 'gain';
 
@@ -92,15 +92,15 @@ export function createWheelsPanel(
     icon: ICONS.sunSm,
     min: -50,
     max: 50,
-    step: 1,
+    step: 0.5,
     defaultValue: 0,
     value: getEdits().wheels[zone].luma,
-    displayScale: 5,
-    tickStep: 5,
+    displayScale: 0.5,
+    tickStep: 50,
     minorTicks: 1,
     majorPx: 28,
     signed: true,
-    format: (v) => fmtTenths(v, 5, true),
+    format: (v) => fmtDialValue(v, 0.5, true),
     onInput: (val) => {
       const w = getEdits().wheels;
       onWheelsChange({ ...w, [zone]: { ...w[zone], luma: val } });

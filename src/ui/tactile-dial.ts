@@ -49,6 +49,143 @@ export function fmtTenths(val: number, displayScale = 10, signed = true): string
   return `${signed && rounded > 0 ? '+' : ''}${rounded.toFixed(1)}`;
 }
 
+export function fmtDialValue(val: number, displayScale = 1, signed = true): string {
+  const rounded = Math.round(val / displayScale);
+  if (rounded === 0) return '0';
+  return `${signed && rounded > 0 ? '+' : ''}${rounded}`;
+}
+
+export function parseDialInput(
+  raw: string,
+  opts: { min: number; max: number; step: number; displayScale: number },
+): number | null {
+  const cleaned = raw
+    .trim()
+    .replace(/\s*(?:ev|°|×|x|%)\s*$/i, '')
+    .replace(/,/g, '.');
+  if (!/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(cleaned)) return null;
+  const parsed = Number(cleaned);
+  if (!Number.isFinite(parsed)) return null;
+  return snapValue(parsed * opts.displayScale, opts.min, opts.max, opts.step);
+}
+
+function canEditDialDirectly(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches
+  );
+}
+
+function attachDirectEdit(
+  valEl: HTMLElement,
+  rootEl: HTMLElement,
+  getCfg: () => TactileDialConfig,
+  getScale: () => number,
+  getValue: () => number,
+  getFormatted: (v: number) => string,
+  applyValue: (next: number, commit: boolean) => void,
+): void {
+  const syncTitle = () => {
+    if (canEditDialDirectly()) valEl.title = 'Click to enter value';
+    else valEl.removeAttribute('title');
+  };
+  syncTitle();
+
+  valEl.addEventListener('pointerdown', (e) => {
+    if (canEditDialDirectly()) e.stopPropagation();
+  });
+
+  valEl.addEventListener('click', (e) => {
+    if (!canEditDialDirectly()) return;
+    e.stopPropagation();
+    if (rootEl.classList.contains('is-editing')) return;
+    const cfg = getCfg();
+    const scale = getScale();
+    const startVal = getValue();
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.inputMode = 'decimal';
+    input.className = 'oms-dial-input tabular-nums';
+    input.setAttribute('aria-label', `Enter ${cfg.label} value`);
+    input.value = getFormatted(startVal)
+      .replace(/^\+/, '')
+      .replace(/\s*(?:ev|°|×|x|%)\s*$/i, '');
+
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      input.remove();
+      valEl.hidden = false;
+      rootEl.classList.remove('is-editing');
+    };
+
+    const commitCurrent = () => {
+      if (closed) return;
+      const curCfg = getCfg();
+      const parsed = parseDialInput(input.value, {
+        min: curCfg.min,
+        max: curCfg.max,
+        step: curCfg.step,
+        displayScale: getScale(),
+      });
+      close();
+      if (parsed !== null && (Math.abs(parsed - startVal) >= 1e-5 || Math.abs(parsed - getValue()) >= 1e-5)) {
+        applyValue(parsed, true);
+      }
+    };
+
+    input.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    input.addEventListener('click', (ev) => ev.stopPropagation());
+    input.addEventListener('keydown', (ev) => {
+      ev.stopPropagation();
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        commitCurrent();
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        if (Math.abs(getValue() - startVal) >= 1e-5) applyValue(startVal, false);
+        close();
+      } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        const curCfg = getCfg();
+        const mult = ev.shiftKey ? 5 : 1;
+        const dir = ev.key === 'ArrowUp' ? 1 : -1;
+        const next = snapValue(getValue() + dir * curCfg.step * mult, curCfg.min, curCfg.max, curCfg.step);
+        applyValue(next, false);
+        input.value = getFormatted(next)
+          .replace(/^\+/, '')
+          .replace(/\s*(?:ev|°|×|x|%)\s*$/i, '');
+        input.select();
+      }
+    });
+    input.addEventListener('blur', () => {
+      if (closed) return;
+      const curCfg = getCfg();
+      const parsed = parseDialInput(input.value, {
+        min: curCfg.min,
+        max: curCfg.max,
+        step: curCfg.step,
+        displayScale: scale,
+      });
+      close();
+      if (parsed !== null && Math.abs(parsed - startVal) >= 1e-5) {
+        applyValue(parsed, true);
+      } else if (parsed !== null && Math.abs(parsed - getValue()) >= 1e-5) {
+        applyValue(parsed, true);
+      }
+    });
+
+    rootEl.classList.add('is-editing');
+    valEl.hidden = true;
+    valEl.insertAdjacentElement('afterend', input);
+    input.focus();
+    input.select();
+  });
+}
+
 function snapValue(raw: number, min: number, max: number, step: number): number {
   const s = Math.max(1e-5, step);
   const clamped = clamp(raw, min, max);
@@ -193,18 +330,18 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   el.append(head, shell, lblEl);
 
   let majorPx = cfg.majorPx ?? 19;
-  let dispScale = cfg.displayScale ?? 10;
-  let tickStep = cfg.tickStep ?? 2;
+  let dispScale = cfg.displayScale ?? 1;
+  let tickStep = cfg.tickStep ?? 20;
   let dMin = cfg.min / dispScale;
   let dMax = cfg.max / dispScale;
   let tickRefs: { yFromMax: number; el: HTMLElement; dot: HTMLElement; num: HTMLElement }[] = [];
 
   const formatReadout = (v: number) =>
-    cfg.format ? cfg.format(v) : fmtTenths(v, dispScale, cfg.signed ?? true);
+    cfg.format ? cfg.format(v) : fmtDialValue(v, dispScale, cfg.signed ?? true);
 
   const buildRuler = () => {
-    dispScale = cfg.displayScale ?? 10;
-    tickStep = cfg.tickStep ?? 2;
+    dispScale = cfg.displayScale ?? 1;
+    tickStep = cfg.tickStep ?? 20;
     majorPx = cfg.majorPx ?? 19;
     dMin = cfg.min / dispScale;
     dMax = cfg.max / dispScale;
@@ -450,6 +587,25 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
 
   track.addEventListener('focus', () => cfg.onFocus?.());
 
+  attachDirectEdit(
+    valEl,
+    el,
+    () => cfg,
+    () => dispScale,
+    () => value,
+    formatReadout,
+    (next, commit) => {
+      cfg.onFocus?.();
+      const target = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue) ?? cfg.defaultValue;
+      if (Math.abs(next - target) <= Math.max(cfg.step * 0.25, 1e-5)) hapticDetent();
+      else hapticTick();
+      value = next;
+      syncVisual();
+      cfg.onInput(value);
+      if (commit) cfg.onCommit?.(value);
+    },
+  );
+
   buildRuler();
   syncVisual();
 
@@ -548,19 +704,19 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   el.append(meta, hit, endWrap);
 
   let majorPx = cfg.majorPx ?? 36;
-  let dispScale = cfg.displayScale ?? 10;
-  let tickStep = cfg.tickStep ?? 2;
+  let dispScale = cfg.displayScale ?? 1;
+  let tickStep = cfg.tickStep ?? 20;
   let dMin = cfg.min / dispScale;
   let dMax = cfg.max / dispScale;
   let numRefs: { xFromMin: number; el: HTMLElement }[] = [];
   let dotRefs: { xFromMin: number; el: HTMLElement }[] = [];
 
   const formatReadout = (v: number) =>
-    cfg.format ? cfg.format(v) : fmtTenths(v, dispScale, cfg.signed ?? true);
+    cfg.format ? cfg.format(v) : fmtDialValue(v, dispScale, cfg.signed ?? true);
 
   const buildRuler = () => {
-    dispScale = cfg.displayScale ?? 10;
-    tickStep = cfg.tickStep ?? 2;
+    dispScale = cfg.displayScale ?? 1;
+    tickStep = cfg.tickStep ?? 20;
     majorPx = cfg.majorPx ?? 36;
     dMin = cfg.min / dispScale;
     dMax = cfg.max / dispScale;
@@ -771,6 +927,25 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   });
 
   track.addEventListener('focus', () => cfg.onFocus?.());
+
+  attachDirectEdit(
+    valEl,
+    el,
+    () => cfg,
+    () => dispScale,
+    () => value,
+    formatReadout,
+    (next, commit) => {
+      cfg.onFocus?.();
+      const target = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue) ?? cfg.defaultValue;
+      if (Math.abs(next - target) <= Math.max(cfg.step * 0.25, 1e-5)) hapticDetent();
+      else hapticTick();
+      value = next;
+      syncVisual();
+      cfg.onInput(value);
+      if (commit) cfg.onCommit?.(value);
+    },
+  );
 
   buildRuler();
   syncVisual();

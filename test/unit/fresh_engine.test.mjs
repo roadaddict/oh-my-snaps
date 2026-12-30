@@ -42,7 +42,7 @@ import { CORE_LOOKS, filterLooks, ORIGINAL_LOOK } from '../../src/engine/looks-c
 import { applyRecipeToThumbPixels, parseCubeLut, parseXmpPreset, sampleLut33 } from '../../src/engine/lut-store.ts';
 import { isSupportedPhotoFile, sniffHeifContainer } from '../../src/engine/decoder.ts';
 import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
-import { createZeroDetent, resolveZeroSnapTarget } from '../../src/ui/tactile-dial.ts';
+import { createZeroDetent, fmtDialValue, parseDialInput, resolveZeroSnapTarget } from '../../src/ui/tactile-dial.ts';
 
 test('All category strictly excludes Dehancer film stocks and includes full 135-look catalog', () => {
   assert.equal(CORE_LOOKS.length, 135, `Expected 135 calibrated original looks, got ${CORE_LOOKS.length}`);
@@ -777,6 +777,36 @@ test('resolveZeroSnapTarget and createZeroDetent provide magnetic zero-snap with
   fast.begin(10, 100);
   assert.deepEqual(fast.move(70, 10, 1), { value: 0, atDetent: true });
 });
+
+test('fmtDialValue and parseDialInput format 0..100 integers and parse exact desktop entries', () => {
+  // Formatting
+  assert.equal(fmtDialValue(0, 1, true), '0');
+  assert.equal(fmtDialValue(42, 1, true), '+42');
+  assert.equal(fmtDialValue(-100, 1, true), '-100');
+  assert.equal(fmtDialValue(85, 1, false), '85');
+  assert.equal(fmtDialValue(0.5, 0.02, true), '+25');
+  assert.equal(fmtDialValue(-0.74, 0.02, true), '-37');
+  assert.equal(fmtDialValue(-0.004, 0.02, true), '0');
+
+  // Parsing standard integer and scaled dials
+  assert.equal(parseDialInput('25', { min: -2, max: 2, step: 0.02, displayScale: 0.02 }), 0.5);
+  assert.equal(parseDialInput('-37', { min: -100, max: 100, step: 1, displayScale: 1 }), -37);
+  assert.equal(parseDialInput('+100', { min: -100, max: 100, step: 1, displayScale: 1 }), 100);
+  assert.equal(parseDialInput('85%', { min: 0, max: 100, step: 1, displayScale: 1 }), 85);
+
+  // Comma decimal separator and unit stripping for physical-unit dials
+  assert.equal(parseDialInput('1,5', { min: -2, max: 2, step: 0.1, displayScale: 1 }), 1.5);
+  assert.equal(parseDialInput('-1,6°', { min: -20, max: 20, step: 0.1, displayScale: 1 }), -1.6);
+  assert.equal(parseDialInput('32°', { min: 14, max: 60, step: 1, displayScale: 1 }), 32);
+  assert.equal(parseDialInput('2.2×', { min: 1, max: 3, step: 0.1, displayScale: 1 }), 2.2);
+
+  // Clamping & invalid rejection
+  assert.equal(parseDialInput('999', { min: -100, max: 100, step: 1, displayScale: 1 }), 100);
+  assert.equal(parseDialInput('-999', { min: -2, max: 2, step: 0.02, displayScale: 0.02 }), -2);
+  assert.equal(parseDialInput('', { min: -100, max: 100, step: 1, displayScale: 1 }), null);
+  assert.equal(parseDialInput('abc', { min: -100, max: 100, step: 1, displayScale: 1 }), null);
+});
+
 
 
 
