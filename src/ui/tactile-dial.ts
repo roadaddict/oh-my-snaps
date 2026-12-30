@@ -1,5 +1,6 @@
 import { clamp } from '../engine/edit-math.ts';
 import { hapticDetent, hapticTick } from './haptics.ts';
+import { ICONS } from './icons.ts';
 
 export interface TactileDialConfig {
   label: string;
@@ -62,6 +63,74 @@ function setScrubbing(on: boolean): void {
 
 function isModified(val: number, def: number, step: number): boolean {
   return Math.abs(val - def) >= Math.max(step * 0.49, 0.001);
+}
+
+export function resolveZeroSnapTarget(min: number, max: number, _defaultValue = 0): number | null {
+  return min < 0 && max > 0 ? 0 : null;
+}
+
+export interface ZeroDetentOptions {
+  min: number;
+  max: number;
+  step: number;
+  defaultValue: number;
+  unitsPerPx: number;
+  holdPx: number;
+  breakoutPx: number;
+}
+
+export function createZeroDetent(opts: ZeroDetentOptions) {
+  let target: number | null = resolveZeroSnapTarget(opts.min, opts.max, opts.defaultValue);
+  let detentActive = false;
+  let detentAnchor = 0;
+  let detentWidth = opts.breakoutPx;
+  let anchorVal = opts.defaultValue;
+  let anchorCoord = 0;
+
+  return {
+    begin(startVal: number, startCoord: number) {
+      target = resolveZeroSnapTarget(opts.min, opts.max, opts.defaultValue);
+      anchorVal = startVal;
+      anchorCoord = startCoord;
+      if (target !== null && Math.abs(startVal - target) <= Math.max(opts.step * 0.25, 1e-5)) {
+        detentActive = true;
+        detentAnchor = startCoord;
+        detentWidth = opts.breakoutPx;
+      } else {
+        detentActive = false;
+      }
+    },
+    move(coord: number, currentVal: number, sign: 1 | -1): { value: number; atDetent: boolean } {
+      if (target === null) {
+        const raw = anchorVal + sign * (coord - anchorCoord) * opts.unitsPerPx;
+        return { value: snapValue(raw, opts.min, opts.max, opts.step), atDetent: false };
+      }
+
+      if (detentActive) {
+        const delta = coord - detentAnchor;
+        if (Math.abs(delta) <= detentWidth) {
+          return { value: target, atDetent: true };
+        }
+        detentActive = false;
+        anchorVal = target;
+        anchorCoord = detentAnchor + Math.sign(delta) * detentWidth;
+        const raw = anchorVal + sign * (coord - anchorCoord) * opts.unitsPerPx;
+        return { value: snapValue(raw, opts.min, opts.max, opts.step), atDetent: false };
+      }
+
+      const raw = anchorVal + sign * (coord - anchorCoord) * opts.unitsPerPx;
+      const prevSide = Math.sign(currentVal - target);
+      const rawSide = Math.sign(raw - target);
+      const approachUnits = opts.step * 0.6;
+      if (prevSide !== 0 && (rawSide !== prevSide || Math.abs(raw - target) <= approachUnits)) {
+        detentActive = true;
+        detentAnchor = coord;
+        detentWidth = opts.holdPx;
+        return { value: target, atDetent: true };
+      }
+      return { value: snapValue(raw, opts.min, opts.max, opts.step), atDetent: false };
+    },
+  };
 }
 
 /**
@@ -209,10 +278,23 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   let scrollEl: HTMLElement | null = null;
   let changed = false;
   let lastTapTs = 0;
+  let zeroDetent: ReturnType<typeof createZeroDetent> | null = null;
 
-  const beginVerticalDrag = (pointerId: number) => {
+  const beginVerticalDrag = (pointerId: number, coordY: number, breakoutPx = 4) => {
     dragging = true;
+    const unitsPerPx = ((tickStep * dispScale) / majorPx) * 0.72;
+    zeroDetent = createZeroDetent({
+      min: cfg.min,
+      max: cfg.max,
+      step: cfg.step,
+      defaultValue: cfg.defaultValue,
+      unitsPerPx,
+      holdPx: 12,
+      breakoutPx,
+    });
+    zeroDetent.begin(value, coordY);
     el.classList.add('is-dragging');
+    el.classList.toggle('is-zero-snapped', resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue) !== null && Math.abs(value - (resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue) ?? value)) <= 1e-5);
     setScrubbing(true);
     cfg.onFocus?.();
     try {
@@ -243,7 +325,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
 
     if (!cfg.allowHorizontalScroll) {
       axis = 'v';
-      beginVerticalDrag(e.pointerId);
+      beginVerticalDrag(e.pointerId, startY, 4);
       e.preventDefault();
       return;
     }
@@ -268,7 +350,7 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
         axis = 'h';
       } else {
         axis = 'v';
-        beginVerticalDrag(e.pointerId);
+        beginVerticalDrag(e.pointerId, e.clientY, 0);
       }
     }
 
@@ -279,14 +361,15 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
       return;
     }
 
-    if (!dragging) return;
+    if (!dragging || !zeroDetent) return;
     // Physical drum motion: higher numbers sit at top, so dragging DOWN (positive dy) rolls the drum down and increases value.
-    const unitsPerPx = (tickStep * dispScale) / majorPx;
-    const raw = startVal + dy * unitsPerPx * 0.72;
-    const next = snapValue(raw, cfg.min, cfg.max, cfg.step);
+    const res = zeroDetent.move(e.clientY, value, 1);
+    const next = res.value;
+    el.classList.toggle('is-zero-snapped', res.atDetent);
     if (Math.abs(next - value) < 1e-5) return;
-    const prevSide = Math.sign(value - cfg.defaultValue);
-    const nextSide = Math.sign(next - cfg.defaultValue);
+    const snapTarget = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue) ?? cfg.defaultValue;
+    const prevSide = Math.sign(value - snapTarget);
+    const nextSide = Math.sign(next - snapTarget);
     if (prevSide !== 0 && nextSide === 0) hapticDetent();
     else hapticTick();
     value = next;
@@ -303,8 +386,9 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
     dragging = false;
     axis = 'none';
     changed = false;
+    zeroDetent = null;
     if (wasDragging) {
-      el.classList.remove('is-dragging');
+      el.classList.remove('is-dragging', 'is-zero-snapped');
       setScrubbing(false);
       if (wasChanged) cfg.onCommit?.(value);
     }
@@ -323,10 +407,20 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
     cfg.onFocus?.();
     const dir = e.deltaY < 0 ? 1 : -1;
     const mult = e.shiftKey ? 5 : 1;
-    const next = snapValue(value + dir * cfg.step * mult, cfg.min, cfg.max, cfg.step);
+    const rawNext = snapValue(value + dir * cfg.step * mult, cfg.min, cfg.max, cfg.step);
+    const snapTarget = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue);
+    let next = rawNext;
+    if (
+      snapTarget !== null &&
+      Math.sign(value - snapTarget) !== 0 &&
+      Math.sign(rawNext - snapTarget) !== Math.sign(value - snapTarget) &&
+      Math.abs(rawNext - snapTarget) > 1e-5
+    ) {
+      next = snapTarget;
+    }
     if (Math.abs(next - value) < 1e-5) return;
-    const crossedZero =
-      Math.sign(value - cfg.defaultValue) !== 0 && Math.sign(next - cfg.defaultValue) === 0;
+    const targetRef = snapTarget ?? cfg.defaultValue;
+    const crossedZero = Math.sign(value - targetRef) !== 0 && Math.sign(next - targetRef) === 0;
     if (crossedZero) hapticDetent();
     else hapticTick();
     value = next;
@@ -435,10 +529,23 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   track.append(ruler, knurl, needle);
   hit.appendChild(track);
 
+  const endWrap = document.createElement('div');
+  endWrap.className = 'oms-hwheel-end';
+
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.className = 'oms-hwheel-reset';
+  resetBtn.setAttribute('aria-label', `Reset ${cfg.label}`);
+  resetBtn.innerHTML = ICONS.resetSmall;
+  resetBtn.disabled = true;
+  resetBtn.tabIndex = -1;
+  resetBtn.setAttribute('aria-hidden', 'true');
+
   const valEl = document.createElement('span');
   valEl.className = 'oms-hwheel-val tabular-nums';
 
-  el.append(meta, hit, valEl);
+  endWrap.append(resetBtn, valEl);
+  el.append(meta, hit, endWrap);
 
   let majorPx = cfg.majorPx ?? 36;
   let dispScale = cfg.displayScale ?? 10;
@@ -517,6 +624,9 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     valEl.textContent = formatReadout(value);
     const mod = isModified(value, cfg.defaultValue, cfg.step);
     el.classList.toggle('is-mod', mod);
+    resetBtn.disabled = !mod;
+    resetBtn.tabIndex = mod ? 0 : -1;
+    resetBtn.setAttribute('aria-hidden', String(!mod));
     track.setAttribute('aria-valuemin', String(cfg.min));
     track.setAttribute('aria-valuemax', String(cfg.max));
     track.setAttribute('aria-valuenow', String(value));
@@ -533,11 +643,18 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     cfg.onCommit?.(value);
   };
 
+  resetBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+  });
+  resetBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    emitReset();
+  });
+
   let dragging = false;
-  let startX = 0;
-  let startVal = value;
   let changed = false;
   let lastTapTs = 0;
+  let zeroDetent: ReturnType<typeof createZeroDetent> | null = null;
 
   hit.addEventListener('pointerdown', (e) => {
     cfg.onFocus?.();
@@ -551,24 +668,35 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     lastTapTs = now;
     dragging = true;
     changed = false;
-    startX = e.clientX;
-    startVal = value;
+    const unitsPerPx = ((tickStep * dispScale) / majorPx) * 0.9;
+    zeroDetent = createZeroDetent({
+      min: cfg.min,
+      max: cfg.max,
+      step: cfg.step,
+      defaultValue: cfg.defaultValue,
+      unitsPerPx,
+      holdPx: 14,
+      breakoutPx: 4,
+    });
+    zeroDetent.begin(value, e.clientX);
     hit.setPointerCapture(e.pointerId);
     el.classList.add('is-dragging');
+    const snapTarget = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue);
+    el.classList.toggle('is-zero-snapped', snapTarget !== null && Math.abs(value - snapTarget) <= 1e-5);
     setScrubbing(true);
     e.preventDefault();
   });
 
   hit.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const dx = e.clientX - startX;
+    if (!dragging || !zeroDetent) return;
     // Physical barrel motion: higher numbers sit to the right, so dragging LEFT (negative dx) rolls the wheel left and increases value.
-    const unitsPerPx = (tickStep * dispScale) / majorPx;
-    const raw = startVal - dx * unitsPerPx * 0.9;
-    const next = snapValue(raw, cfg.min, cfg.max, cfg.step);
+    const res = zeroDetent.move(e.clientX, value, -1);
+    const next = res.value;
+    el.classList.toggle('is-zero-snapped', res.atDetent);
     if (Math.abs(next - value) < 1e-5) return;
-    const prevSide = Math.sign(value - cfg.defaultValue);
-    const nextSide = Math.sign(next - cfg.defaultValue);
+    const snapTarget = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue) ?? cfg.defaultValue;
+    const prevSide = Math.sign(value - snapTarget);
+    const nextSide = Math.sign(next - snapTarget);
     if (prevSide !== 0 && nextSide === 0) hapticDetent();
     else hapticTick();
     value = next;
@@ -580,7 +708,8 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   const endDrag = () => {
     if (!dragging) return;
     dragging = false;
-    el.classList.remove('is-dragging');
+    zeroDetent = null;
+    el.classList.remove('is-dragging', 'is-zero-snapped');
     setScrubbing(false);
     if (changed) {
       changed = false;
@@ -600,10 +729,20 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     cfg.onFocus?.();
     const dir = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY) > 0 ? 1 : -1;
     const mult = e.shiftKey ? 5 : 1;
-    const next = snapValue(value + dir * cfg.step * mult, cfg.min, cfg.max, cfg.step);
+    const rawNext = snapValue(value + dir * cfg.step * mult, cfg.min, cfg.max, cfg.step);
+    const snapTarget = resolveZeroSnapTarget(cfg.min, cfg.max, cfg.defaultValue);
+    let next = rawNext;
+    if (
+      snapTarget !== null &&
+      Math.sign(value - snapTarget) !== 0 &&
+      Math.sign(rawNext - snapTarget) !== Math.sign(value - snapTarget) &&
+      Math.abs(rawNext - snapTarget) > 1e-5
+    ) {
+      next = snapTarget;
+    }
     if (Math.abs(next - value) < 1e-5) return;
-    const crossedZero =
-      Math.sign(value - cfg.defaultValue) !== 0 && Math.sign(next - cfg.defaultValue) === 0;
+    const targetRef = snapTarget ?? cfg.defaultValue;
+    const crossedZero = Math.sign(value - targetRef) !== 0 && Math.sign(next - targetRef) === 0;
     if (crossedZero) hapticDetent();
     else hapticTick();
     value = next;
@@ -651,6 +790,7 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
       if (patch.label !== undefined) {
         lblEl.textContent = cfg.label;
         track.setAttribute('aria-label', cfg.label);
+        resetBtn.setAttribute('aria-label', `Reset ${cfg.label}`);
       }
       if (patch.icon !== undefined) {
         icEl.innerHTML = cfg.icon ?? '';

@@ -370,15 +370,35 @@ async function run() {
     await mp.mouse.down();
     await mp.mouse.move(stageBoxSpot.x + stageBoxSpot.width * 0.5, stageBoxSpot.y + stageBoxSpot.height * 0.24, { steps: 6 });
     await mp.mouse.up();
-    await mp.waitForTimeout(220);
+    await mp.waitForTimeout(500);
 
     const beforeTop = await sampleCanvasPatch(mp, 0.5, 0.24);
     const beforeBot = await sampleCanvasPatch(mp, 0.5, 0.76);
+    const beforeTopLuma = meanLuma(beforeTop);
     await dragVerticalDrum(mp, '[data-fix-key="light"]', 60);
-    await mp.waitForTimeout(300);
+    await mp.waitForFunction((targetLuma) => {
+      const src = document.querySelector('.oms-stage-canvas');
+      if (!src || !src.width || !src.height) return false;
+      const tmp = document.createElement('canvas');
+      tmp.width = 16;
+      tmp.height = 16;
+      const ctx = tmp.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return false;
+      const sx = Math.max(0, Math.min(src.width - 16, Math.floor(src.width * 0.5) - 8));
+      const sy = Math.max(0, Math.min(src.height - 16, Math.floor(src.height * 0.24) - 8));
+      ctx.drawImage(src, sx, sy, 16, 16, 0, 0, 16, 16);
+      const px = ctx.getImageData(0, 0, 16, 16).data;
+      let s = 0;
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        s += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+        n += 1;
+      }
+      return (s / Math.max(1, n)) > targetLuma;
+    }, beforeTopLuma + 10, { polling: 750, timeout: 18000 });
     const afterTop = await sampleCanvasPatch(mp, 0.5, 0.24);
     const afterBot = await sampleCanvasPatch(mp, 0.5, 0.76);
-    const topLumaDelta = meanLuma(afterTop) - meanLuma(beforeTop);
+    const topLumaDelta = meanLuma(afterTop) - beforeTopLuma;
     const botLumaDelta = meanLuma(afterBot) - meanLuma(beforeBot);
     assert.ok(topLumaDelta > 10, `Spot at top (y=0.24) must brighten top patch, got delta=${topLumaDelta.toFixed(2)}`);
     assert.ok(Math.abs(botLumaDelta) < 4, `Spot at top (y=0.24) must NOT affect bottom mirror (y=0.76), got delta=${botLumaDelta.toFixed(2)}`);
@@ -796,14 +816,34 @@ async function run() {
         dockBottom: dockR.bottom,
       };
     });
-    assert.equal(dInfo.cols, 4, `Desktop Film grid must be 4 columns, got ${dInfo.cols}`);
+    assert.equal(dInfo.cols, 3, `Desktop Film grid must be 3 columns (+32% bigger cards), got ${dInfo.cols}`);
     assert.deepEqual(dInfo.visibleTabs, ['effects', 'fix', 'colour', 'crop'], `Unexpected desktop tabs: ${JSON.stringify(dInfo.visibleTabs)}`);
     assert.equal(dInfo.hwheels, 11, `Desktop Light Whole photo (>5 controls) must render 11 horizontal wheels, got ${dInfo.hwheels}`);
     assert.equal(dInfo.expandCount, 0, 'Desktop must not render [data-expand] buttons');
-    assert.ok(dInfo.filmShare <= 0.35, `Desktop Looks must occupy <= 35% of dock height, got ${(dInfo.filmShare * 100).toFixed(1)}%`);
-    assert.ok(dInfo.panelShare >= 0.50, `Desktop Settings should occupy >= 50% of dock height, got ${(dInfo.panelShare * 100).toFixed(1)}%`);
+    assert.ok(dInfo.filmShare >= 0.37 && dInfo.filmShare <= 0.43, `Desktop Looks must occupy ~40% of dock height, got ${(dInfo.filmShare * 100).toFixed(1)}%`);
+    assert.ok(dInfo.panelShare >= 0.42, `Desktop Settings should occupy >= 42% of dock height, got ${(dInfo.panelShare * 100).toFixed(1)}%`);
     assert.ok(dInfo.panelTop >= dInfo.filmBottom - 4 && dInfo.navTop >= dInfo.panelBottom - 4 && dInfo.dockBottom - dInfo.navBottom <= 20, `Desktop order must be Looks -> Settings -> Toolbar at bottom: ${JSON.stringify(dInfo)}`);
     await maybeShot(dp, 'revamp_desktop_fix_whole.png');
+
+    // Dynamic reset button on horizontal wheel: hidden/disabled at 0.0 -> enabled after drag -> resets to 0.0 on click
+    const lightReset = dp.locator('[data-fix-key="light"] .oms-hwheel-reset');
+    assert.equal(await lightReset.isDisabled(), true, 'Light reset button must be disabled at 0.0');
+    await dragHorizontalWheel(dp, '[data-fix-key="light"]', -48);
+    assert.equal(await lightReset.isDisabled(), false, 'Light reset button must enable once modified');
+    const lightResetOpacity = await lightReset.evaluate((el) => parseFloat(getComputedStyle(el).opacity));
+    assert.ok(lightResetOpacity > 0.8, `Modified Light reset button should be visible (opacity > 0.8), got ${lightResetOpacity}`);
+    await lightReset.click();
+    await dp.waitForTimeout(160);
+    assert.equal((await dp.locator('[data-fix-key="light"] .oms-hwheel-val').textContent())?.trim(), '0.0', 'Clicking dynamic reset must restore Light to 0.0');
+    assert.equal(await lightReset.isDisabled(), true, 'Light reset button must disable again after reset');
+
+    // Magnetic zero-snap: move Contrast positive, then drag right past zero into the hold cushion -> lands cleanly on 0.0
+    await dragHorizontalWheel(dp, '[data-fix-key="contrast"]', -48);
+    const conMidVal = (await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim() || '0.0';
+    assert.ok(Number(conMidVal) > 0, `Expected positive Contrast before zero-snap test, got ${conMidVal}`);
+    await dragHorizontalWheel(dp, '[data-fix-key="contrast"]', 56);
+    const conSnapped = (await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim();
+    assert.equal(conSnapped, '0.0', `Magnetic zero-snap must catch Contrast on 0.0, got ${conSnapped}`);
 
     await dp.click('[data-tab="effects"]');
     await dp.waitForSelector('.oms-effects-panel .oms-hwheel');

@@ -42,6 +42,7 @@ import { CORE_LOOKS, filterLooks, ORIGINAL_LOOK } from '../../src/engine/looks-c
 import { applyRecipeToThumbPixels, parseCubeLut, parseXmpPreset, sampleLut33 } from '../../src/engine/lut-store.ts';
 import { isSupportedPhotoFile, sniffHeifContainer } from '../../src/engine/decoder.ts';
 import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
+import { createZeroDetent, resolveZeroSnapTarget } from '../../src/ui/tactile-dial.ts';
 
 test('All category strictly excludes Dehancer film stocks and includes full 135-look catalog', () => {
   assert.equal(CORE_LOOKS.length, 135, `Expected 135 calibrated original looks, got ${CORE_LOOKS.length}`);
@@ -722,6 +723,61 @@ test('sniffHeifContainer detects ISO-BMFF HEIF/HEIC brands and isSupportedPhotoF
   assert.equal(isSupportedPhotoFile({ name: 'content_1234', type: '' }), true);
   assert.equal(isSupportedPhotoFile({ name: 'notes.txt', type: 'text/plain' }), false);
 });
+
+test('resolveZeroSnapTarget and createZeroDetent provide magnetic zero-snap without skipping fine values', () => {
+  assert.equal(resolveZeroSnapTarget(-100, 100, 0), 0);
+  assert.equal(resolveZeroSnapTarget(-2, 2, 0), 0);
+  assert.equal(resolveZeroSnapTarget(0, 100, 85), null);
+  assert.equal(resolveZeroSnapTarget(1, 3, 1.5), null);
+  assert.equal(resolveZeroSnapTarget(0, 100, 0), null);
+  assert.equal(resolveZeroSnapTarget(0, 100, 100), null);
+
+  // Starting at 0: holds within breakoutPx=4, then steps smoothly past breakout with no jump
+  const fromZero = createZeroDetent({
+    min: -100,
+    max: 100,
+    step: 2,
+    defaultValue: 0,
+    unitsPerPx: 0.5,
+    holdPx: 14,
+    breakoutPx: 4,
+  });
+  fromZero.begin(0, 100);
+  assert.deepEqual(fromZero.move(100, 0, 1), { value: 0, atDetent: true });
+  assert.deepEqual(fromZero.move(104, 0, 1), { value: 0, atDetent: true });
+  assert.deepEqual(fromZero.move(108, 0, 1), { value: 2, atDetent: false });
+
+  // Approaching zero from +20: preserves fine +4/+2 values, catches 0, holds across holdPx=14, breaks out smoothly into -2
+  const approach = createZeroDetent({
+    min: -100,
+    max: 100,
+    step: 2,
+    defaultValue: 0,
+    unitsPerPx: 0.5,
+    holdPx: 14,
+    breakoutPx: 4,
+  });
+  approach.begin(20, 200);
+  assert.deepEqual(approach.move(168, 20, 1), { value: 4, atDetent: false });
+  assert.deepEqual(approach.move(164, 4, 1), { value: 2, atDetent: false });
+  assert.deepEqual(approach.move(162, 2, 1), { value: 0, atDetent: true });
+  assert.deepEqual(approach.move(148, 0, 1), { value: 0, atDetent: true });
+  assert.deepEqual(approach.move(144, 0, 1), { value: -2, atDetent: false });
+
+  // Fast single-step swipe crossing zero catches cleanly on 0
+  const fast = createZeroDetent({
+    min: -100,
+    max: 100,
+    step: 2,
+    defaultValue: 0,
+    unitsPerPx: 1,
+    holdPx: 14,
+    breakoutPx: 4,
+  });
+  fast.begin(10, 100);
+  assert.deepEqual(fast.move(70, 10, 1), { value: 0, atDetent: true });
+});
+
 
 
 
