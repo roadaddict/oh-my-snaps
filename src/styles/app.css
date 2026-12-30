@@ -765,6 +765,60 @@ button { cursor: pointer; }
 .oms-circle-icon-btn.is-on { background: rgba(255, 255, 255, 0.22); color: #FFFFFF; }
 .oms-circle-icon-btn.is-fav { color: var(--oms-accent); background: color-mix(in srgb, var(--oms-accent) 18%, transparent); }
 
+/* Magic Pad toggle: luminous pink glow radiating softly from inside */
+.oms-pad-toggle {
+  position: relative;
+  color: #FFD9EC;
+  background: radial-gradient(
+    circle at 50% 58%,
+    rgba(255, 120, 190, 0.46) 0%,
+    rgba(236, 72, 153, 0.24) 48%,
+    rgba(28, 16, 26, 0.76) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 220, 238, 0.30),
+    inset 0 -5px 11px rgba(244, 114, 182, 0.32),
+    inset 0 0 10px rgba(236, 72, 153, 0.26),
+    0 0 10px rgba(236, 72, 153, 0.22);
+  transition: background 180ms ease, box-shadow 180ms ease, color 150ms ease, transform 120ms ease;
+}
+.oms-pad-toggle svg {
+  filter: drop-shadow(0 0 4px rgba(255, 130, 198, 0.55));
+}
+.oms-pad-toggle:hover {
+  color: #FFFFFF;
+  background: radial-gradient(
+    circle at 50% 56%,
+    rgba(255, 138, 202, 0.62) 0%,
+    rgba(236, 72, 153, 0.36) 52%,
+    rgba(42, 18, 34, 0.80) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 230, 244, 0.42),
+    inset 0 -6px 13px rgba(244, 114, 182, 0.44),
+    inset 0 0 12px rgba(236, 72, 153, 0.38),
+    0 0 14px rgba(236, 72, 153, 0.34);
+}
+.oms-pad-toggle.is-on {
+  color: #FFFFFF;
+  background: radial-gradient(
+    circle at 50% 54%,
+    rgba(255, 152, 208, 0.82) 0%,
+    rgba(236, 72, 153, 0.56) 52%,
+    rgba(131, 24, 67, 0.72) 100%
+  );
+  box-shadow:
+    inset 0 1px 1px rgba(255, 236, 246, 0.55),
+    inset 0 -6px 14px rgba(255, 110, 185, 0.56),
+    inset 0 0 14px rgba(255, 92, 175, 0.48),
+    0 0 16px rgba(236, 72, 153, 0.46),
+    0 0 6px rgba(255, 150, 208, 0.32);
+}
+.oms-pad-toggle.is-on svg {
+  filter: drop-shadow(0 0 5px rgba(255, 210, 235, 0.7));
+}
+.oms-pad-toggle:active { transform: scale(0.94); }
+
 .oms-inline-reset {
   width: 26px;
   height: 26px;
