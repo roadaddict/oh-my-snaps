@@ -1,3 +1,4 @@
+import { DEFAULT_FILM_CONTROLS } from '../../engine/edit-math.ts';
 import type { EditState, PrintMediumId } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
 import { createDrumRail, createHorizontalWheel, createVerticalDrum, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
@@ -615,22 +616,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   });
 
   resetBtn.addEventListener('click', () => {
-    cb.onPatch(
-      {
-        printMedium: 'auto',
-        pushPull: 0,
-        filmDensity: 0,
-        filmCompression: 0,
-        halation: 0,
-        bloom: 0,
-        grain: 0,
-        grainSize: 1.5,
-        fade: 0,
-        vignette: 0,
-        lightLeak: 0,
-      },
-      'Reset film effects',
-    );
+    cb.onPatch({ ...DEFAULT_FILM_CONTROLS }, 'Reset film effects');
     syncValues();
   });
 

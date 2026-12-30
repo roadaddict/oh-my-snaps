@@ -15,7 +15,7 @@ import {
 import { HSL_CHANNELS, angularHueDistance, clamp, inscribedRotateScale } from './edit-math.ts';
 import { getLookById } from './looks-catalog.ts';
 import { getPrintLutKey, loadBinaryLut, loadLookLut } from './lut-store.ts';
-import type { ColorWheelValue, EditState, FilmLook, HealSpot, MaskLayer } from './types.ts';
+import type { ColorWheelValue, EditState, FilmLook, HealSpot, MaskLayer, PrintMediumId } from './types.ts';
 
 function wheelToRgb(w: ColorWheelValue): [number, number, number] {
   const k = 0.4;
@@ -210,12 +210,8 @@ function buildFxrParams(
   const effComp = isChem ? 0 : edits.filmCompression;
   const densitySat = effDensity > 0 ? -(effDensity / 100) * 0.08 : 0;
   const densityCon = effDensity > 0 ? (effDensity / 100) * 0.14 : 0;
-  const effHalation = isChem
-    ? Math.max(edits.halation, (look.chemistry?.baseHalation ?? 0) * (edits.lookStrength / 100))
-    : edits.halation;
-  const effBloom = isChem
-    ? Math.max(edits.bloom, (look.defaultBloom ?? 0) * (edits.lookStrength / 100))
-    : edits.bloom;
+  const effHalation = edits.halation;
+  const effBloom = edits.bloom;
 
   const hasHsl = Boolean(
     HSL_CHANNELS.some((c) => edits.hsl[c.id].hue || edits.hsl[c.id].saturation || edits.hsl[c.id].luminance) ||
@@ -454,15 +450,23 @@ export class GpuEditEngine {
     let hasPrint = false;
     let printMix = 1;
     if (isChem) {
-      const activePrintId = edits.printMedium !== 'auto' ? edits.printMedium : look.chemistry!.printMedium;
+      const stockPrint: Exclude<PrintMediumId, 'auto'> =
+        look.defaultPrint && look.defaultPrint !== 'auto'
+          ? look.defaultPrint
+          : look.chemistry!.printMedium;
+      const activePrintId = edits.printMedium !== 'auto' ? edits.printMedium : stockPrint;
       const printKey = `chem-print:${activePrintId}`;
       if (printKey !== this.lastPrintKey) {
         fxr.setPrintLUT(bakePrintMediumLut33(activePrintId));
         this.lastPrintKey = printKey;
       }
       hasPrint = true;
-      printMix = edits.printMedium !== 'auto' ? 1 : edits.lookStrength / 100;
+      printMix =
+        edits.printMedium === 'auto' || edits.printMedium === stockPrint
+          ? edits.lookStrength / 100
+          : 1;
     } else {
+      const stockPrint = look.defaultPrint ?? 'linear-scan';
       const printKey = getPrintLutKey(edits.printMedium, look) ?? '';
       if (printKey !== this.lastPrintKey) {
         if (printKey) {
@@ -482,7 +486,10 @@ export class GpuEditEngine {
       } else {
         hasPrint = !!this.lastPrintKey;
       }
-      printMix = edits.printMedium !== 'auto' ? 1 : (look.id === 'original' ? 1 : edits.lookStrength / 100);
+      printMix =
+        look.id !== 'original' && (edits.printMedium === 'auto' || edits.printMedium === stockPrint)
+          ? edits.lookStrength / 100
+          : 1;
     }
 
     // Bake unified 8-tone HSL + optional per-tone custom targetHue/range into 33^3 cube

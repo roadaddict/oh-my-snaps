@@ -409,9 +409,7 @@ export function resolveFilmGrainParams(
     : look.category === 'bw'
       ? 0
       : 1;
-  const baseAmount = look.chemistry
-    ? Math.max(edits.grain, (look.defaultGrain ?? 0) * clamp01(edits.lookStrength / 100))
-    : edits.grain;
+  const baseAmount = edits.grain;
   const format = grainFormatFromSize(edits.grainSize);
 
   if (baseAmount <= 0) {

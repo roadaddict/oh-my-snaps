@@ -578,6 +578,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
       card.addEventListener('click', () => {
         hapticTap();
         const curEdits = cb.getEdits();
+        if (curEdits.lookId === 'original' && look.id === 'original') return;
         if (curEdits.lookId === look.id && look.id !== 'original') {
           strengthOpen = !strengthOpen;
           syncHeader();

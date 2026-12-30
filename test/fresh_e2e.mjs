@@ -741,21 +741,42 @@ async function run() {
     assert.equal(await mp.locator('[data-tb="redo"]:disabled').count(), 1, 'Redo must be disabled immediately after Reset all edits');
     assert.equal(await mp.locator('.oms-nav-btn.has-edit').count(), 0, 'Reset all edits must clear every tab edit indicator');
 
-    // Original revert bug check: Lab stock (CineStill 800T) -> Original leaves Film unmodified & Grain/Halation/Bloom at 0
+    // Coupled Film controls: Lab CineStill 800T -> Lab Portra 400 -> Original flushes all Film controls
     await mp.click('[data-tab="film"]');
     await mp.click('[data-look-cat="dehancer"]');
     await mp.waitForSelector('[data-look-id="dehancer-cinestill-800t"]');
     await mp.click('[data-look-id="dehancer-cinestill-800t"]');
     await mp.waitForTimeout(200);
+    assert.equal(await mp.locator('[data-tab="effects"].has-edit').count(), 1, 'Selecting Lab CineStill 800T must mark Film tab modified');
+    await mp.click('[data-tab="effects"]');
+    await mp.waitForSelector('.oms-effects-panel .oms-vdrum');
+    assert.equal((await mp.locator('[data-effect-key="halation"] .oms-vdrum-val').textContent())?.trim(), '54', 'CineStill 800T must couple Halation 54');
+    assert.equal((await mp.locator('[data-effect-key="bloom"] .oms-vdrum-val').textContent())?.trim(), '18', 'CineStill 800T must couple Bloom 18');
+    assert.equal((await mp.locator('[data-effect-key="grain"] .oms-vdrum-val').textContent())?.trim(), '26', 'CineStill 800T must couple Grain 26');
+    assert.ok((await mp.locator('.oms-print-toggle').textContent())?.includes('2383'), 'CineStill 800T must couple Print 2383');
+
+    await mp.click('[data-tab="film"]');
+    await mp.waitForSelector('[data-look-id="dehancer-portra-400"]');
+    await mp.click('[data-look-id="dehancer-portra-400"]');
+    await mp.waitForTimeout(200);
+    await mp.click('[data-tab="effects"]');
+    await mp.waitForSelector('.oms-effects-panel .oms-vdrum');
+    assert.equal((await mp.locator('[data-effect-key="halation"] .oms-vdrum-val').textContent())?.trim(), '0', 'Portra 400 must clear CineStill Halation to 0');
+    assert.equal((await mp.locator('[data-effect-key="bloom"] .oms-vdrum-val').textContent())?.trim(), '0', 'Portra 400 must clear CineStill Bloom to 0');
+    assert.equal((await mp.locator('[data-effect-key="grain"] .oms-vdrum-val').textContent())?.trim(), '16', 'Portra 400 must couple Grain 16');
+    assert.ok((await mp.locator('.oms-print-toggle').textContent())?.includes('Endura'), 'Portra 400 must couple Print Endura');
+
+    await mp.click('[data-tab="film"]');
     await mp.click('[data-look-id="original"]');
     await mp.waitForTimeout(200);
-    assert.equal(await mp.locator('[data-tab="effects"].has-edit').count(), 0, 'Returning to Original from Lab stock must not leave Film tab modified');
+    assert.equal(await mp.locator('[data-tab="effects"].has-edit').count(), 0, 'Returning to Original from Lab stock must flush Film tab modified state');
     await mp.click('[data-tab="effects"]');
     await mp.waitForSelector('.oms-effects-panel .oms-vdrum');
     for (const key of ['halation', 'bloom', 'grain']) {
       const val = (await mp.locator(`[data-effect-key="${key}"] .oms-vdrum-val`).textContent())?.trim();
-      assert.equal(val, '0', `Expected ${key} to remain 0 after reverting Lab stock to Original, got ${val}`);
+      assert.equal(val, '0', `Expected ${key} flushed to 0 after returning to Original, got ${val}`);
     }
+    assert.ok((await mp.locator('.oms-print-toggle').textContent())?.includes('Auto'), 'Returning to Original must flush Print back to Auto');
     await mp.click('[data-tb="more"]');
     await mp.waitForSelector('[data-act="reset"]');
     await mp.click('[data-act="reset"]');
@@ -1012,7 +1033,22 @@ async function run() {
     await dp.click('[data-tab="effects"]');
     await dp.waitForSelector('.oms-effects-panel .oms-hwheel');
     assert.equal(await dp.locator('.oms-effects-panel .oms-hwheel').count(), 10, 'Desktop Film (>5 controls) must render 10 horizontal wheels');
+
+    // Desktop live coupling: Lab CineStill 800T updates Film wheels, Original flushes them back to 0 / Auto
+    await dp.click('.oms-desktop-film-host [data-look-cat="dehancer"]');
+    await dp.waitForSelector('.oms-desktop-film-host [data-look-id="dehancer-cinestill-800t"]');
+    await dp.click('.oms-desktop-film-host [data-look-id="dehancer-cinestill-800t"]');
+    await dp.waitForTimeout(180);
+    assert.equal((await dp.locator('[data-effect-key="halation"] .oms-hwheel-val').textContent())?.trim(), '54', 'Desktop CineStill 800T must update Halation wheel to 54');
+    assert.equal((await dp.locator('[data-effect-key="grain"] .oms-hwheel-val').textContent())?.trim(), '26', 'Desktop CineStill 800T must update Grain wheel to 26');
+    assert.ok((await dp.locator('.oms-print-toggle').textContent())?.includes('2383'), 'Desktop CineStill 800T must update Print pill to 2383');
     await maybeShot(dp, 'revamp_desktop_effects.png');
+
+    await dp.click('.oms-desktop-film-host [data-look-id="original"]');
+    await dp.waitForTimeout(180);
+    assert.equal((await dp.locator('[data-effect-key="halation"] .oms-hwheel-val').textContent())?.trim(), '0', 'Desktop Original must flush Halation wheel to 0');
+    assert.equal((await dp.locator('[data-effect-key="grain"] .oms-hwheel-val').textContent())?.trim(), '0', 'Desktop Original must flush Grain wheel to 0');
+    assert.ok((await dp.locator('.oms-print-toggle').textContent())?.includes('Auto'), 'Desktop Original must flush Print pill to Auto');
 
     await dp.click('[data-tab="fix"]');
     await dp.click('[data-fix-mode="spot"]');

@@ -16,6 +16,7 @@ import {
 } from '../../src/engine/dehancer/film-chemistry.ts';
 import { DEHANCER_LOOKS } from '../../src/engine/dehancer/dehancer-looks.ts';
 import {
+  DEFAULT_FILM_CONTROLS,
   HSL_CHANNELS,
   applyLookSelection,
   clampHueToChannel,
@@ -385,9 +386,9 @@ test('resolveFilmGrainParams couples developer pushPull smoothly to grain amount
   const v500 = DEHANCER_LOOKS.find((l) => l.id === 'dehancer-vision3-500t');
   assert.ok(v500, 'Vision3 500T must exist');
 
-  // Both Dehancer defaultGrain (22) and user grain (30) on ORIGINAL_LOOK
+  // Both Dehancer stock grain (22) and user grain (30) on ORIGINAL_LOOK scale smoothly with pushPull
   const cases = [
-    { look: v500, grain: 0, base: 22 },
+    { look: v500, grain: v500.defaultGrain ?? 22, base: 22 },
     { look: ORIGINAL_LOOK, grain: 30, base: 30 },
   ];
   for (const { look, grain, base } of cases) {
@@ -408,10 +409,13 @@ test('resolveFilmGrainParams couples developer pushPull smoothly to grain amount
     assert.ok(Math.abs(pull.size / norm.size - Math.pow(1.14, -2)) < 1e-4);
   }
 
-  // Zero grain on Original stays disabled even when pushed +2 EV
-  const off = resolveFilmGrainParams({ grain: 0, grainSize: 1.5, pushPull: 2, lookStrength: 100 }, ORIGINAL_LOOK);
-  assert.equal(off.enabled, false);
-  assert.equal(off.amount, 0);
+  // Zero grain disables grain on BOTH Original and Lab stocks (no hidden floor)
+  const offOrig = resolveFilmGrainParams({ grain: 0, grainSize: 1.5, pushPull: 2, lookStrength: 100 }, ORIGINAL_LOOK);
+  assert.equal(offOrig.enabled, false);
+  assert.equal(offOrig.amount, 0);
+  const offLab = resolveFilmGrainParams({ grain: 0, grainSize: 1.5, pushPull: 0, lookStrength: 100 }, v500);
+  assert.equal(offLab.enabled, false);
+  assert.equal(offLab.amount, 0);
 });
 
 test('applyRecipeToThumbPixels renders identity on empty recipe and transforms exposure, saturation, and base LUTs', () => {
@@ -644,39 +648,71 @@ test('hitTestMaskAtPoint selects spots inside footprint, near rim, overlapping c
   assert.equal(hitTestMaskAtPoint(0.22, 0.86, 400, 300, all)?.id, 'b1');
 });
 
-test('applyLookSelection keeps Lab stocks non-destructive, cleans legacy stamped defaults, and reverts recipes keeping crop', () => {
+test('applyLookSelection couples Lab/Film defaults, replaces on switch, flushes all Film controls on Original, and preserves crop', () => {
   const def = createDefaultEditState(1200, 800);
   const cine = DEHANCER_LOOKS.find((l) => l.id === 'dehancer-cinestill-800t');
-  assert.ok(cine, 'Missing dehancer-cinestill-800t');
+  const labPortra = DEHANCER_LOOKS.find((l) => l.id === 'dehancer-portra-400');
+  const filmGold = CORE_LOOKS.find((l) => l.id === 'gold-200');
+  const coreCine = CORE_LOOKS.find((l) => l.id === 'cinestill-800t');
+  assert.ok(cine && labPortra && filmGold && coreCine, 'Missing required catalog looks');
 
-  // Selecting Lab stock must NOT stamp grain/halation/bloom into EditState
+  // Selecting Lab CineStill 800T couples grain/halation/bloom/printMedium directly into EditState
   const withCine = applyLookSelection(def, ORIGINAL_LOOK, cine, 1200, 800);
   assert.equal(withCine.lookId, cine.id);
-  assert.equal(withCine.grain, 0);
-  assert.equal(withCine.halation, 0);
-  assert.equal(withCine.bloom, 0);
+  assert.equal(withCine.grain, 26);
+  assert.equal(withCine.halation, 54);
+  assert.equal(withCine.bloom, 18);
+  assert.equal(withCine.printMedium, 'kodak-2383');
 
-  const backToOrig = applyLookSelection(withCine, cine, ORIGINAL_LOOK, 1200, 800);
-  assert.equal(backToOrig.lookId, 'original');
-  assert.equal(backToOrig.grain, 0);
-  assert.equal(backToOrig.halation, 0);
-  assert.equal(backToOrig.bloom, 0);
+  // Switching Lab CineStill 800T -> Lab Portra 400 replaces coupled optical/print profile cleanly
+  const withPortra = applyLookSelection(withCine, cine, labPortra, 1200, 800);
+  assert.equal(withPortra.lookId, labPortra.id);
+  assert.equal(withPortra.grain, 16);
+  assert.equal(withPortra.halation, 0);
+  assert.equal(withPortra.bloom, 0);
+  assert.equal(withPortra.printMedium, 'kodak-endura');
 
-  // Legacy photo that had stamped defaultGrain/defaultHalation/defaultBloom gets cleaned on leaving Lab
-  const legacy = {
-    ...def,
-    lookId: cine.id,
-    grain: cine.defaultGrain ?? 0,
-    halation: cine.defaultHalation ?? 0,
-    bloom: 42, // user-customized, differs from stock defaultBloom
-  };
-  const cleaned = applyLookSelection(legacy, cine, ORIGINAL_LOOK, 1200, 800);
-  assert.equal(cleaned.grain, 0);
-  assert.equal(cleaned.halation, 0);
-  assert.equal(cleaned.bloom, 42, 'User-customized bloom must be preserved');
+  // Selecting flagship Film Gold 200 couples grain without overriding its baked paper LUT
+  const withGold = applyLookSelection(withPortra, labPortra, filmGold, 1200, 800);
+  assert.equal(withGold.grain, 20);
+  assert.equal(withGold.halation, 0);
+  assert.equal(withGold.bloom, 0);
+  assert.equal(withGold.printMedium, 'auto');
 
-  // Custom recipe look reverts matching recipe-seeded fields while preserving crop
+  // Selecting CORE_LOOKS CineStill 800T couples its stock defaults
+  const withCoreCine = applyLookSelection(def, ORIGINAL_LOOK, coreCine, 1200, 800);
+  assert.equal(withCoreCine.grain, 30);
+  assert.equal(withCoreCine.halation, 65);
+  assert.equal(withCoreCine.bloom, 50);
+  assert.equal(withCoreCine.printMedium, 'kodak-2383');
+
+  // Returning to Original flushes ALL 11 Film controls even if customized, preserving Light/Colour/Crop
   const customCrop = { ...def.crop, rect: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 } };
+  const heavilyEdited = {
+    ...withCoreCine,
+    exposure: 0.7,
+    temperature: 15,
+    crop: customCrop,
+    pushPull: 1.2,
+    filmDensity: 40,
+    filmCompression: 35,
+    halation: 80,
+    grainSize: 2.3,
+    fade: 25,
+    vignette: -30,
+    lightLeak: 20,
+    printMedium: 'fuji-3513',
+  };
+  const backToOrig = applyLookSelection(heavilyEdited, coreCine, ORIGINAL_LOOK, 1200, 800);
+  assert.equal(backToOrig.lookId, 'original');
+  for (const [key, val] of Object.entries(DEFAULT_FILM_CONTROLS)) {
+    assert.equal(backToOrig[key], val, `Original must flush Film control ${key} to ${val}`);
+  }
+  assert.equal(backToOrig.exposure, 0.7, 'Original must preserve Light exposure');
+  assert.equal(backToOrig.temperature, 15, 'Original must preserve Colour temperature');
+  assert.deepEqual(backToOrig.crop.rect, customCrop.rect, 'Original must preserve Crop');
+
+  // Custom recipe look preserves crop; leaving to Original reverts recipe-seeded fields & flushes Film controls
   const recipe = {
     id: 'user-recipe-test',
     name: 'Test Recipe',
@@ -691,11 +727,12 @@ test('applyLookSelection keeps Lab stocks non-destructive, cleans legacy stamped
   assert.equal(withRecipe.grain, 35);
   assert.deepEqual(withRecipe.crop.rect, customCrop.rect);
 
-  const tweaked = { ...withRecipe, contrast: 50 };
+  const tweaked = { ...withRecipe, contrast: 50, fade: 30 };
   const leftRecipe = applyLookSelection(tweaked, recipe, ORIGINAL_LOOK, 1200, 800);
   assert.equal(leftRecipe.exposure, 0);
   assert.equal(leftRecipe.grain, 0);
-  assert.equal(leftRecipe.contrast, 50, 'User-modified field should be preserved when leaving recipe');
+  assert.equal(leftRecipe.fade, 0, 'Original must flush fade even when leaving a custom recipe');
+  assert.equal(leftRecipe.contrast, 50, 'User-modified Light field should be preserved when leaving recipe');
   assert.deepEqual(leftRecipe.crop.rect, customCrop.rect);
 });
 

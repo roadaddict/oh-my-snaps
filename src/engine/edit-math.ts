@@ -323,12 +323,53 @@ export function cloneEditState(state: EditState): EditState {
   return structuredClone(state);
 }
 
+export const DEFAULT_FILM_CONTROLS: Pick<
+  EditState,
+  | 'printMedium'
+  | 'pushPull'
+  | 'filmDensity'
+  | 'filmCompression'
+  | 'halation'
+  | 'bloom'
+  | 'grain'
+  | 'grainSize'
+  | 'fade'
+  | 'vignette'
+  | 'lightLeak'
+> = {
+  printMedium: 'auto',
+  pushPull: 0,
+  filmDensity: 0,
+  filmCompression: 0,
+  halation: 0,
+  bloom: 0,
+  grain: 0,
+  grainSize: 1.5,
+  fade: 0,
+  vignette: 0,
+  lightLeak: 0,
+};
+
+export function getLookCoupledFilm(
+  look: FilmLook | undefined,
+): Pick<EditState, 'grain' | 'halation' | 'bloom' | 'printMedium'> {
+  if (!look || look.id === 'original') {
+    return { grain: 0, halation: 0, bloom: 0, printMedium: 'auto' };
+  }
+  return {
+    grain: look.defaultGrain ?? 0,
+    halation: look.defaultHalation ?? look.chemistry?.baseHalation ?? 0,
+    bloom: look.defaultBloom ?? 0,
+    printMedium: look.defaultPrint ?? look.chemistry?.printMedium ?? 'auto',
+  };
+}
+
 /**
- * Transitions from prevLook to nextLook without leaking look-seeded settings:
- * - Lab/chemistry looks never stamp grain/halation/bloom into EditState (the GPU pipeline
- *   already evaluates their stock defaults scaled by lookStrength/100 non-destructively).
- * - Returning from a legacy Lab photo that had stamped defaults resets those matching fields to 0.
- * - Switching away from a custom recipeEdits look reverts recipe-seeded fields that match the recipe.
+ * Transitions from prevLook to nextLook with coupled Film controls:
+ * - Switching away from a custom recipeEdits look reverts recipe-seeded fields that still match the recipe.
+ * - Returning to Original flushes all Film tab controls (DEFAULT_FILM_CONTROLS), keeping Light/Colour/Spots/Heal/Crop.
+ * - Selecting any Lab / Film / Cine / Color / B&W stock applies its coupled grain/halation/bloom/printMedium
+ *   directly into EditState so Film dials reflect the real active values and users can dial them to 0.
  */
 export function applyLookSelection(
   current: EditState,
@@ -350,14 +391,15 @@ export function applyLookSelection(
         nextRec[key] = structuredClone(defRec[key]);
       }
     }
-  } else if (prevLook?.chemistry) {
-    if (prevLook.defaultHalation !== undefined && next.halation === prevLook.defaultHalation) next.halation = 0;
-    if (prevLook.defaultGrain !== undefined && next.grain === prevLook.defaultGrain) next.grain = 0;
-    if (prevLook.defaultBloom !== undefined && next.bloom === prevLook.defaultBloom) next.bloom = 0;
   }
 
   next.lookId = nextLook.id;
   next.lookStrength = nextLook.id === 'original' ? 100 : (current.lookId === 'original' ? 100 : current.lookStrength);
+
+  if (nextLook.id === 'original') {
+    Object.assign(next, DEFAULT_FILM_CONTROLS);
+    return next;
+  }
 
   if (nextLook.recipeEdits) {
     const applied = cloneEditState({ ...def, ...nextLook.recipeEdits });
@@ -366,6 +408,7 @@ export function applyLookSelection(
     return applied;
   }
 
+  Object.assign(next, getLookCoupledFilm(nextLook));
   return next;
 }
 
