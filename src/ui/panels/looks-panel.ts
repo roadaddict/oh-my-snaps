@@ -53,6 +53,23 @@ export interface LooksPanelHandle {
 
 let cachedCat: LookFilterTab = 'all';
 
+export function resolveCategoryForLook(
+  lookId: string,
+  currentCat: LookFilterTab,
+  userLooks: readonly FilmLook[],
+  favouriteIds: readonly string[],
+): LookFilterTab {
+  if (!lookId || lookId === 'original') return currentCat;
+  if (filterLooks(currentCat, userLooks, favouriteIds).some((l) => l.id === lookId)) {
+    return currentCat;
+  }
+  const look = getLookById(lookId, userLooks);
+  if (look.id === 'original') return currentCat;
+  if (look.isUser) return 'custom';
+  if (look.category === 'dehancer') return 'dehancer';
+  return look.category;
+}
+
 // Module-level thumbnail cache with separate sampleCanvas (drawImage) and pure-CPU encodeCanvas
 // (putImageData + toDataURL ONLY — never drawImage, so toDataURL never flushes Chromium's GPU queue).
 let sampleCanvas: HTMLCanvasElement | null = null;
@@ -262,10 +279,39 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
   }
 
   let renderGen = 0;
+  let disposed = false;
   let observer: IntersectionObserver | null = null;
   let pending = new Map<Element, { look: FilmLook; img: HTMLImageElement; card: HTMLElement }>();
   let mountedCards: { look: FilmLook; img: HTMLImageElement; card: HTMLElement }[] = [];
   const cardById = new Map<string, HTMLElement>();
+
+  const scrollSelectedLookIntoView = () => {
+    const id = cb.getEdits().lookId;
+    if (!id || id === 'original') return;
+    requestAnimationFrame(() => {
+      if (disposed) return;
+      const activeCatBtn = catsRow.querySelector<HTMLElement>('.oms-cat-tab.is-active');
+      if (activeCatBtn && catsRow.scrollWidth > catsRow.clientWidth + 2) {
+        catsRow.scrollLeft = Math.max(
+          0,
+          activeCatBtn.offsetLeft - (catsRow.clientWidth - activeCatBtn.offsetWidth) / 2,
+        );
+      }
+      const selCard = cardById.get(id);
+      if (!selCard) return;
+      if (isDesktopVariant) {
+        grid.scrollTop = Math.max(
+          0,
+          selCard.offsetTop - (grid.clientHeight - selCard.offsetHeight) / 2,
+        );
+      } else {
+        grid.scrollLeft = Math.max(
+          0,
+          selCard.offsetLeft - (grid.clientWidth - selCard.offsetWidth) / 2,
+        );
+      }
+    });
+  };
 
   const syncHeader = () => {
     const edits = cb.getEdits();
@@ -552,9 +598,29 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
       pump();
     };
 
+    const activeLookId = cb.getEdits().lookId;
+    const selIdx = activeLookId && activeLookId !== 'original'
+      ? mountedCards.findIndex((j) => j.look.id === activeLookId)
+      : -1;
+    if (selIdx > 0) {
+      for (const offset of [0, -1, 1, -2, 2, 3]) {
+        const idx = selIdx + offset;
+        if (idx < 0 || idx >= mountedCards.length) continue;
+        const job = mountedCards[idx];
+        if (job.look.id === 'original' || job.card.classList.contains('is-ready')) continue;
+        const cachedUrl = thumbUrlCache.get(job.look.id);
+        if (cachedUrl) {
+          job.img.src = cachedUrl;
+          job.card.classList.add('is-ready');
+        } else {
+          enqueue(job);
+        }
+      }
+    }
+
     let eagerCount = 0;
     for (const job of mountedCards) {
-      if (job.card.classList.contains('is-ready')) continue;
+      if (job.card.classList.contains('is-ready') || queued.has(job.look.id)) continue;
       if (job.look.id === 'original') {
         let origUrl = thumbUrlCache.get('original');
         if (!origUrl) {
@@ -713,7 +779,10 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     collapseBtn.title = label;
     titleWrap.title = label;
     syncMiniThumb();
-    if (!collapsed && wasCollapsed) hydrateThumbs();
+    if (!collapsed && wasCollapsed) {
+      hydrateThumbs();
+      scrollSelectedLookIntoView();
+    }
     if (notify) cb.onToggleCollapsed?.(collapsed);
   };
 
@@ -728,10 +797,21 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
     });
   }
 
+  const initialActiveLook = cb.getEdits().lookId;
+  if (initialActiveLook && initialActiveLook !== 'original') {
+    cachedCat = resolveCategoryForLook(
+      initialActiveLook,
+      cachedCat,
+      cb.getUserLooks(),
+      cb.getFavouriteLookIds(),
+    );
+  }
+
   renderCats();
   renderGrid();
   syncHeader();
   if (isDesktopVariant) setCollapsed(collapsed, false);
+  if (!collapsed) scrollSelectedLookIntoView();
 
   return {
     el,
@@ -746,6 +826,7 @@ export function createLooksPanel(cb: LooksPanelCallbacks): LooksPanelHandle {
       syncHeader();
     },
     dispose() {
+      disposed = true;
       renderGen++;
       observer?.disconnect();
       observer = null;

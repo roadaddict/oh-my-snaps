@@ -1334,6 +1334,9 @@ button { cursor: pointer; }
   position: relative;
   min-width: 0;
 }
+.oms-vdrum-rail-wrap.is-grouped {
+  container-type: inline-size;
+}
 .oms-vdrum-rail-wrap::before,
 .oms-vdrum-rail-wrap::after {
   content: "";
@@ -1346,13 +1349,17 @@ button { cursor: pointer; }
   transition: opacity 160ms ease;
   z-index: 6;
 }
+.oms-vdrum-rail-wrap.is-grouped::before,
+.oms-vdrum-rail-wrap.is-grouped::after {
+  width: 44px;
+}
 .oms-vdrum-rail-wrap::before {
   left: -2px;
-  background: linear-gradient(90deg, rgba(10, 10, 14, 0.78) 0%, rgba(10, 10, 14, 0) 100%);
+  background: linear-gradient(90deg, rgba(10, 10, 14, 0.86) 0%, rgba(10, 10, 14, 0) 100%);
 }
 .oms-vdrum-rail-wrap::after {
   right: -2px;
-  background: linear-gradient(270deg, rgba(10, 10, 14, 0.78) 0%, rgba(10, 10, 14, 0) 100%);
+  background: linear-gradient(270deg, rgba(10, 10, 14, 0.86) 0%, rgba(10, 10, 14, 0) 100%);
 }
 .oms-vdrum-rail-wrap.can-scroll-left::before { opacity: 1; }
 .oms-vdrum-rail-wrap.can-scroll-right::after { opacity: 1; }
@@ -1368,6 +1375,42 @@ button { cursor: pointer; }
 .oms-vdrum-rail > .oms-vdrum {
   flex: 0 0 calc((100% - 24px) / 5.55);
 }
+.oms-vdrum-rail.is-grouped {
+  gap: 4px;
+}
+.oms-vdrum-grp {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.oms-vdrum-grp-tag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(244, 244, 248, 0.42);
+  padding-left: 3px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.oms-vdrum-grp-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.oms-vdrum-rail.is-grouped .oms-vdrum-grp-row > .oms-vdrum {
+  flex: 0 0 calc((100cqi - 24px) / 5.55);
+  min-width: 58px;
+}
+.oms-vdrum-grp-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 16px 3px 8px;
+  background: rgba(255, 255, 255, 0.11);
+  flex-shrink: 0;
+}
 .oms-vdrum-rail .oms-vdrum-shell { max-width: 44px; }
 .oms-vdrum-rail .oms-vdrum-knurl { width: 6px; }
 .oms-vdrum-rail .oms-vdrum-track { touch-action: pan-x; }
@@ -1382,6 +1425,51 @@ button { cursor: pointer; }
 .oms-vdrum-rail .oms-vdrum-needle { width: 3.5px; }
 .oms-vdrum-rail .oms-vdrum-needle.is-l { left: -5px; }
 .oms-vdrum-rail .oms-vdrum-needle.is-r { right: -5px; }
+
+/* Variant 1 · Floating smoked-glass Edge Jump Pill */
+.oms-edge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 20, 26, 0.88);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #F4F4F8;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: opacity 150ms ease, transform 150ms ease, background 130ms ease, border-color 130ms ease;
+}
+.oms-edge-pill:hover {
+  background: rgba(224, 49, 43, 0.28);
+  border-color: rgba(224, 49, 43, 0.56);
+}
+.oms-edge-pill.is-off {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.92);
+}
+.oms-edge-pill.is-l,
+.oms-edge-pill.is-r {
+  position: absolute;
+  z-index: 8;
+  top: 54%;
+  transform: translateY(-50%);
+}
+.oms-edge-pill.is-l { left: 4px; }
+.oms-edge-pill.is-r { right: 4px; }
+.oms-edge-pill.is-l.is-off,
+.oms-edge-pill.is-r.is-off {
+  transform: translateY(-50%) scale(0.92);
+}
 
 .oms-vdrum {
   display: flex;
@@ -1633,6 +1721,34 @@ button { cursor: pointer; }
   text-transform: uppercase;
   color: rgba(244, 244, 248, 0.42);
   padding: 12px 0 3px;
+}
+.oms-hwheel-group-lbl.is-first { padding-top: 2px; }
+.oms-hwheel-stack-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.oms-hwheel-grp {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.oms-edge-sticky {
+  position: sticky;
+  z-index: 8;
+  height: 0;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.oms-edge-sticky.is-top { top: 2px; }
+.oms-edge-sticky.is-bottom { bottom: 2px; }
+.oms-edge-sticky .oms-edge-pill { pointer-events: auto; }
+.oms-edge-sticky.is-bottom .oms-edge-pill { transform: translateY(-100%); }
+.oms-edge-sticky.is-bottom .oms-edge-pill.is-off { transform: translateY(-100%) scale(0.92); }
+[data-fix-curves-btn].is-mod {
+  box-shadow: inset 0 0 0 1px rgba(224, 49, 43, 0.58);
+  color: #FFFFFF;
 }
 
 .oms-hwheel {

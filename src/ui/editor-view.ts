@@ -48,6 +48,7 @@ import {
   createFixPanel,
   formatSpotPillLabel,
   isFixModified,
+  type FixGroupId,
   type FixPanelHandle,
   type FixPanelState,
 } from './panels/fix-panel.ts';
@@ -118,11 +119,12 @@ export function mountEditorView(
   let showHistogram = false;
   let padModes = { effects: false, fix: false, colour: false };
   let pendingColourTab: ColourTab | null = null;
+  let pendingFixGroup: FixGroupId | null = null;
   let fixState: FixPanelState = {
     mode: 'whole',
     expanded: false,
     padMode: false,
-    wholeProTab: 'detail',
+    wholeProTab: 'curves',
     selectedMaskId: workingEdits.masks[0]?.id ?? null,
     showMaskOverlay: false,
     activeParamKey: 'light',
@@ -345,6 +347,7 @@ export function mountEditorView(
       activeTab = tab;
       fixState = { ...fixState, expanded: false };
       pendingColourTab = null;
+      pendingFixGroup = null;
       if (tab !== 'colour') colorMarkerPos = null;
       toolbarNav.setActive(tab);
       renderToolPanel();
@@ -737,6 +740,8 @@ export function mountEditorView(
     }
 
     if (activeTab === 'fix') {
+      const scrollGroup = pendingFixGroup;
+      pendingFixGroup = null;
       fixHandle = createFixPanel({
         getEdits: () => workingEdits,
         getState: () => fixState,
@@ -751,6 +756,7 @@ export function mountEditorView(
         onToggleDockedPad: () => {
           desktopPadDocked = !desktopPadDocked;
         },
+        initialScrollGroup: scrollGroup,
         onStateChange: (next, rerender) => {
           fixState = { ...fixState, ...next };
           padModes.fix = fixState.padMode;
@@ -975,7 +981,13 @@ export function mountEditorView(
         onOpenStyles: () => openThemeShowcaseModal(),
         onOpenProTool: (tool) => {
           pendingColourTab = null;
-          if (tool === 'curves' || tool === 'heal' || tool === 'detail') {
+          pendingFixGroup = null;
+          if (tool === 'detail') {
+            activeTab = 'fix';
+            colorMarkerPos = null;
+            pendingFixGroup = 'detail';
+            fixState = { ...fixState, mode: 'whole', expanded: false, padMode: false };
+          } else if (tool === 'curves' || tool === 'heal') {
             activeTab = 'fix';
             colorMarkerPos = null;
             fixState = { ...fixState, mode: 'whole', expanded: true, padMode: false, wholeProTab: tool };
@@ -1031,6 +1043,7 @@ export function mountEditorView(
           history = createHistory(fresh);
           colorMarkerPos = null;
           pendingColourTab = null;
+          pendingFixGroup = null;
           fixState = {
             ...fixState,
             mode: 'whole',

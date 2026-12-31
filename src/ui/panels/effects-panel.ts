@@ -1,7 +1,7 @@
 import { DEFAULT_FILM_CONTROLS } from '../../engine/edit-math.ts';
 import type { EditState, PrintMediumId } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { DIAL_MAJOR_PX, DIAL_PRESETS, createDrumRail, createHorizontalWheel, createVerticalDrum, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
+import { DIAL_MAJOR_PX, DIAL_PRESETS, createGroupedDrumRail, createGroupedWheelStack, createHorizontalWheel, createVerticalDrum, fmtDialValue, type GroupedDialRailHandle, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, syncPadToggleBtn, type TactilePadHandle } from '../tactile-pad.ts';
 
 const PRINT_MEDIA: readonly { id: PrintMediumId; label: string; short: string; desc: string }[] = [
@@ -211,7 +211,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   el.className = 'oms-tool-panel oms-effects-panel';
 
   let printMenuOpen = false;
-  let activeKey: EffectParamKey = 'halation';
+  let activeKey: EffectParamKey = 'pushPull';
 
   const head = document.createElement('div');
   head.className = 'oms-panel-head oms-fade-on-scrub';
@@ -319,7 +319,7 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
   const body = document.createElement('div');
   body.className = 'oms-effects-body';
   let mountedDrums: { spec: EffectSpec; handle: TactileDialHandle }[] = [];
-  let drumRailHandle: { wrap: HTMLElement; rail: HTMLElement; dispose: () => void } | null = null;
+  let groupedRailHandle: GroupedDialRailHandle | null = null;
   let padHandle: TactilePadHandle | null = null;
 
   const formatEffectVal = (spec: EffectSpec, v: number) =>
@@ -377,8 +377,8 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
     padHandle?.dispose();
     padHandle = null;
     clearDockedPad();
-    drumRailHandle?.dispose();
-    drumRailHandle = null;
+    groupedRailHandle?.dispose();
+    groupedRailHandle = null;
     mountedDrums = [];
     body.innerHTML = '';
   };
@@ -513,21 +513,27 @@ export function createEffectsPanel(cb: EffectsPanelCallbacks): EffectsPanelHandl
       return handle.el;
     };
 
-    if (useHorizontal) {
-      const stack = document.createElement('div');
-      stack.className = 'oms-hwheel-stack is-dense';
-      for (const spec of PRIMARY_EFFECTS) stack.appendChild(makeControl(spec));
-      const grp = document.createElement('div');
-      grp.className = 'oms-hwheel-group-lbl oms-fade-on-scrub';
-      grp.textContent = 'Chemistry';
-      stack.appendChild(grp);
-      for (const spec of LAB_EFFECTS) stack.appendChild(makeControl(spec));
-      body.appendChild(stack);
-    } else {
-      const items = ALL_EFFECTS.map(makeControl);
-      drumRailHandle = createDrumRail(items);
-      body.appendChild(drumRailHandle.wrap);
-    }
+    const byKey = (key: EffectParamKey) => ALL_EFFECTS.find((s) => s.key === key)!;
+    const groups = [
+      {
+        id: 'develop',
+        label: 'Develop',
+        items: (['pushPull', 'filmCompression', 'filmDensity'] as EffectParamKey[]).map((k) => makeControl(byKey(k))),
+      },
+      {
+        id: 'emulsion',
+        label: 'Emulsion',
+        items: (['grain', 'grainSize', 'halation', 'bloom'] as EffectParamKey[]).map((k) => makeControl(byKey(k))),
+      },
+      {
+        id: 'finish',
+        label: 'Finish',
+        items: (['fade', 'vignette', 'lightLeak'] as EffectParamKey[]).map((k) => makeControl(byKey(k))),
+      },
+    ];
+
+    groupedRailHandle = useHorizontal ? createGroupedWheelStack(groups) : createGroupedDrumRail(groups);
+    body.appendChild(groupedRailHandle.wrap);
 
     if (dockMode && cb.isDockedPadOpen?.() && cb.dockedPadHost) {
       cb.dockedPadHost.hidden = false;

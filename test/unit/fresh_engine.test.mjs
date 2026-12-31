@@ -47,14 +47,39 @@ import { WHEEL_NOTCH_PX, WHEEL_SMOOTH_PX, WHEEL_STEP_COOLDOWN_MS, createWheelAcc
 import { computeClippingFlags } from '../../src/ui/histogram-view.ts';
 import { shouldDockDesktopPad } from '../../src/ui/tactile-pad.ts';
 import { formatColorMatchSummary } from '../../src/ui/panels/color-match-panel.ts';
+import { resolveCategoryForLook } from '../../src/ui/panels/looks-panel.ts';
 
-test('All category strictly excludes Dehancer film stocks and includes full 135-look catalog', () => {
-  assert.equal(CORE_LOOKS.length, 135, `Expected 135 calibrated original looks, got ${CORE_LOOKS.length}`);
+test('All category strictly excludes Dehancer film stocks and includes pruned 119-look catalog', () => {
+  assert.equal(CORE_LOOKS.length, 119, `Expected 119 calibrated original looks after pruning 16 harsh/inverted LUTs, got ${CORE_LOOKS.length}`);
   assert.equal(DEHANCER_LOOKS.length, 12, `Expected 12 Dehancer stocks, got ${DEHANCER_LOOKS.length}`);
+  assert.equal(CORE_LOOKS.filter((l) => l.category === 'film').length, 68, 'Film category must remain untouched at 68 looks');
+  assert.equal(CORE_LOOKS.filter((l) => l.category === 'bw').length, 15, 'B&W category must remain untouched at 15 looks');
+
+  const removedIds = [
+    'fp100c-fujiflex-new',
+    'instax-color-fujiflex-new',
+    'spektra-fuji-provia-100f',
+    'spektra-fuji-velvia-100',
+    'spektra-kodak-ektachrome-100',
+    'spektra-kodak-kodachrome-64',
+    'ambrotype-by-anatolee-green',
+    'lomochrome-purple-xr-100-400-iso100',
+    'lomochrome-purple-xr-100-400-iso200',
+    'lomochrome-purple-xr-100-400-iso400',
+    'polaroid-type-100-sepia-exp-2009',
+    'adox-color-implosion-100',
+    'fujichrome-cdu-ii-cross',
+    'orwo-chrom-ut21-daylight-exp-1992',
+    'fuji-reala-500d-exp-2013',
+    'fuji-eterna-vivid-500-exp-2013',
+  ];
+  for (const id of removedIds) {
+    assert.ok(!CORE_LOOKS.some((l) => l.id === id), `Harsh/inverted look ${id} should be removed`);
+  }
 
   const all = filterLooks('all', [], []);
   assert.ok(!all.some((l) => l.category === 'dehancer'), 'All must not include Dehancer looks');
-  assert.equal(all.length, CORE_LOOKS.length + 1, 'All should show Original + 135 core looks');
+  assert.equal(all.length, CORE_LOOKS.length + 1, 'All should show Original + 119 core looks');
   assert.ok(all.some((l) => l.id === 'gold-200'), 'Kodak Gold 200 must be in All');
 
   const film = filterLooks('film', [], []);
@@ -1012,6 +1037,18 @@ test('formatColorMatchSummary formats neutral inactive state and scaled signed a
   assert.equal(active.highSwatch, 'rgb(180, 186, 197)');
   assert.equal(active.contrastLabel, '+10');
   assert.equal(active.satLabel, '-10');
+});
+
+test('resolveCategoryForLook returns to the applied look category when absent from current tab', () => {
+  const userLooks = [
+    { id: 'user-recipe-1', name: 'Warm Fade', shortName: 'Warm Fade', category: 'film', description: '', isUser: true },
+  ];
+  assert.equal(resolveCategoryForLook('original', 'film', userLooks, []), 'film');
+  assert.equal(resolveCategoryForLook('portra-400', 'all', userLooks, []), 'all');
+  assert.equal(resolveCategoryForLook('dehancer-vision3-500t', 'all', userLooks, []), 'dehancer');
+  assert.equal(resolveCategoryForLook('user-recipe-1', 'all', userLooks, []), 'custom');
+  assert.equal(resolveCategoryForLook('acros-100', 'cine', userLooks, []), 'bw');
+  assert.equal(resolveCategoryForLook('dehancer-vision3-500t', 'favs', userLooks, ['dehancer-vision3-500t']), 'favs');
 });
 
 

@@ -1,5 +1,5 @@
 import { clamp } from '../engine/edit-math.ts';
-import { hapticDetent, hapticTick } from './haptics.ts';
+import { hapticDetent, hapticTap, hapticTick } from './haptics.ts';
 import { ICONS } from './icons.ts';
 
 export const DIAL_MAJOR_PX = {
@@ -1147,4 +1147,424 @@ export function createDrumRail(items: HTMLElement[]): {
     },
   };
 }
+
+export interface DialGroupSpec {
+  id: string;
+  label: string;
+  items: HTMLElement[];
+}
+
+export interface GroupedDialRailHandle {
+  wrap: HTMLElement;
+  rail: HTMLElement;
+  scrollToGroup: (groupId: string, instant?: boolean) => void;
+  dispose: () => void;
+}
+
+/**
+ * Grouped horizontal drum rail for mobile with category tags, hairline dividers,
+ * edge fade scrims, and Variant 1 floating smoked-glass Edge Jump Pills.
+ */
+export function createGroupedDrumRail(groups: readonly DialGroupSpec[]): GroupedDialRailHandle {
+  const wrap = document.createElement('div');
+  wrap.className = 'oms-vdrum-rail-wrap is-grouped';
+
+  const rail = document.createElement('div');
+  rail.className = 'oms-vdrum-rail is-grouped no-scrollbar';
+
+  const groupNodes: { id: string; label: string; el: HTMLElement }[] = [];
+  groups.forEach((g, gi) => {
+    if (gi > 0) {
+      const sep = document.createElement('div');
+      sep.className = 'oms-vdrum-grp-sep oms-fade-on-scrub';
+      sep.setAttribute('aria-hidden', 'true');
+      rail.appendChild(sep);
+    }
+    const grp = document.createElement('div');
+    grp.className = 'oms-vdrum-grp';
+    grp.dataset.dialGroup = g.id;
+
+    const tag = document.createElement('span');
+    tag.className = 'oms-vdrum-grp-tag oms-fade-on-scrub';
+    tag.textContent = g.label;
+
+    const row = document.createElement('div');
+    row.className = 'oms-vdrum-grp-row';
+    for (const item of g.items) row.appendChild(item);
+
+    grp.append(tag, row);
+    rail.appendChild(grp);
+    groupNodes.push({ id: g.id, label: g.label, el: grp });
+  });
+
+  const prevBtn = document.createElement('button');
+  prevBtn.type = 'button';
+  prevBtn.className = 'oms-edge-pill is-l is-off oms-fade-on-scrub';
+  prevBtn.dataset.edgePrev = '';
+
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.className = 'oms-edge-pill is-r is-off oms-fade-on-scrub';
+  nextBtn.dataset.edgeNext = '';
+
+  wrap.append(rail, prevBtn, nextBtn);
+
+  let disposed = false;
+  let syncTimer: number | null = null;
+
+  const syncEdges = () => {
+    if (disposed) return;
+    const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+    wrap.classList.toggle('can-scroll-left', rail.scrollLeft > 8);
+    wrap.classList.toggle('can-scroll-right', maxScroll > 8 && rail.scrollLeft < maxScroll - 8);
+
+    if (maxScroll <= 8 || groupNodes.length <= 1) {
+      prevBtn.classList.add('is-off');
+      nextBtn.classList.add('is-off');
+      return;
+    }
+
+    const railLeft = rail.offsetLeft;
+    const viewLeft = rail.scrollLeft;
+    const viewRight = viewLeft + rail.clientWidth;
+    const probe = viewLeft + 44;
+
+    let activeIdx = 0;
+    const metrics = groupNodes.map((g) => {
+      const left = g.el.offsetLeft - railLeft;
+      return { left, right: left + g.el.offsetWidth };
+    });
+
+    if (viewLeft >= maxScroll - 8) {
+      activeIdx = groupNodes.length - 1;
+    } else {
+      for (let i = 0; i < metrics.length; i++) {
+        if (metrics[i].left <= probe) activeIdx = i;
+      }
+    }
+
+    const prevIdx = viewLeft > 12 && activeIdx > 0 ? activeIdx - 1 : null;
+    let nextIdx: number | null = null;
+    if (viewLeft < maxScroll - 12) {
+      for (let j = activeIdx + 1; j < metrics.length; j++) {
+        if (metrics[j].right > viewRight + 8) {
+          nextIdx = j;
+          break;
+        }
+      }
+      if (nextIdx === null && activeIdx < groupNodes.length - 1) {
+        nextIdx = activeIdx + 1;
+      }
+    }
+
+    if (prevIdx !== null) {
+      prevBtn.textContent = `← ${groupNodes[prevIdx].label}`;
+      prevBtn.dataset.edgeTarget = groupNodes[prevIdx].id;
+      prevBtn.setAttribute('aria-label', `Jump to ${groupNodes[prevIdx].label}`);
+      prevBtn.classList.remove('is-off');
+    } else {
+      prevBtn.classList.add('is-off');
+      delete prevBtn.dataset.edgeTarget;
+    }
+
+    if (nextIdx !== null) {
+      nextBtn.textContent = `${groupNodes[nextIdx].label} →`;
+      nextBtn.dataset.edgeTarget = groupNodes[nextIdx].id;
+      nextBtn.setAttribute('aria-label', `Jump to ${groupNodes[nextIdx].label}`);
+      nextBtn.classList.remove('is-off');
+    } else {
+      nextBtn.classList.add('is-off');
+      delete nextBtn.dataset.edgeTarget;
+    }
+  };
+
+  const scrollToGroup = (groupId: string, instant = false) => {
+    const idx = groupNodes.findIndex((g) => g.id === groupId);
+    if (idx < 0) return;
+    const node = groupNodes[idx].el;
+    const left = idx === 0 ? 0 : Math.max(0, node.offsetLeft - rail.offsetLeft - 8);
+    rail.scrollTo({ left, behavior: instant ? 'instant' : 'smooth' });
+    syncEdges();
+    if (syncTimer !== null) window.clearTimeout(syncTimer);
+    syncTimer = window.setTimeout(() => {
+      syncTimer = null;
+      syncEdges();
+    }, instant ? 40 : 360);
+  };
+
+  const onPillPointerDown = (e: PointerEvent) => {
+    e.stopPropagation();
+  };
+  const onPrevClick = (e: MouseEvent) => {
+    e.stopPropagation();
+    const target = prevBtn.dataset.edgeTarget;
+    if (!target) return;
+    hapticTap();
+    scrollToGroup(target, false);
+  };
+  const onNextClick = (e: MouseEvent) => {
+    e.stopPropagation();
+    const target = nextBtn.dataset.edgeTarget;
+    if (!target) return;
+    hapticTap();
+    scrollToGroup(target, false);
+  };
+
+  let dragActive = false;
+  let dragStartX = 0;
+  let dragStartScroll = 0;
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('.oms-vdrum-track') || t.closest('.oms-edge-pill')) return;
+    dragActive = true;
+    dragStartX = e.clientX;
+    dragStartScroll = rail.scrollLeft;
+    rail.classList.add('is-rail-dragging');
+    try {
+      rail.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    e.preventDefault();
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (!dragActive) return;
+    rail.scrollLeft = dragStartScroll - (e.clientX - dragStartX);
+  };
+  const onPointerEnd = () => {
+    if (!dragActive) return;
+    dragActive = false;
+    rail.classList.remove('is-rail-dragging');
+  };
+
+  prevBtn.addEventListener('pointerdown', onPillPointerDown);
+  nextBtn.addEventListener('pointerdown', onPillPointerDown);
+  prevBtn.addEventListener('click', onPrevClick);
+  nextBtn.addEventListener('click', onNextClick);
+  rail.addEventListener('scroll', syncEdges, { passive: true });
+  rail.addEventListener('pointerdown', onPointerDown);
+  rail.addEventListener('pointermove', onPointerMove);
+  rail.addEventListener('pointerup', onPointerEnd);
+  rail.addEventListener('pointercancel', onPointerEnd);
+  window.addEventListener('resize', syncEdges);
+
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(syncEdges) : null;
+  ro?.observe(rail);
+  requestAnimationFrame(syncEdges);
+
+  return {
+    wrap,
+    rail,
+    scrollToGroup,
+    dispose() {
+      disposed = true;
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
+      prevBtn.removeEventListener('pointerdown', onPillPointerDown);
+      nextBtn.removeEventListener('pointerdown', onPillPointerDown);
+      prevBtn.removeEventListener('click', onPrevClick);
+      nextBtn.removeEventListener('click', onNextClick);
+      rail.removeEventListener('scroll', syncEdges);
+      rail.removeEventListener('pointerdown', onPointerDown);
+      rail.removeEventListener('pointermove', onPointerMove);
+      rail.removeEventListener('pointerup', onPointerEnd);
+      rail.removeEventListener('pointercancel', onPointerEnd);
+      window.removeEventListener('resize', syncEdges);
+      ro?.disconnect();
+    },
+  };
+}
+
+/**
+ * Grouped vertical stack of horizontal barrel wheels for desktop with sticky
+ * top/bottom Variant 1 Edge Jump Pills anchored to the enclosing .oms-panel-host.
+ */
+export function createGroupedWheelStack(groups: readonly DialGroupSpec[]): GroupedDialRailHandle {
+  const wrap = document.createElement('div');
+  wrap.className = 'oms-hwheel-stack-wrap';
+
+  const topSticky = document.createElement('div');
+  topSticky.className = 'oms-edge-sticky is-top oms-fade-on-scrub';
+  const prevBtn = document.createElement('button');
+  prevBtn.type = 'button';
+  prevBtn.className = 'oms-edge-pill is-t is-off';
+  prevBtn.dataset.edgePrev = '';
+  topSticky.appendChild(prevBtn);
+
+  const stack = document.createElement('div');
+  stack.className = 'oms-hwheel-stack is-dense';
+
+  const groupNodes: { id: string; label: string; el: HTMLElement }[] = [];
+  groups.forEach((g, gi) => {
+    const grp = document.createElement('div');
+    grp.className = 'oms-hwheel-grp';
+    grp.dataset.dialGroup = g.id;
+
+    const lbl = document.createElement('div');
+    lbl.className = `oms-hwheel-group-lbl oms-fade-on-scrub${gi === 0 ? ' is-first' : ''}`;
+    lbl.textContent = g.label;
+    grp.appendChild(lbl);
+
+    for (const item of g.items) grp.appendChild(item);
+    stack.appendChild(grp);
+    groupNodes.push({ id: g.id, label: g.label, el: grp });
+  });
+
+  const botSticky = document.createElement('div');
+  botSticky.className = 'oms-edge-sticky is-bottom oms-fade-on-scrub';
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.className = 'oms-edge-pill is-b is-off';
+  nextBtn.dataset.edgeNext = '';
+  botSticky.appendChild(nextBtn);
+
+  wrap.append(topSticky, stack, botSticky);
+
+  let disposed = false;
+  let scroller: HTMLElement | null = null;
+  let ro: ResizeObserver | null = null;
+  let syncTimer: number | null = null;
+
+  const getGroupMetrics = (host: HTMLElement) => {
+    const hostRect = host.getBoundingClientRect();
+    const st = host.scrollTop;
+    return groupNodes.map((g) => {
+      const r = g.el.getBoundingClientRect();
+      const relTop = r.top - hostRect.top + st;
+      return { relTop, relBottom: relTop + r.height };
+    });
+  };
+
+  const syncEdges = () => {
+    if (disposed) return;
+    if (!scroller || !scroller.isConnected) {
+      prevBtn.classList.add('is-off');
+      nextBtn.classList.add('is-off');
+      return;
+    }
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    if (maxScroll <= 10 || groupNodes.length <= 1) {
+      prevBtn.classList.add('is-off');
+      nextBtn.classList.add('is-off');
+      return;
+    }
+
+    const st = scroller.scrollTop;
+    const viewBottom = st + scroller.clientHeight;
+    const probe = st + 44;
+    const metrics = getGroupMetrics(scroller);
+
+    let activeIdx = 0;
+    if (st >= maxScroll - 8) {
+      activeIdx = groupNodes.length - 1;
+    } else {
+      for (let i = 0; i < metrics.length; i++) {
+        if (metrics[i].relTop <= probe) activeIdx = i;
+      }
+    }
+
+    const prevIdx = st > 16 && activeIdx > 0 ? activeIdx - 1 : null;
+    let nextIdx: number | null = null;
+    if (st < maxScroll - 16) {
+      for (let j = activeIdx + 1; j < metrics.length; j++) {
+        if (metrics[j].relBottom > viewBottom + 8) {
+          nextIdx = j;
+          break;
+        }
+      }
+      if (nextIdx === null && activeIdx < groupNodes.length - 1) {
+        nextIdx = activeIdx + 1;
+      }
+    }
+
+    if (prevIdx !== null) {
+      prevBtn.textContent = `${groupNodes[prevIdx].label} ↑`;
+      prevBtn.dataset.edgeTarget = groupNodes[prevIdx].id;
+      prevBtn.setAttribute('aria-label', `Jump to ${groupNodes[prevIdx].label}`);
+      prevBtn.classList.remove('is-off');
+    } else {
+      prevBtn.classList.add('is-off');
+      delete prevBtn.dataset.edgeTarget;
+    }
+
+    if (nextIdx !== null) {
+      nextBtn.textContent = `${groupNodes[nextIdx].label} ↓`;
+      nextBtn.dataset.edgeTarget = groupNodes[nextIdx].id;
+      nextBtn.setAttribute('aria-label', `Jump to ${groupNodes[nextIdx].label}`);
+      nextBtn.classList.remove('is-off');
+    } else {
+      nextBtn.classList.add('is-off');
+      delete nextBtn.dataset.edgeTarget;
+    }
+  };
+
+  const attachScroller = () => {
+    if (disposed || scroller) return;
+    const host = wrap.closest<HTMLElement>('.oms-panel-host');
+    if (!host) return;
+    scroller = host;
+    scroller.addEventListener('scroll', syncEdges, { passive: true });
+    ro = typeof ResizeObserver === 'function' ? new ResizeObserver(syncEdges) : null;
+    ro?.observe(scroller);
+    ro?.observe(wrap);
+    syncEdges();
+  };
+
+  const scrollToGroup = (groupId: string, instant = false) => {
+    attachScroller();
+    if (!scroller) return;
+    const idx = groupNodes.findIndex((g) => g.id === groupId);
+    if (idx < 0) return;
+    const metrics = getGroupMetrics(scroller);
+    const targetTop = idx === 0 ? 0 : Math.max(0, metrics[idx].relTop - 6);
+    scroller.scrollTo({ top: targetTop, behavior: instant ? 'instant' : 'smooth' });
+    syncEdges();
+    if (syncTimer !== null) window.clearTimeout(syncTimer);
+    syncTimer = window.setTimeout(() => {
+      syncTimer = null;
+      syncEdges();
+    }, instant ? 40 : 380);
+  };
+
+  const onPrevClick = (e: MouseEvent) => {
+    e.stopPropagation();
+    const target = prevBtn.dataset.edgeTarget;
+    if (!target) return;
+    hapticTap();
+    scrollToGroup(target, false);
+  };
+  const onNextClick = (e: MouseEvent) => {
+    e.stopPropagation();
+    const target = nextBtn.dataset.edgeTarget;
+    if (!target) return;
+    hapticTap();
+    scrollToGroup(target, false);
+  };
+
+  prevBtn.addEventListener('click', onPrevClick);
+  nextBtn.addEventListener('click', onNextClick);
+  window.addEventListener('resize', syncEdges);
+
+  requestAnimationFrame(() => {
+    attachScroller();
+    syncEdges();
+  });
+
+  return {
+    wrap,
+    rail: stack,
+    scrollToGroup,
+    dispose() {
+      disposed = true;
+      if (syncTimer !== null) window.clearTimeout(syncTimer);
+      prevBtn.removeEventListener('click', onPrevClick);
+      nextBtn.removeEventListener('click', onNextClick);
+      scroller?.removeEventListener('scroll', syncEdges);
+      window.removeEventListener('resize', syncEdges);
+      ro?.disconnect();
+    },
+  };
+}
+
 

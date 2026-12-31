@@ -257,11 +257,18 @@ async function run() {
       return cards.length === 1 && cards[0].classList.contains('is-ready') && cards[0].querySelector('img')?.src.startsWith('data:image/jpeg');
     }, null, { polling: 300, timeout: 15000 });
 
-    // Switch to Fix tab — Whole photo (11 scrollable vertical drums + Spot hint pill + Auto, NO [data-expand])
+    // Switch to Fix tab — Whole photo (15 grouped drums: Tone/Color/Detail + Edge Jump Pills + header Curves button)
     await mp.click('[data-tab="fix"]');
     await mp.waitForSelector('.oms-fix-panel .oms-vdrum-rail .oms-vdrum');
-    assert.equal(await mp.locator('.oms-fix-panel .oms-vdrum').count(), 11, 'Light Whole photo must show 11 vertical drums');
+    assert.equal(await mp.locator('.oms-fix-panel .oms-vdrum').count(), 15, 'Light Whole photo must show 15 vertical drums (Tone 6 + Color 5 + Detail 4)');
+    assert.equal(await mp.locator('.oms-fix-panel [data-dial-group]').count(), 3, 'Light Whole photo must show 3 dial groups');
+    assert.deepEqual(
+      await mp.locator('.oms-fix-panel [data-dial-group="tone"] .oms-vdrum').evaluateAll((els) => els.map((e) => e.dataset.fixKey)),
+      ['light', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'],
+      'Light Tone group must follow community-sentiment order',
+    );
     assert.equal(await mp.locator('[data-expand]').count(), 0, 'Fix must not render [data-expand] button');
+    assert.equal(await mp.locator('[data-fix-curves-btn]').count(), 1, 'Light header must render Curves toggle button');
     await mp.waitForSelector('.oms-spot-hint-pill:not([hidden])', { timeout: 10000 });
     const lightRailCheck = await mp.evaluate(() => {
       const rail = document.querySelector('.oms-fix-panel .oms-vdrum-rail');
@@ -273,6 +280,34 @@ async function run() {
       };
     });
     assert.ok(lightRailCheck.scrollW > lightRailCheck.clientW + 20, `Light drum rail should overflow horizontally: ${JSON.stringify(lightRailCheck)}`);
+    // Verify Variant 1 Edge Jump Pill progression: Color → -> ← Tone / Detail → -> ← Color
+    await mp.waitForSelector('.oms-fix-panel [data-edge-next]:not(.is-off)');
+    assert.ok((await mp.locator('.oms-fix-panel [data-edge-next]').textContent())?.includes('Color'), 'Light right edge pill should point to Color');
+    await mp.click('.oms-fix-panel [data-edge-next]');
+    await mp.waitForFunction(() => {
+      const p = document.querySelector('.oms-fix-panel [data-edge-prev]');
+      return p && !p.classList.contains('is-off') && p.textContent?.includes('Tone');
+    }, null, { timeout: 5000 });
+    await mp.waitForFunction(() => {
+      const n = document.querySelector('.oms-fix-panel [data-edge-next]');
+      return n && !n.classList.contains('is-off') && n.textContent?.includes('Detail');
+    }, null, { timeout: 5000 });
+    await mp.click('.oms-fix-panel [data-edge-next]');
+    await mp.waitForFunction(() => {
+      const p = document.querySelector('.oms-fix-panel [data-edge-prev]');
+      return p && !p.classList.contains('is-off') && p.textContent?.includes('Color');
+    }, null, { timeout: 5000 });
+    await mp.evaluate(() => {
+      const rail = document.querySelector('.oms-fix-panel .oms-vdrum-rail');
+      if (rail) rail.scrollLeft = 0;
+    });
+    await mp.waitForTimeout(160);
+    // Header Curves button opens Tone Curves directly
+    await mp.click('[data-fix-curves-btn]');
+    await mp.waitForSelector('.oms-curves-canvas');
+    await mp.click('[data-pro-back="fix"]');
+    await mp.waitForSelector('.oms-fix-panel .oms-vdrum');
+
     await mp.click('[data-fix-key="light"] .oms-vdrum-val');
     await mp.waitForTimeout(100);
     assert.equal(await mp.locator('.oms-dial-input').count(), 0, 'Mobile touch readout tap must not spawn inline .oms-dial-input');
@@ -485,25 +520,42 @@ async function run() {
     await mp.click('.oms-spot-del-btn');
     await mp.waitForFunction(() => document.querySelectorAll('.oms-mask-pin').length === 0, null, { timeout: 5000 });
 
-    // Switch to Film tab — 10 scrollable drums (5 primary + 5 chemistry) + Print dropdown + active scrub fade shot
+    // Switch to Film tab — 10 grouped drums (Develop 3 + Emulsion 4 + Finish 3) + Edge Jump Pills + Print dropdown + scrub fade shot
     await mp.click('[data-tab="effects"]');
     await mp.waitForSelector('.oms-effects-panel .oms-vdrum-rail .oms-vdrum');
-    assert.equal(await mp.locator('.oms-effects-panel .oms-vdrum').count(), 10, 'Film must show 10 vertical drums (5 primary + 5 chemistry)');
+    assert.equal(await mp.locator('.oms-effects-panel .oms-vdrum').count(), 10, 'Film must show 10 vertical drums (Develop 3 + Emulsion 4 + Finish 3)');
+    assert.equal(await mp.locator('.oms-effects-panel [data-dial-group]').count(), 3, 'Film must show 3 dial groups');
+    assert.deepEqual(
+      await mp.locator('.oms-effects-panel [data-dial-group="develop"] .oms-vdrum').evaluateAll((els) => els.map((e) => e.dataset.effectKey)),
+      ['pushPull', 'filmCompression', 'filmDensity'],
+      'Film Develop group must start with Push/Pull, Compress, Density',
+    );
     assert.equal(await mp.locator('[data-expand]').count(), 0, 'Film must not render [data-expand] button');
 
     const peekCheck = await mp.evaluate(() => {
       const rail = document.querySelector('.oms-effects-panel .oms-vdrum-rail');
-      const push = document.querySelector('[data-effect-key="pushPull"]');
-      if (!rail || !push) return null;
+      const halation = document.querySelector('[data-effect-key="halation"]');
+      if (!rail || !halation) return null;
       const rr = rail.getBoundingClientRect();
-      const pr = push.getBoundingClientRect();
-      return { railRight: rr.right, pushLeft: pr.left, pushRight: pr.right };
+      const hr = halation.getBoundingClientRect();
+      return { railRight: rr.right, halLeft: hr.left, halRight: hr.right };
     });
-    assert.ok(peekCheck && peekCheck.pushLeft < peekCheck.railRight && peekCheck.pushRight > peekCheck.railRight - 2, `Expected Push/Pull drum to peek on right edge of Film rail: ${JSON.stringify(peekCheck)}`);
+    assert.ok(peekCheck && peekCheck.halLeft < peekCheck.railRight && peekCheck.halRight > peekCheck.railRight - 2, `Expected Halation drum to peek on right edge of Film rail: ${JSON.stringify(peekCheck)}`);
+    await mp.waitForSelector('.oms-effects-panel [data-edge-next]:not(.is-off)');
+    assert.ok((await mp.locator('.oms-effects-panel [data-edge-next]').textContent())?.includes('Emulsion'), 'Film right edge pill should point to Emulsion');
 
+    // Scroll Halation into view via Edge Jump Pill before dragging
+    await mp.click('.oms-effects-panel [data-edge-next]');
+    await mp.waitForTimeout(420);
     await dragVerticalDrum(mp, '[data-effect-key="halation"]', 48);
 
     // Hold drag on Grain drum to verify gorgeous 0.28 dim fade
+    await mp.evaluate(() => {
+      const rail = document.querySelector('.oms-effects-panel .oms-vdrum-rail');
+      const g = document.querySelector('[data-effect-key="grain"]');
+      if (rail && g) rail.scrollLeft = Math.max(0, g.offsetLeft - 60);
+    });
+    await mp.waitForTimeout(160);
     const grainBox = await mp.locator('[data-effect-key="grain"] .oms-vdrum-track').boundingBox();
     assert.ok(grainBox, 'Grain vertical drum track missing');
     await mp.mouse.move(grainBox.x + grainBox.width * 0.5, grainBox.y + grainBox.height * 0.5);
@@ -519,20 +571,13 @@ async function run() {
     await mp.waitForTimeout(200);
     await maybeShot(mp, 'revamp_mobile_effects.png');
 
-    // Horizontal scroll Film rail to reveal Push/Pull..Light Leak and scrub Push/Pull
-    const fxRailBox = await mp.locator('.oms-effects-panel .oms-vdrum-rail').boundingBox();
-    assert.ok(fxRailBox, 'Film drum rail boundingBox missing');
-    await mp.mouse.move(fxRailBox.x + fxRailBox.width * 0.72, fxRailBox.y + fxRailBox.height * 0.5);
-    await mp.mouse.down();
-    await mp.mouse.move(fxRailBox.x + fxRailBox.width * 0.10, fxRailBox.y + fxRailBox.height * 0.5, { steps: 6 });
-    await mp.mouse.up();
+    // Horizontal scroll Film rail back to Develop and scrub Push/Pull
+    await mp.evaluate(() => {
+      const rail = document.querySelector('.oms-effects-panel .oms-vdrum-rail');
+      if (rail) rail.scrollLeft = 0;
+    });
     await mp.waitForTimeout(160);
     const pushBefore = await mp.locator('[data-effect-key="pushPull"] .oms-vdrum-val').textContent();
-    await mp.evaluate(() => {
-      const push = document.querySelector('[data-effect-key="pushPull"]');
-      push?.scrollIntoView({ inline: 'center', behavior: 'instant' });
-    });
-    await mp.waitForTimeout(120);
     await dragVerticalDrum(mp, '[data-effect-key="pushPull"]', 40);
     const pushAfter = await mp.locator('[data-effect-key="pushPull"] .oms-vdrum-val').textContent();
     assert.notEqual(pushAfter, pushBefore, `Expected Push/Pull drag to change value from ${pushBefore}, got ${pushAfter}`);
@@ -815,7 +860,16 @@ async function run() {
     assert.ok((await mp.locator('.oms-print-toggle').textContent())?.includes('2383'), 'CineStill 800T must couple Print 2383');
 
     await mp.click('[data-tab="film"]');
-    await mp.waitForSelector('[data-look-id="dehancer-portra-400"]');
+    await mp.waitForSelector('[data-look-id="dehancer-cinestill-800t"]');
+    assert.ok(await mp.locator('[data-look-cat="dehancer"]').evaluate((el) => el.classList.contains('is-active')), 'Returning to Looks must reopen on Lab category when Lab CineStill 800T is applied');
+    await mp.waitForFunction(() => {
+      const grid = document.querySelector('.oms-looks-grid');
+      const card = document.querySelector('[data-look-id="dehancer-cinestill-800t"]');
+      if (!grid || !card) return false;
+      const gr = grid.getBoundingClientRect();
+      const cr = card.getBoundingClientRect();
+      return cr.right > gr.left && cr.left < gr.right;
+    }, null, { timeout: 5000 });
     await mp.click('[data-look-id="dehancer-portra-400"]');
     await mp.waitForTimeout(200);
     await mp.click('[data-tab="effects"]');
@@ -825,7 +879,28 @@ async function run() {
     assert.equal((await mp.locator('[data-effect-key="grain"] .oms-vdrum-val').textContent())?.trim(), '16', 'Portra 400 must couple Grain 16');
     assert.ok((await mp.locator('.oms-print-toggle').textContent())?.includes('Endura'), 'Portra 400 must couple Print Endura');
 
+    // Return-to-active-look scroll check on a look far down in All (acros-100)
     await mp.click('[data-tab="film"]');
+    await mp.click('[data-look-cat="all"]');
+    await mp.waitForSelector('[data-look-id="acros-100"]');
+    await mp.evaluate(() => {
+      const grid = document.querySelector('.oms-looks-grid');
+      const card = document.querySelector('[data-look-id="acros-100"]');
+      if (grid && card) grid.scrollLeft = Math.max(0, card.offsetLeft - 80);
+    });
+    await mp.click('[data-look-id="acros-100"]');
+    await mp.waitForTimeout(160);
+    await mp.click('[data-tab="fix"]');
+    await mp.waitForSelector('.oms-fix-panel');
+    await mp.click('[data-tab="film"]');
+    await mp.waitForFunction(() => {
+      const grid = document.querySelector('.oms-looks-grid');
+      const card = document.querySelector('[data-look-id="acros-100"]');
+      if (!grid || !card) return false;
+      const gr = grid.getBoundingClientRect();
+      const cr = card.getBoundingClientRect();
+      return grid.scrollLeft > 40 && cr.left >= gr.left - 8 && cr.right <= gr.right + 8;
+    }, null, { timeout: 5000 });
     await mp.click('[data-look-id="original"]');
     await mp.waitForTimeout(200);
     assert.equal(await mp.locator('[data-tab="effects"].has-edit').count(), 0, 'Returning to Original from Lab stock must flush Film tab modified state');
@@ -928,7 +1003,7 @@ async function run() {
     });
     assert.equal(dInfo.cols, 3, `Desktop Film grid must be 3 columns (+32% bigger cards), got ${dInfo.cols}`);
     assert.deepEqual(dInfo.visibleTabs, ['effects', 'fix', 'colour', 'crop'], `Unexpected desktop tabs: ${JSON.stringify(dInfo.visibleTabs)}`);
-    assert.equal(dInfo.hwheels, 11, `Desktop Light Whole photo (>5 controls) must render 11 horizontal wheels, got ${dInfo.hwheels}`);
+    assert.equal(dInfo.hwheels, 15, `Desktop Light Whole photo must render 15 horizontal wheels (Tone 6 + Color 5 + Detail 4), got ${dInfo.hwheels}`);
     assert.equal(dInfo.expandCount, 0, 'Desktop must not render [data-expand] buttons');
     assert.equal(await dp.locator('[data-pad-toggle="film"]').count(), 0, 'Desktop Looks must not render Magic Pad toggle');
     assert.ok(dInfo.filmShare >= 0.37 && dInfo.filmShare <= 0.43, `Desktop Looks must occupy ~40% of dock height, got ${(dInfo.filmShare * 100).toFixed(1)}%`);
@@ -958,16 +1033,30 @@ async function run() {
       const histR = document.querySelector('.oms-fix-panel .oms-fix-hist')?.getBoundingClientRect();
       const lightR = document.querySelector('[data-fix-key="light"]')?.getBoundingClientRect();
       const panelR = document.querySelector('.oms-panel-host')?.getBoundingClientRect();
-      const colorR = document.querySelector('[data-fix-key="colour"]')?.getBoundingClientRect();
+      const blacksR = document.querySelector('[data-fix-key="blacks"]')?.getBoundingClientRect();
       return {
         histBottom: histR?.bottom ?? 9999,
         lightTop: lightR?.top ?? 0,
         panelBottom: panelR?.bottom ?? 0,
-        colourBottom: colorR?.bottom ?? 9999,
+        blacksBottom: blacksR?.bottom ?? 9999,
       };
     });
     assert.ok(histGeom.histBottom <= histGeom.lightTop + 1, `Histogram must sit above Light dial: ${JSON.stringify(histGeom)}`);
-    assert.ok(histGeom.colourBottom <= histGeom.panelBottom + 6, `All 6 primary Light dials should fit above fold at 1366×820: ${JSON.stringify(histGeom)}`);
+    assert.ok(histGeom.blacksBottom <= histGeom.panelBottom + 6, `All 6 Tone dials should fit above fold at 1366×820: ${JSON.stringify(histGeom)}`);
+    // Desktop sticky Edge Jump Pill jumps down to Color and reveals Tone ↑
+    await dp.waitForSelector('.oms-fix-panel [data-edge-next]:not(.is-off)');
+    assert.ok((await dp.locator('.oms-fix-panel [data-edge-next]').textContent())?.includes('Color'), 'Desktop Light bottom edge pill should point to Color');
+    await dp.click('.oms-fix-panel [data-edge-next]');
+    await dp.waitForFunction(() => {
+      const host = document.querySelector('.oms-panel-host');
+      const prev = document.querySelector('.oms-fix-panel [data-edge-prev]');
+      return host && host.scrollTop > 20 && prev && !prev.classList.contains('is-off');
+    }, null, { timeout: 5000 });
+    await dp.click('.oms-fix-panel [data-edge-prev]');
+    await dp.waitForFunction(() => {
+      const host = document.querySelector('.oms-panel-host');
+      return host && host.scrollTop < 10;
+    }, null, { timeout: 5000 });
     const histBefore = await sampleHistCanvas();
     assert.ok(histBefore && histBefore.some((v, idx) => idx % 4 !== 3 && v > 20), 'Desktop histogram canvas must render non-empty RGB/Luma pixels');
     await maybeShot(dp, 'revamp_desktop_fix_whole.png');
@@ -1120,6 +1209,11 @@ async function run() {
     await dp.click('[data-tab="effects"]');
     await dp.waitForSelector('.oms-effects-panel .oms-hwheel');
     assert.equal(await dp.locator('.oms-effects-panel .oms-hwheel').count(), 10, 'Desktop Film (>5 controls) must render 10 horizontal wheels');
+    assert.deepEqual(
+      await dp.locator('.oms-effects-panel [data-dial-group]').evaluateAll((els) => els.map((e) => e.dataset.dialGroup)),
+      ['develop', 'emulsion', 'finish'],
+      'Desktop Film groups must follow Develop -> Emulsion -> Finish order',
+    );
 
     // Desktop live coupling: Lab CineStill 800T updates Film wheels, Original flushes them back to 0 / Auto
     await dp.click('.oms-desktop-film-host [data-look-cat="dehancer"]');
@@ -1201,6 +1295,16 @@ async function run() {
     await dp.click('[data-pad-toggle="fix"]');
     await dp.waitForSelector('.oms-fix-panel .oms-pad');
     assert.equal(await dp.locator('.oms-fix-panel .oms-fix-hist').count(), 0, 'Desktop Pad mode must hide inline histogram');
+
+    // ••• More -> Detail jumps inline into Light Detail group
+    await dp.click('[data-tb="more"]');
+    await dp.waitForSelector('[data-act="pro-detail"]');
+    await dp.click('[data-act="pro-detail"]');
+    await dp.waitForSelector('.oms-fix-panel [data-dial-group="detail"]');
+    await dp.waitForFunction(() => {
+      const host = document.querySelector('.oms-panel-host');
+      return host && host.scrollTop > 40;
+    }, null, { timeout: 5000 });
 
     assert.deepEqual(dErrors, [], `Desktop console/page errors:\n${dErrors.join('\n')}`);
     await dCtx.close();
