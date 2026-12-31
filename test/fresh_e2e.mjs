@@ -629,18 +629,64 @@ async function run() {
     await mp.click('[data-pad-toggle="colour"]');
     await mp.waitForSelector('.oms-colour-panel .oms-hwheel');
 
-    // Colour → ••• More → Color Wheels & Range & return via ← Colour
+    // Horizontal wheel uses the same cylindrical machined drum styling as vertical drums
+    const hwheelStyle = await mp.evaluate(() => {
+      const tr = document.querySelector('.oms-colour-panel .oms-hwheel-track');
+      if (!tr) return null;
+      const cs = getComputedStyle(tr);
+      return { bg: cs.backgroundImage, shadow: cs.boxShadow, radius: cs.borderRadius };
+    });
+    assert.ok(hwheelStyle, 'Expected .oms-colour-panel .oms-hwheel-track');
+    assert.ok(
+      hwheelStyle.bg.includes('linear-gradient(') && hwheelStyle.bg.includes('rgb(27, 29, 34)'),
+      `Expected cylindrical machined gradient on horizontal wheel, got "${hwheelStyle.bg}"`,
+    );
+    assert.ok(hwheelStyle.shadow.includes('rgba(255, 255, 255, 0.12)'), `Expected top bevel highlight shadow on horizontal wheel, got "${hwheelStyle.shadow}"`);
+    assert.equal(hwheelStyle.radius, '9px', `Expected 9px barrel radius on horizontal wheel, got "${hwheelStyle.radius}"`);
+
+    // Colour → inline Wheels tab
+    await mp.click('[data-colour-tab="wheels"]');
+    await mp.waitForSelector('.oms-wheel-canvas');
+    // Colour → inline Match tab (My photo upload + library strip + 5-cell breakdown)
+    await mp.click('[data-colour-tab="match"]');
+    await mp.waitForSelector('.oms-cc-strip');
+    assert.equal(await mp.locator('[data-cc-upload]').count(), 1, 'Expected My photo upload button in inline Match tab');
+    assert.equal(await mp.locator('.oms-cc-sig-cell').count(), 5, 'Expected 5-cell Color Match signature breakdown');
+    const photoTileCount = await mp.locator('[data-cc-photo]').count();
+    assert.ok(photoTileCount >= 1, 'Expected at least 1 selectable library/sample reference tile in Match tab');
+    await mp.locator('[data-cc-photo]').first().click();
+    await mp.waitForFunction(() => document.querySelector('[data-colour-tab="match"]')?.classList.contains('is-mod'), null, { timeout: 8000 });
+    assert.ok(await mp.locator('[data-tab="colour"]').evaluate((el) => el.classList.contains('has-edit')), 'Bottom Colour tab should show modified dot when Color Match is active');
+    await mp.click('[data-colour-tab="wheels"]');
+    await mp.waitForSelector('.oms-wheel-cc-note');
+    await mp.click('[data-colour-tab="hsl"]');
+    await mp.waitForFunction(() => {
+      const b = document.querySelector('.oms-cc-banner');
+      return b && !b.hidden;
+    }, null, { timeout: 4000 });
+
+    // Global Colour Reset clears HSL, Wheels, Color Match, dots, and banner
+    await mp.click('[data-colour-reset="all"]');
+    await mp.waitForFunction(() => {
+      const b = document.querySelector('.oms-cc-banner');
+      const r = document.querySelector('[data-colour-reset="all"]');
+      return (!b || b.hidden) && (!r || r.hidden);
+    }, null, { timeout: 5000 });
+    assert.equal(await mp.locator('.oms-seg-opt.is-mod').count(), 0, 'Global Colour Reset must clear all tab modified dots');
+    assert.equal(await mp.locator('[data-tab="colour"]').evaluate((el) => el.classList.contains('has-edit')), false, 'Global Colour Reset must clear bottom Colour tab modified dot');
+
+    // ••• More → Color Wheels & Color Match route directly into inline Colour tabs
     await mp.click('[data-tb="more"]');
     await mp.waitForSelector('[data-act="pro-wheels"]');
     await mp.click('[data-act="pro-wheels"]');
     await mp.waitForSelector('.oms-wheel-canvas');
-    const colProRowCheck = await mp.evaluate(() => {
-      const back = document.querySelector('[data-pro-back="colour"]')?.getBoundingClientRect();
-      const nav = document.querySelector('.oms-colour-pro-row .oms-pro-inline-nav')?.getBoundingClientRect();
-      return { backTop: back?.top ?? 0, navTop: nav?.top ?? 999 };
-    });
-    assert.ok(Math.abs(colProRowCheck.backTop - colProRowCheck.navTop) < 8, `< Colour and inline Pro tabs must share one row: ${JSON.stringify(colProRowCheck)}`);
-    await mp.click('[data-pro-back="colour"]');
+    assert.ok(await mp.locator('[data-colour-tab="wheels"]').evaluate((el) => el.classList.contains('is-active')), 'More -> Color Wheels should activate inline Wheels tab');
+    await mp.click('[data-tb="more"]');
+    await mp.waitForSelector('[data-act="colorcopy"]');
+    await mp.click('[data-act="colorcopy"]');
+    await mp.waitForSelector('.oms-cc-strip');
+    assert.ok(await mp.locator('[data-colour-tab="match"]').evaluate((el) => el.classList.contains('is-active')), 'More -> Color Match should activate inline Match tab');
+    await mp.click('[data-colour-tab="hsl"]');
     await mp.waitForSelector('.oms-colour-panel .oms-hwheel');
 
     // Switch to Crop tab — modeless crop box + Straighten wheel updates pixels

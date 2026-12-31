@@ -13,14 +13,26 @@ import {
   isHslModified,
   isWheelsModified,
 } from '../../engine/edit-math.ts';
-import type { ColorWheels, EditState, HslChannelId, HslChannelValue } from '../../engine/types.ts';
+import type {
+  ColorCopyGrade,
+  ColorWheels,
+  EditState,
+  HslChannelId,
+  HslChannelValue,
+  PhotoRecord,
+} from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
 import { DIAL_MAJOR_PX, DIAL_PRESETS, createHorizontalWheel, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, syncPadToggleBtn, type TactilePadHandle } from '../tactile-pad.ts';
+import {
+  createColorMatchPanel,
+  formatColorMatchSummary,
+  type ColorMatchPanelHandle,
+} from './color-match-panel.ts';
 import { createWheelsPanel, type WheelsPanelHandle } from './wheels-panel.ts';
 
 export type ColourParamKey = 'sat' | 'lum' | 'hue';
-export type ColourProTab = 'spectrum' | 'wheels';
+export type ColourTab = 'hsl' | 'wheels' | 'match';
 
 const PLURAL_BAND: Record<HslChannelId, string> = {
   red: 'Reds',
@@ -67,16 +79,18 @@ export function formatColourSampleLabel(
 }
 
 export function isColourModified(e: EditState): boolean {
-  return isHslModified(e) || isWheelsModified(e.wheels);
+  return isHslModified(e) || isWheelsModified(e.wheels) || e.colorCopy.active;
 }
 
 export interface ColourPanelCallbacks {
+  currentPhotoId: string;
+  getLibrary: () => PhotoRecord[];
   getEdits: () => EditState;
   getHistogram: () => number[];
   getActiveBand: () => HslChannelId;
   getActiveParam: () => ColourParamKey;
   getPadMode: () => boolean;
-  initialProMode?: ColourProTab | null;
+  initialTab?: ColourTab;
   onTogglePadMode: () => void;
   dockedPadHost?: HTMLElement | null;
   canDockPad?: () => boolean;
@@ -85,22 +99,25 @@ export interface ColourPanelCallbacks {
   onActiveChange: (band: HslChannelId, param: ColourParamKey) => void;
   onPatch: (patch: Partial<EditState>, coarse?: boolean, commitLabel?: string) => void;
   onWheelsChange: (next: ColorWheels, commitLabel?: string) => void;
+  onColorCopyChange: (grade: ColorCopyGrade, commitLabel?: string) => void;
+  onResetAllColour: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 export interface ColourPanelHandle {
   el: HTMLElement;
   syncFromSample: (bandId: HslChannelId) => void;
-  setProMode: (tab: ColourProTab | null) => void;
+  setTab: (tab: ColourTab) => void;
   syncValues: () => void;
   dispose: () => void;
 }
 
 /**
- * Colour panel aligned with mockups + live Color Graph replacing circular swatches:
- * - Top row: compact 64-bar band-aligned Hue Spectrum Color Graph (8 groups × 8 bars over matching 8 swatches) + Sliders/Pad toggle (NO [⊞]).
- * - Primary mode: 3 machined horizontal barrel wheels (Richness, Brightness, Hue) with active-band colored dots.
- * - Pad mode: 2D Colour dot-matrix pad with magnifying loupe.
- * - Pro mode (via ••• More -> Color Wheels & Range): Range wheel & 3-way Wheels with ← Colour back pill.
+ * Revamped Colour panel with unified HSL | Wheels | Match inline tabs + Global Colour Reset:
+ * - Header: segmented [HSL | Wheels | Match] with modified dots, Global Reset button, and Magic Pad toggle (HSL only).
+ * - HSL tab: optional active Color Match banner chip, live 64-bar Hue Spectrum Color Graph + 8-zone quick-tap bar, 3 cylindrical horizontal wheels (Richness, Brightness, Hue) or 2D Pad.
+ * - Wheels tab: 3-way lift/gamma/gain color wheel + Luma wheel with layered Color Match caption.
+ * - Match tab: device photo picker ("My photo") + library reference strip + 5-cell live signature breakdown + Match Strength wheel.
  */
 export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   const el = document.createElement('div');
@@ -108,21 +125,91 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
 
   let activeBand: HslChannelId = cb.getActiveBand();
   let activeParam: ColourParamKey = cb.getActiveParam();
-  let proTab: ColourProTab | null = cb.initialProMode ?? null;
+  let activeTab: ColourTab = cb.initialTab ?? 'hsl';
 
-  const topRow = document.createElement('div');
-  topRow.className = 'oms-colour-top oms-fade-on-scrub';
+  // Unified top header row
+  const head = document.createElement('div');
+  head.className = 'oms-panel-head oms-colour-head oms-fade-on-scrub';
 
-  const proBackBtn = document.createElement('button');
-  proBackBtn.type = 'button';
-  proBackBtn.className = 'oms-pro-back-pill';
-  proBackBtn.dataset.proBack = 'colour';
-  proBackBtn.innerHTML = `${ICONS.back}<span>Colour</span>`;
-  proBackBtn.hidden = !proTab;
+  const seg = document.createElement('div');
+  seg.className = 'oms-seg-pill';
+  seg.setAttribute('role', 'tablist');
+  seg.setAttribute('aria-label', 'Colour mode');
 
-  // Compact live 60-bar Photo Hue Spectrum Color Graph replacing circular swatches
+  const tabDefs: readonly { id: ColourTab; label: string }[] = [
+    { id: 'hsl', label: 'HSL' },
+    { id: 'wheels', label: 'Wheels' },
+    { id: 'match', label: 'Match' },
+  ];
+  const tabBtns = new Map<ColourTab, HTMLButtonElement>();
+  for (const td of tabDefs) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'oms-seg-opt';
+    b.dataset.colourTab = td.id;
+    b.setAttribute('role', 'tab');
+    b.innerHTML = `<span>${td.label}</span><i class="oms-seg-dot" aria-hidden="true"></i>`;
+    b.addEventListener('click', () => {
+      if (activeTab === td.id) return;
+      activeTab = td.id;
+      renderBody();
+    });
+    seg.appendChild(b);
+    tabBtns.set(td.id, b);
+  }
+
+  const headR = document.createElement('div');
+  headR.className = 'oms-panel-head-r';
+
+  const globalResetBtn = document.createElement('button');
+  globalResetBtn.type = 'button';
+  globalResetBtn.className = 'oms-inline-reset';
+  globalResetBtn.dataset.colourReset = 'all';
+  globalResetBtn.setAttribute('aria-label', 'Reset all colour edits');
+  globalResetBtn.title = 'Reset HSL, Wheels & Match';
+  globalResetBtn.innerHTML = ICONS.resetSmall;
+  globalResetBtn.hidden = true;
+  globalResetBtn.addEventListener('click', () => {
+    cb.onResetAllColour();
+    syncAll();
+  });
+
+  const padBtn = document.createElement('button');
+  padBtn.type = 'button';
+  padBtn.className = 'oms-circle-icon-btn oms-pad-toggle';
+  padBtn.setAttribute('data-pad-toggle', 'colour');
+
+  headR.append(globalResetBtn, padBtn);
+  head.append(seg, headR);
+
+  // Compact banner chip shown inside HSL when Color Match is active
+  const matchBanner = document.createElement('button');
+  matchBanner.type = 'button';
+  matchBanner.className = 'oms-cc-banner oms-fade-on-scrub';
+  matchBanner.hidden = true;
+  matchBanner.title = 'Inspect or adjust Color Match';
+  const mbLeft = document.createElement('span');
+  mbLeft.className = 'oms-cc-banner-l';
+  const mbDotS = document.createElement('i');
+  mbDotS.className = 'oms-cc-banner-dot';
+  const mbDotM = document.createElement('i');
+  mbDotM.className = 'oms-cc-banner-dot';
+  const mbDotH = document.createElement('i');
+  mbDotH.className = 'oms-cc-banner-dot';
+  const mbText = document.createElement('span');
+  mbText.className = 'oms-cc-banner-txt';
+  mbLeft.append(mbDotS, mbDotM, mbDotH, mbText);
+  const mbRight = document.createElement('span');
+  mbRight.className = 'oms-cc-banner-r tabular-nums';
+  matchBanner.append(mbLeft, mbRight);
+  matchBanner.addEventListener('click', () => {
+    activeTab = 'match';
+    renderBody();
+  });
+
+  // Compact live 64-bar Photo Hue Spectrum Color Graph
   const graphWrap = document.createElement('div');
-  graphWrap.className = 'oms-colour-graph';
+  graphWrap.className = 'oms-colour-graph oms-fade-on-scrub';
   graphWrap.setAttribute('aria-label', 'Live color spectrum graph');
 
   const specBox = document.createElement('div');
@@ -196,51 +283,17 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   }
   graphWrap.append(specBox, zoneStrip);
 
-  const padBtn = document.createElement('button');
-  padBtn.type = 'button';
-  padBtn.className = 'oms-circle-icon-btn oms-pad-toggle';
-  padBtn.setAttribute('data-pad-toggle', 'colour');
-
-  const proRow = document.createElement('div');
-  proRow.className = 'oms-colour-pro-row oms-fade-on-scrub';
-  proRow.hidden = true;
-
-  const proSubNav = document.createElement('div');
-  proSubNav.className = 'oms-sub-nav oms-pro-inline-nav no-scrollbar';
-  const proWheelsBtn = document.createElement('button');
-  proWheelsBtn.type = 'button';
-  proWheelsBtn.className = 'oms-sub-pill';
-  proWheelsBtn.dataset.colourPro = 'wheels';
-  proWheelsBtn.textContent = 'Wheels';
-  proWheelsBtn.addEventListener('click', () => {
-    proTab = 'wheels';
-    renderBody();
-  });
-  const proRangeBtn = document.createElement('button');
-  proRangeBtn.type = 'button';
-  proRangeBtn.className = 'oms-sub-pill';
-  proRangeBtn.dataset.colourPro = 'spectrum';
-  proRangeBtn.textContent = 'Hue Range';
-  proRangeBtn.addEventListener('click', () => {
-    proTab = 'spectrum';
-    renderBody();
-  });
-  proSubNav.append(proWheelsBtn, proRangeBtn);
-  proRow.append(proBackBtn, proSubNav);
-
-  topRow.append(graphWrap, padBtn);
-
   const body = document.createElement('div');
   body.className = 'oms-colour-body';
 
-  el.append(proRow, topRow, body);
+  el.append(head, matchBanner, graphWrap, body);
 
   let richWheel: TactileDialHandle | null = null;
   let lumWheel: TactileDialHandle | null = null;
   let hueWheel: TactileDialHandle | null = null;
-  let rangeWheel: TactileDialHandle | null = null;
   let padHandle: TactilePadHandle | null = null;
   let wheelsHandle: WheelsPanelHandle | null = null;
+  let matchHandle: ColorMatchPanelHandle | null = null;
 
   const getActiveDotHex = (): string => {
     const cur = cb.getEdits().hsl[activeBand];
@@ -269,7 +322,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
         `Reset ${spec.label}`,
       );
     } else {
-      cb.onPatch({ hsl: createDefaultHsl(), pointColor: createDefaultPointColor() }, false, 'Reset colour');
+      cb.onPatch({ hsl: createDefaultHsl(), pointColor: createDefaultPointColor() }, false, 'Reset HSL');
     }
     syncAll();
   });
@@ -335,7 +388,46 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   specBox.addEventListener('pointerup', endSpec);
   specBox.addEventListener('pointercancel', endSpec);
 
+  const syncChromeAndHeader = () => {
+    const e = cb.getEdits();
+    const hslMod = isHslModified(e);
+    const wheelsMod = isWheelsModified(e.wheels);
+    const matchMod = e.colorCopy.active;
+
+    for (const td of tabDefs) {
+      const b = tabBtns.get(td.id)!;
+      const on = activeTab === td.id;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', String(on));
+      const mod = td.id === 'hsl' ? hslMod : td.id === 'wheels' ? wheelsMod : matchMod;
+      b.classList.toggle('is-mod', mod);
+    }
+
+    globalResetBtn.hidden = !(hslMod || wheelsMod || matchMod);
+
+    const dockMode = Boolean(cb.canDockPad?.() && cb.dockedPadHost);
+    const isPad = activeTab === 'hsl' && (dockMode ? Boolean(cb.isDockedPadOpen?.()) : cb.getPadMode());
+    padBtn.hidden = activeTab !== 'hsl';
+    syncPadToggleBtn(padBtn, { isPad, dockMode, dialsIcon: 'dials' });
+
+    const showBanner = activeTab === 'hsl' && matchMod;
+    matchBanner.hidden = !showBanner;
+    if (showBanner) {
+      const sum = formatColorMatchSummary(e.colorCopy);
+      mbDotS.style.background = sum.shadowSwatch;
+      mbDotM.style.background = sum.midSwatch;
+      mbDotH.style.background = sum.highSwatch;
+      mbText.textContent = `Match: ${e.colorCopy.sourceName} · ${Math.round(e.colorCopy.strength)}%`;
+      mbRight.textContent = `Con ${sum.contrastLabel} · Sat ${sum.satLabel}`;
+    }
+
+    graphWrap.hidden = activeTab !== 'hsl';
+  };
+
   const syncGraph = () => {
+    syncChromeAndHeader();
+    if (activeTab !== 'hsl') return;
+
     const e = cb.getEdits();
     const spec = channelSpec(activeBand);
     const cur = e.hsl[activeBand];
@@ -394,20 +486,6 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       zb.classList.toggle('is-mod', mod);
       zb.setAttribute('aria-pressed', String(isAct));
     }
-
-    const dockMode = Boolean(cb.canDockPad?.() && cb.dockedPadHost);
-    const isPad = (dockMode ? Boolean(cb.isDockedPadOpen?.()) : cb.getPadMode()) && !proTab;
-    proRow.hidden = !proTab;
-    proBackBtn.hidden = !proTab;
-    proWheelsBtn.classList.toggle('is-active', proTab === 'wheels');
-    proWheelsBtn.classList.toggle('is-mod', isWheelsModified(e.wheels));
-    proRangeBtn.classList.toggle('is-active', proTab === 'spectrum');
-    topRow.hidden = proTab === 'wheels';
-    graphWrap.hidden = proTab === 'wheels';
-    padBtn.hidden = Boolean(proTab);
-    syncPadToggleBtn(padBtn, { isPad, dockMode, dialsIcon: 'dials' });
-
-    rangeWheel?.setValue(cur.range ?? spec.defaultRange);
   };
 
   const syncAll = () => {
@@ -427,6 +505,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       padHandle.setValues(cur.saturation, cur.luminance);
     }
     wheelsHandle?.syncValues();
+    matchHandle?.syncValues();
   };
 
   const renderPrimary = () => {
@@ -539,42 +618,6 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     body.appendChild(stack);
   };
 
-  const renderPro = () => {
-    if (proTab === 'wheels') {
-      wheelsHandle = createWheelsPanel(cb.getEdits, cb.onWheelsChange);
-      body.appendChild(wheelsHandle.el);
-      return;
-    }
-
-    const spec = channelSpec(activeBand);
-    rangeWheel = createHorizontalWheel({
-      label: 'Range',
-      icon: ICONS.sliders,
-      dotColor: getActiveDotHex(),
-      min: 14,
-      max: 60,
-      step: 1,
-      defaultValue: spec.defaultRange,
-      value: cb.getEdits().hsl[activeBand].range ?? spec.defaultRange,
-      displayScale: 1,
-      tickStep: 10,
-      minorTicks: 0,
-      majorPx: DIAL_MAJOR_PX.horizontal,
-      signed: false,
-      format: (v) => `${Math.round(v)}°`,
-      formatTick: (dv) => `${Math.round(dv)}°`,
-      onInput: (val) => {
-        updateChannel({ range: val }, true);
-        syncGraph();
-      },
-      onCommit: (val) => {
-        updateChannel({ range: val }, false, `${channelSpec(activeBand).label} range ${Math.round(val)}°`);
-        syncGraph();
-      },
-    });
-    body.appendChild(rangeWheel.el);
-  };
-
   const renderPad = (target: HTMLElement = body) => {
     const spec = channelSpec(activeBand);
     const ch = cb.getEdits().hsl[activeBand];
@@ -638,18 +681,35 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     richWheel = null;
     lumWheel = null;
     hueWheel = null;
-    rangeWheel = null;
     wheelsHandle = null;
+    matchHandle?.dispose();
+    matchHandle = null;
     body.innerHTML = '';
   };
 
   const renderBody = () => {
     disposeBody();
     const dockMode = Boolean(cb.canDockPad?.() && cb.dockedPadHost);
-    topRow.classList.toggle('is-pro-mode', Boolean(proTab));
-    if (proTab) {
+    if (activeTab === 'wheels') {
       clearDockedPad();
-      renderPro();
+      wheelsHandle = createWheelsPanel(cb.getEdits, (next, commitLabel) => {
+        cb.onWheelsChange(next, commitLabel);
+        syncChromeAndHeader();
+      });
+      body.appendChild(wheelsHandle.el);
+    } else if (activeTab === 'match') {
+      clearDockedPad();
+      matchHandle = createColorMatchPanel({
+        currentPhotoId: cb.currentPhotoId,
+        getEdits: cb.getEdits,
+        getLibrary: cb.getLibrary,
+        onChange: (grade, commitLabel) => {
+          cb.onColorCopyChange(grade, commitLabel);
+          syncChromeAndHeader();
+        },
+        onNotify: cb.onNotify,
+      });
+      body.appendChild(matchHandle.el);
     } else if (dockMode) {
       renderPrimary();
       if (cb.isDockedPadOpen?.() && cb.dockedPadHost) {
@@ -666,13 +726,8 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     syncAll();
   };
 
-  proBackBtn.addEventListener('click', () => {
-    proTab = null;
-    renderBody();
-  });
-
   padBtn.addEventListener('click', () => {
-    if (proTab) proTab = null;
+    if (activeTab !== 'hsl') activeTab = 'hsl';
     if (cb.canDockPad?.() && cb.dockedPadHost) cb.onToggleDockedPad?.();
     else cb.onTogglePadMode();
     renderBody();
@@ -685,10 +740,15 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     syncFromSample(bandId: HslChannelId) {
       activeBand = bandId;
       cb.onActiveChange(activeBand, activeParam);
+      if (activeTab !== 'hsl') {
+        activeTab = 'hsl';
+        renderBody();
+        return;
+      }
       syncAll();
     },
-    setProMode(tab: ColourProTab | null) {
-      proTab = tab;
+    setTab(tab: ColourTab) {
+      activeTab = tab;
       renderBody();
     },
     syncValues: syncAll,

@@ -46,6 +46,7 @@ import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
 import { WHEEL_NOTCH_PX, WHEEL_SMOOTH_PX, WHEEL_STEP_COOLDOWN_MS, createWheelAccumulator, createZeroDetent, fmtDialValue, parseDialInput, resolveZeroSnapTarget } from '../../src/ui/tactile-dial.ts';
 import { computeClippingFlags } from '../../src/ui/histogram-view.ts';
 import { shouldDockDesktopPad } from '../../src/ui/tactile-pad.ts';
+import { formatColorMatchSummary } from '../../src/ui/panels/color-match-panel.ts';
 
 test('All category strictly excludes Dehancer film stocks and includes full 135-look catalog', () => {
   assert.equal(CORE_LOOKS.length, 135, `Expected 135 calibrated original looks, got ${CORE_LOOKS.length}`);
@@ -973,6 +974,44 @@ test('shouldDockDesktopPad enables docked Magic Pad only on tall desktop viewpor
   assert.equal(shouldDockDesktopPad(1024, 920), true);
   assert.equal(shouldDockDesktopPad(1440, 1020), true);
   assert.equal(shouldDockDesktopPad(1920, 1080), true);
+});
+
+test('formatColorMatchSummary formats neutral inactive state and scaled signed active signature', () => {
+  const inactive = formatColorMatchSummary({
+    active: false,
+    sourcePhotoId: null,
+    sourceName: '',
+    strength: 75,
+    shadowShift: [0.05, -0.02, 0.04],
+    midShift: [0.01, 0.02, -0.03],
+    highlightShift: [-0.04, 0.01, 0.03],
+    contrastDelta: 0.1,
+    saturationDelta: -0.2,
+  });
+  assert.deepEqual(inactive, {
+    shadowSwatch: 'rgb(120, 122, 130)',
+    midSwatch: 'rgb(120, 122, 130)',
+    highSwatch: 'rgb(120, 122, 130)',
+    contrastLabel: '0',
+    satLabel: '0',
+  });
+
+  const active = formatColorMatchSummary({
+    active: true,
+    sourcePhotoId: 'p1',
+    sourceName: 'Test.jpg',
+    strength: 50,
+    shadowShift: [0.05, 0, -0.05],
+    midShift: [0, 0.02, 0],
+    highlightShift: [-0.02, 0, 0.04],
+    contrastDelta: 0.1,
+    saturationDelta: -0.2,
+  });
+  assert.equal(active.shadowSwatch, 'rgb(106, 92, 78)');
+  assert.equal(active.midSwatch, 'rgb(134, 140, 134)');
+  assert.equal(active.highSwatch, 'rgb(180, 186, 197)');
+  assert.equal(active.contrastLabel, '+10');
+  assert.equal(active.satLabel, '-10');
 });
 
 

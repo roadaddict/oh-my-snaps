@@ -113,15 +113,25 @@ export function createWheelsPanel(
     },
   });
 
-  rightCol.append(metaRow, lumaWheel.el);
+  const ccNote = document.createElement('span');
+  ccNote.className = 'oms-wheel-cc-note oms-fade-on-scrub';
+  ccNote.hidden = true;
+
+  rightCol.append(metaRow, lumaWheel.el, ccNote);
   body.append(cv, rightCol);
 
   const syncMeta = () => {
-    const zw = getEdits().wheels[zone];
+    const edits = getEdits();
+    const zw = edits.wheels[zone];
     const pct = Math.round(Math.min(1, Math.hypot(zw.x, zw.y)) * 100);
     tintLabel.textContent = `Tint ${pct}%`;
     zoneResetBtn.hidden = !zoneMod(zone);
-    resetAllBtn.hidden = !isWheelsModified(getEdits().wheels);
+    resetAllBtn.hidden = !isWheelsModified(edits.wheels);
+    const cc = edits.colorCopy;
+    ccNote.hidden = !cc.active;
+    if (cc.active) {
+      ccNote.textContent = `Layered with Color Match (${cc.sourceName} · ${Math.round(cc.strength)}%)`;
+    }
     for (const z of ZONES) {
       const b = zoneBtns.get(z.id)!;
       b.classList.toggle('is-active', z.id === zone);

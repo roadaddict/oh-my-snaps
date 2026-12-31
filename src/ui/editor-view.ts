@@ -4,7 +4,11 @@ import {
   applyLookSelection,
   cloneEditState,
   cloneHistory,
+  createDefaultColorCopy,
   createDefaultEditState,
+  createDefaultHsl,
+  createDefaultPointColor,
+  createDefaultWheels,
   createHistory,
   getOrientedDimensions,
   getPresentState,
@@ -12,7 +16,6 @@ import {
   hydrateHistory,
   isCropModified,
   isHslModified,
-  isWheelsModified,
   jumpHistory,
   pushHistory,
   redoHistory,
@@ -27,16 +30,16 @@ import type { EditorTab, EditState, FilmLook, HslChannelId, MaskLayer, PhotoReco
 import { shareOrDownloadPhoto, triggerBlobDownload } from '../ts/export/share-photo.ts';
 import { hapticTap } from './haptics.ts';
 import { ICONS } from './icons.ts';
-import { openColorCopyModal } from './modals/color-copy-modal.ts';
 import { openExportSheet, type ExportOptions } from './modals/export-sheet.ts';
 import { openHistorySheet } from './modals/history-sheet.ts';
 import { openMoreSheet } from './modals/more-sheet.ts';
 import {
   createColourPanel,
   formatColourSampleLabel,
+  isColourModified,
   type ColourPanelHandle,
   type ColourParamKey,
-  type ColourProTab,
+  type ColourTab,
 } from './panels/colour-panel.ts';
 import { createCropPanel, type CropPanelHandle } from './panels/crop-panel.ts';
 import { createEffectsPanel, isEffectsModified, type EffectsPanelHandle } from './panels/effects-panel.ts';
@@ -114,7 +117,7 @@ export function mountEditorView(
   let splitCompare = false;
   let showHistogram = false;
   let padModes = { effects: false, fix: false, colour: false };
-  let pendingColourPro: ColourProTab | null = null;
+  let pendingColourTab: ColourTab | null = null;
   let fixState: FixPanelState = {
     mode: 'whole',
     expanded: false,
@@ -341,7 +344,7 @@ export function mountEditorView(
       if (activeTab === tab) return;
       activeTab = tab;
       fixState = { ...fixState, expanded: false };
-      pendingColourPro = null;
+      pendingColourTab = null;
       if (tab !== 'colour') colorMarkerPos = null;
       toolbarNav.setActive(tab);
       renderToolPanel();
@@ -606,7 +609,7 @@ export function mountEditorView(
       film: workingEdits.lookId !== 'original',
       effects: isEffectsModified(workingEdits),
       fix: isFixModified(workingEdits),
-      colour: isHslModified(workingEdits) || isWheelsModified(workingEdits.wheels),
+      colour: isColourModified(workingEdits),
       crop: isCropModified(workingEdits),
     });
   };
@@ -789,15 +792,17 @@ export function mountEditorView(
     }
 
     if (activeTab === 'colour') {
-      const openPro = pendingColourPro;
-      pendingColourPro = null;
+      const openTab: ColourTab = pendingColourTab ?? 'hsl';
+      pendingColourTab = null;
       colourHandle = createColourPanel({
+        currentPhotoId: photo.id,
+        getLibrary: cb.getLibrary,
         getEdits: () => workingEdits,
         getHistogram: () => photoCanvas.getHueHistogram(),
         getActiveBand: () => colourActiveBand,
         getActiveParam: () => colourActiveParam,
         getPadMode: () => padModes.colour,
-        initialProMode: openPro,
+        initialTab: openTab,
         onTogglePadMode: () => {
           padModes.colour = !padModes.colour;
         },
@@ -830,6 +835,28 @@ export function mountEditorView(
           else syncChrome();
           renderStage(false);
         },
+        onColorCopyChange: (grade, commitLabel) => {
+          workingEdits = { ...workingEdits, colorCopy: grade };
+          if (commitLabel) commitEdits(commitLabel, workingEdits);
+          else syncChrome();
+          renderStage(false);
+        },
+        onResetAllColour: () => {
+          if (!isColourModified(workingEdits)) return;
+          workingEdits = {
+            ...workingEdits,
+            hsl: createDefaultHsl(),
+            pointColor: createDefaultPointColor(),
+            wheels: createDefaultWheels(),
+            colorCopy: createDefaultColorCopy(),
+          };
+          colorMarkerPos = null;
+          commitEdits('Reset Colour', workingEdits);
+          syncAllAfterEdit();
+          renderStage(false);
+          cb.onNotify('Reset Colour');
+        },
+        onNotify: cb.onNotify,
       });
       panelHost.appendChild(colourHandle.el);
       return;
@@ -947,7 +974,7 @@ export function mountEditorView(
         },
         onOpenStyles: () => openThemeShowcaseModal(),
         onOpenProTool: (tool) => {
-          pendingColourPro = null;
+          pendingColourTab = null;
           if (tool === 'curves' || tool === 'heal' || tool === 'detail') {
             activeTab = 'fix';
             colorMarkerPos = null;
@@ -955,7 +982,7 @@ export function mountEditorView(
           } else if (tool === 'wheels') {
             activeTab = 'colour';
             fixState = { ...fixState, expanded: false };
-            pendingColourPro = 'wheels';
+            pendingColourTab = 'wheels';
           }
           renderToolPanel();
           syncStageFlags();
@@ -963,18 +990,13 @@ export function mountEditorView(
         },
         onImportPreset: () => presetInput.click(),
         onOpenColorCopy: () => {
-          openColorCopyModal(
-            photo.id,
-            cb.getLibrary(),
-            workingEdits.colorCopy,
-            (grade) => {
-              workingEdits = { ...workingEdits, colorCopy: grade };
-              commitEdits(grade.active ? `Color Match: ${grade.sourceName}` : 'Cleared Color Match', workingEdits);
-              syncAllAfterEdit();
-              renderStage(false);
-              cb.onNotify(grade.active ? 'Matched color signature' : 'Cleared Color Match');
-            },
-          );
+          activeTab = 'colour';
+          pendingColourTab = 'match';
+          fixState = { ...fixState, expanded: false };
+          colorMarkerPos = null;
+          renderToolPanel();
+          syncStageFlags();
+          renderStage(false);
         },
         onOpenHistory: () => {
           openHistorySheet(
@@ -1008,7 +1030,7 @@ export function mountEditorView(
           workingEdits = cloneEditState(fresh);
           history = createHistory(fresh);
           colorMarkerPos = null;
-          pendingColourPro = null;
+          pendingColourTab = null;
           fixState = {
             ...fixState,
             mode: 'whole',
