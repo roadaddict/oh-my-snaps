@@ -1722,7 +1722,7 @@ button { cursor: pointer; }
   color: rgba(244, 244, 248, 0.42);
   padding: 12px 0 3px;
 }
-.oms-hwheel-group-lbl.is-first { padding-top: 2px; }
+.oms-hwheel-group-lbl.is-first { padding: 0; }
 .oms-hwheel-stack-wrap {
   position: relative;
   display: flex;
@@ -1731,7 +1731,7 @@ button { cursor: pointer; }
 .oms-hwheel-grp {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 6px;
 }
 .oms-edge-sticky {
   position: sticky;
