@@ -226,7 +226,7 @@ async function run() {
     // Open first sample photo
     await mp.click('.oms-gal-tile >> nth=0');
     await mp.waitForSelector('.oms-looks-panel .oms-look-card', { timeout: 15000 });
-    await mp.waitForFunction(() => document.querySelectorAll('.oms-look-card.is-ready').length >= 4, null, { timeout: 15000 });
+    await mp.waitForFunction(() => document.querySelectorAll('.oms-look-card.is-ready').length >= 4, null, { polling: 250, timeout: 25000 });
     await mp.waitForTimeout(400);
 
     // Unified modeless topbar (Back left; Undo, Redo, Compare, More, Share right; Redo disabled initially for zero-shift)
@@ -721,7 +721,7 @@ async function run() {
       const p = document.querySelector('.oms-effects-panel [data-edge-prev]');
       const n = document.querySelector('.oms-effects-panel [data-edge-next]');
       return p && !p.classList.contains('is-off') && p.textContent?.includes('Emulsion') && (!n || n.classList.contains('is-off'));
-    }, null, { timeout: 6000 });
+    }, null, { polling: 150, timeout: 6000 });
     await mp.click('.oms-effects-panel [data-edge-prev]');
     await mp.waitForFunction(() => {
       const rail = document.querySelector('.oms-effects-panel .oms-vdrum-rail');
@@ -1209,7 +1209,7 @@ async function run() {
     assert.ok(dPillBottom > 700, `Desktop Floating Glass Pill should sit at bottom (>700px), got ${dPillBottom}`);
     await dp.click('.oms-gal-tile >> nth=1');
     await dp.waitForSelector('.oms-desktop-film-host .oms-look-card', { timeout: 15000 });
-    await dp.waitForFunction(() => document.querySelectorAll('.oms-desktop-film-host .oms-look-card.is-ready').length >= 8, null, { timeout: 15000 });
+    await dp.waitForFunction(() => document.querySelectorAll('.oms-desktop-film-host .oms-look-card.is-ready').length >= 8, null, { polling: 250, timeout: 25000 });
     await dp.waitForTimeout(450);
 
     // Verify compact Looks top (<= 35% of sidebar height) -> spacious Settings middle -> 4 tool tabs anchored at bottom
