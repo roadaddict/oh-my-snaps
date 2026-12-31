@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 
 const BASE = process.env.OMS_URL || 'http://127.0.0.1:8080/';
 const SHOT_DIR = process.env.OMS_SHOTS || '';
+const PHASE = (process.env.OMS_PHASE || 'all').toLowerCase();
 
 async function maybeShot(page, name) {
   if (!SHOT_DIR) return;
@@ -126,6 +127,7 @@ async function run() {
   });
 
   try {
+    if (PHASE === 'all' || PHASE === 'mobile') {
     // ── Mobile 390×844 Full Revamped UI Flow ────────────────────────────────
     const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const mp = await mCtx.newPage();
@@ -1192,7 +1194,10 @@ async function run() {
 
     assert.deepEqual(mErrors, [], `Mobile console/page errors:\n${mErrors.join('\n')}`);
     await mCtx.close();
+    console.log('PASS fresh_e2e (mobile): 390×844 verified with 0 errors');
+    }
 
+    if (PHASE === 'all' || PHASE === 'desktop') {
     // ── Desktop 1366×820 Split Inspector Verification ───────────────────────
     const dCtx = await browser.newContext({ viewport: { width: 1366, height: 820 } });
     const dp = await dCtx.newPage();
@@ -1552,8 +1557,12 @@ async function run() {
 
     assert.deepEqual(dErrors, [], `Desktop console/page errors:\n${dErrors.join('\n')}`);
     await dCtx.close();
+    console.log('PASS fresh_e2e (desktop): 1366×820 & 1440×1020 verified with 0 errors');
+    }
 
-    console.log('PASS fresh_e2e: Revamped darkroom UI verified on Mobile (390×844) & Desktop (1366×820) with 0 errors');
+    if (PHASE === 'all') {
+      console.log('PASS fresh_e2e: Revamped darkroom UI verified on Mobile (390×844) & Desktop (1366×820) with 0 errors');
+    }
   } finally {
     await browser.close();
   }
