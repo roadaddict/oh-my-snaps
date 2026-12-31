@@ -336,6 +336,8 @@ async function run() {
       assert.ok(fx.tapDiff <= 4, `Expected --oms-tap-x within 4px of ${tabId} button center, got diff=${fx.tapDiff.toFixed(1)}px`);
     }
     await mp.waitForSelector('.oms-looks-panel .oms-look-card', { timeout: 10000 });
+    // Pause continuous background CSS waves after animation assertions so SwiftShader can focus on WebGL2 assertions
+    await mp.emulateMedia({ reducedMotion: 'reduce' });
 
     // Category tabs: Heart next to All, Lab excluded from All
     const catOrder = await mp.evaluate(() => Array.from(document.querySelectorAll('.oms-cat-tab')).map((b) => b.dataset.lookCat));
@@ -1179,6 +1181,7 @@ async function run() {
     // ── Desktop 1366×820 Split Inspector Verification ───────────────────────
     const dCtx = await browser.newContext({ viewport: { width: 1366, height: 820 } });
     const dp = await dCtx.newPage();
+    await dp.emulateMedia({ reducedMotion: 'reduce' });
     const dErrors = [];
     dp.on('pageerror', (e) => dErrors.push('PAGE: ' + e.message));
     dp.on('console', (m) => { if (m.type() === 'error') dErrors.push('CON: ' + m.text()); });
