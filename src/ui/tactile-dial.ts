@@ -286,9 +286,9 @@ export function createZeroDetent(opts: ZeroDetentOptions) {
 }
 
 export const WHEEL_NOTCH_PX = 96;
-export const WHEEL_SMOOTH_PX = 160;
-export const WHEEL_STEP_COOLDOWN_MS = 115;
-export const WHEEL_ZERO_DWELL_MS = 220;
+export const WHEEL_SMOOTH_PX = 80;
+export const WHEEL_STEP_COOLDOWN_MS = 55;
+export const WHEEL_ZERO_DWELL_MS = 150;
 const WHEEL_IDLE_RESET_MS = 400;
 
 export interface WheelAccumulatorOptions {

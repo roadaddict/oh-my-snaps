@@ -862,7 +862,7 @@ test('fmtDialValue and parseDialInput format 0..100 integers and parse exact des
   assert.equal(parseDialInput('abc', { min: -100, max: 100, step: 1, displayScale: 1 }), null);
 });
 
-test('createWheelAccumulator damps trackpad scrolling with 160px threshold, cooldown, and zero dwell', () => {
+test('createWheelAccumulator damps trackpad scrolling with 80px threshold, cooldown, and zero dwell', () => {
   const acc = createWheelAccumulator({
     notchPx: WHEEL_NOTCH_PX,
     smoothPx: WHEEL_SMOOTH_PX,
@@ -870,32 +870,32 @@ test('createWheelAccumulator damps trackpad scrolling with 160px threshold, cool
     idleResetMs: 400,
   });
 
-  // Smooth trackpad micro-deltas require 160px before stepping once
-  assert.equal(acc.push(40, 0, 0), 0);
-  assert.equal(acc.push(40, 0, 20), 0);
-  assert.equal(acc.push(40, 0, 40), 0);
-  assert.equal(acc.push(40, 0, 60), 1);
+  // Smooth trackpad micro-deltas require 80px before stepping once
+  assert.equal(acc.push(20, 0, 0), 0);
+  assert.equal(acc.push(20, 0, 20), 0);
+  assert.equal(acc.push(20, 0, 40), 0);
+  assert.equal(acc.push(20, 0, 60), 1);
 
-  // Rapid inertia events inside 115ms cooldown are dropped instead of banking extra steps
+  // Rapid inertia events inside 55ms cooldown are dropped instead of banking extra steps
   assert.equal(acc.push(120, 0, 90), 0);
-  assert.equal(acc.push(120, 0, 150), 0);
-  assert.equal(acc.push(120, 0, 180), 1);
+  assert.equal(acc.push(120, 0, 114), 0);
+  assert.equal(acc.push(120, 0, 116), 1);
 
-  // Zero-crossing dwell hold pauses emission for 220ms
-  acc.hold(220, 200);
-  assert.equal(acc.push(160, 0, 300), 0);
-  assert.equal(acc.push(160, 0, 419), 0);
-  assert.equal(acc.push(100, 0, 421), 1);
+  // Zero-crossing dwell hold pauses emission for 150ms
+  acc.hold(150, 200);
+  assert.equal(acc.push(100, 0, 280), 0);
+  assert.equal(acc.push(100, 0, 349), 0);
+  assert.equal(acc.push(100, 0, 351), 1);
 
   // Direction reversal clears stale opposite delta
-  assert.equal(acc.push(80, 0, 700), 0);
-  assert.equal(acc.push(-80, 0, 720), 0);
-  assert.equal(acc.push(-80, 0, 740), -1);
+  assert.equal(acc.push(40, 0, 700), 0);
+  assert.equal(acc.push(-40, 0, 720), 0);
+  assert.equal(acc.push(-40, 0, 740), -1);
 
   // Idle gap (>400ms) resets leftover accumulator (smooth deltas < notchPx)
-  assert.equal(acc.push(90, 0, 1000), 0);
-  assert.equal(acc.push(90, 0, 1450), 0);
-  assert.equal(acc.push(70, 0, 1480), 1);
+  assert.equal(acc.push(50, 0, 1000), 0);
+  assert.equal(acc.push(50, 0, 1450), 0);
+  assert.equal(acc.push(30, 0, 1480), 1);
 
   // Discrete mouse wheel notches (±100, ±120, Firefox line mode 3) step 1:1 when spaced past cooldown
   assert.equal(acc.push(-100, 0, 1800), -1);

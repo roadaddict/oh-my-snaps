@@ -961,27 +961,27 @@ async function run() {
     const conSnapped = (await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim();
     assert.equal(conSnapped, '0', `Magnetic zero-snap must catch Contrast on 0, got ${conSnapped}`);
 
-    // Damped desktop wheel scroll: 160px smooth threshold + 115ms burst cooldown + 1:1 notched return
+    // Damped desktop wheel scroll: 80px smooth threshold + 55ms burst cooldown + 1:1 notched return
     const wheelRes = await dp.evaluate(() => {
       const hit = document.querySelector('[data-fix-key="contrast"] .oms-hwheel-hit');
       const valEl = document.querySelector('[data-fix-key="contrast"] .oms-hwheel-val');
       if (!hit || !valEl) return null;
       const fire = (dy) => hit.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, deltaMode: 0, cancelable: true, bubbles: true }));
-      fire(-35);
-      fire(-35);
+      fire(-25);
+      fire(-25);
       const v1 = valEl.textContent?.trim();
-      fire(-55);
-      fire(-55);
+      fire(-20);
+      fire(-20);
       const v2 = valEl.textContent?.trim();
       fire(-100);
       const vBurst = valEl.textContent?.trim();
       return { v1, v2, vBurst };
     });
     assert.ok(wheelRes, 'Contrast horizontal wheel hit area missing');
-    assert.equal(wheelRes.v1, '0', `Small trackpad wheel ticks (<160px) must stay at 0, got ${wheelRes.v1}`);
-    assert.equal(wheelRes.v2, '+5', `Accumulated smooth scroll (>=160px) must advance Contrast by +5, got ${wheelRes.v2}`);
+    assert.equal(wheelRes.v1, '0', `Small trackpad wheel ticks (<80px) must stay at 0, got ${wheelRes.v1}`);
+    assert.equal(wheelRes.v2, '+5', `Accumulated smooth scroll (>=80px) must advance Contrast by +5, got ${wheelRes.v2}`);
     assert.equal(wheelRes.vBurst, '+5', `Wheel burst during cooldown must stay at +5, got ${wheelRes.vBurst}`);
-    await dp.waitForTimeout(160);
+    await dp.waitForTimeout(90);
     await dp.evaluate(() => {
       const hit = document.querySelector('[data-fix-key="contrast"] .oms-hwheel-hit');
       hit?.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, deltaMode: 0, cancelable: true, bubbles: true }));
