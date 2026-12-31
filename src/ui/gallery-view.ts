@@ -22,6 +22,8 @@ type GalleryViewMode = 'all' | 'fav' | 'trash';
 export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): { refresh: () => void } {
   let viewMode: GalleryViewMode = 'all';
   let selecting = false;
+  let shouldCascade = true;
+  let prevSelecting = false;
   const selected = new Set<string>();
 
   const root = document.createElement('div');
@@ -56,11 +58,10 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
   ambient.className = 'oms-gal-ambient';
   ambient.setAttribute('aria-hidden', 'true');
 
-  const selDock = document.createElement('div');
-  selDock.className = 'oms-gal-seldock';
-  selDock.hidden = true;
+  const dock = document.createElement('div');
+  dock.className = 'oms-gal-dock';
 
-  root.append(ambient, header, gridWrap, selDock, fileInput);
+  root.append(ambient, header, gridWrap, dock, fileInput);
   container.innerHTML = '';
   container.appendChild(root);
 
@@ -116,6 +117,7 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
 
     header.querySelector('[data-ga="fav"]')?.addEventListener('click', () => {
       viewMode = viewMode === 'fav' ? 'all' : 'fav';
+      shouldCascade = true;
       render();
     });
     header.querySelector('[data-ga="styles"]')?.addEventListener('click', () => openThemeShowcaseModal());
@@ -141,37 +143,33 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
         viewMode = 'trash';
         selecting = false;
         selected.clear();
+        shouldCascade = true;
         render();
       });
       trashBar.querySelector('[data-tr="back"]')?.addEventListener('click', () => {
         viewMode = 'all';
         selecting = false;
         selected.clear();
+        shouldCascade = true;
         render();
       });
       trashBar.querySelector('[data-tr="empty"]')?.addEventListener('click', async () => {
         await cb.onEmptyTrash();
         viewMode = 'all';
+        shouldCascade = true;
         render();
       });
     }
 
     grid.innerHTML = '';
 
-    // Clean first-tile "Add photo" squircle (no format clutter)
-    if (viewMode !== 'trash' && !selecting) {
-      const addTile = document.createElement('button');
-      addTile.type = 'button';
-      addTile.className = 'oms-gal-add';
-      addTile.setAttribute('aria-label', 'Add photo');
-      addTile.innerHTML = `<span class="oms-gal-add-squircle">${ICONS.plus}</span><span class="oms-gal-add-lbl">Add photo</span>`;
-      addTile.addEventListener('click', () => fileInput.click());
-      grid.appendChild(addTile);
-    }
-
-    for (const photo of visible) {
+    for (let idx = 0; idx < visible.length; idx++) {
+      const photo = visible[idx];
       const tile = document.createElement('div');
-      tile.className = `oms-gal-tile${selected.has(photo.id) ? ' is-sel' : ''}`;
+      tile.className = `oms-gal-tile${selected.has(photo.id) ? ' is-sel' : ''}${shouldCascade ? ' is-enter' : ''}`;
+      if (shouldCascade) {
+        tile.style.setProperty('--oms-i', String(Math.min(idx, 12)));
+      }
       tile.dataset.photoId = photo.id;
 
       const btn = document.createElement('button');
@@ -262,47 +260,69 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
         <button type="button" class="oms-chip-btn" data-show-all>Show all frames</button>`;
       empty.querySelector('[data-show-all]')?.addEventListener('click', () => {
         viewMode = 'all';
+        shouldCascade = true;
         render();
       });
       grid.appendChild(empty);
+    } else if (visible.length === 0 && viewMode === 'all') {
+      const empty = document.createElement('div');
+      empty.className = 'oms-gal-empty';
+      empty.innerHTML = `<p class="font-display oms-gal-empty-title">No photos yet</p>
+        <p class="oms-gal-empty-sub">Tap Add photo below or drop images anywhere.</p>`;
+      grid.appendChild(empty);
     }
 
-    selDock.hidden = !selecting;
-    if (selecting) {
-      const count = selected.size;
-      const isTrash = viewMode === 'trash';
-      selDock.innerHTML = isTrash
-        ? `<button type="button" class="oms-sel-act" data-sa="restore"${count ? '' : ' disabled'}>Restore</button>
-           <span class="oms-sel-div"></span>
-           <button type="button" class="oms-sel-act oms-danger" data-sa="delete"${count ? '' : ' disabled'}>Delete</button>`
-        : `<button type="button" class="oms-sel-act" data-sa="fav"${count ? '' : ' disabled'}>${ICONS.heart}<span>Favourite</span></button>
-           <span class="oms-sel-div"></span>
-           <button type="button" class="oms-sel-act oms-danger" data-sa="trash"${count ? '' : ' disabled'}>${ICONS.trash}<span>Delete</span></button>`;
-      selDock.querySelector('[data-sa="fav"]')?.addEventListener('click', async () => {
-        await cb.onToggleFavourite(Array.from(selected));
-        selecting = false;
-        selected.clear();
-        render();
-      });
-      selDock.querySelector('[data-sa="trash"]')?.addEventListener('click', async () => {
-        await cb.onMoveToTrash(Array.from(selected));
-        selecting = false;
-        selected.clear();
-        render();
-      });
-      selDock.querySelector('[data-sa="restore"]')?.addEventListener('click', async () => {
-        await cb.onRestoreFromTrash(Array.from(selected));
-        selecting = false;
-        selected.clear();
-        render();
-      });
-      selDock.querySelector('[data-sa="delete"]')?.addEventListener('click', async () => {
-        await cb.onDeletePermanently(Array.from(selected));
-        selecting = false;
-        selected.clear();
-        render();
-      });
+    dock.hidden = !selecting && viewMode === 'trash';
+    dock.classList.toggle('is-sel', selecting);
+    if (selecting !== prevSelecting) {
+      dock.classList.remove('is-swap');
+      void dock.offsetWidth;
+      dock.classList.add('is-swap');
+      prevSelecting = selecting;
     }
+
+    if (!dock.hidden) {
+      if (selecting) {
+        const count = selected.size;
+        const isTrash = viewMode === 'trash';
+        dock.innerHTML = isTrash
+          ? `<button type="button" class="oms-sel-act" data-sa="restore"${count ? '' : ' disabled'}>Restore</button>
+             <span class="oms-sel-div"></span>
+             <button type="button" class="oms-sel-act oms-danger" data-sa="delete"${count ? '' : ' disabled'}>Delete</button>`
+          : `<button type="button" class="oms-sel-act" data-sa="fav"${count ? '' : ' disabled'}>${ICONS.heart}<span>Favourite</span></button>
+             <span class="oms-sel-div"></span>
+             <button type="button" class="oms-sel-act oms-danger" data-sa="trash"${count ? '' : ' disabled'}>${ICONS.trash}<span>Delete</span></button>`;
+        dock.querySelector('[data-sa="fav"]')?.addEventListener('click', async () => {
+          await cb.onToggleFavourite(Array.from(selected));
+          selecting = false;
+          selected.clear();
+          render();
+        });
+        dock.querySelector('[data-sa="trash"]')?.addEventListener('click', async () => {
+          await cb.onMoveToTrash(Array.from(selected));
+          selecting = false;
+          selected.clear();
+          render();
+        });
+        dock.querySelector('[data-sa="restore"]')?.addEventListener('click', async () => {
+          await cb.onRestoreFromTrash(Array.from(selected));
+          selecting = false;
+          selected.clear();
+          render();
+        });
+        dock.querySelector('[data-sa="delete"]')?.addEventListener('click', async () => {
+          await cb.onDeletePermanently(Array.from(selected));
+          selecting = false;
+          selected.clear();
+          render();
+        });
+      } else {
+        dock.innerHTML = `<button type="button" class="oms-gal-add-pill" aria-label="Add photo"><span class="oms-gal-add-ic">${ICONS.plus}</span><span>Add photo</span></button>`;
+        dock.querySelector('.oms-gal-add-pill')?.addEventListener('click', () => fileInput.click());
+      }
+    }
+
+    shouldCascade = false;
   };
 
   render();

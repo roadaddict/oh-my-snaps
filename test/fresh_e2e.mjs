@@ -159,6 +159,31 @@ async function run() {
     assert.equal(galAmbient.pointerEvents, 'none', 'Gallery ambient layer must not capture pointer events');
     assert.equal(galAmbient.animationName, 'oms-gal-breath-a', `Expected oms-gal-breath-a animation on Gallery ambient ::before, got "${galAmbient.animationName}"`);
     assert.ok(galAmbient.bgImg.includes('radial-gradient'), `Expected radial-gradient glow on Gallery ambient ::before, got "${galAmbient.bgImg}"`);
+    assert.equal(await mp.locator('.oms-gal-add').count(), 0, 'Old dark slot-1 .oms-gal-add tile must be removed');
+    const mPill = await mp.evaluate(() => {
+      const dock = document.querySelector('.oms-gal-dock');
+      const pill = dock?.querySelector('.oms-gal-add-pill');
+      if (!dock || !pill) return null;
+      const ds = getComputedStyle(dock);
+      return {
+        bottom: dock.getBoundingClientRect().bottom,
+        radius: ds.borderRadius,
+        backdrop: ds.backdropFilter,
+        bgImg: ds.backgroundImage,
+      };
+    });
+    assert.ok(mPill, 'Expected .oms-gal-dock .oms-gal-add-pill on mobile Gallery');
+    assert.ok(mPill.bottom > 700, `Floating Glass Pill should sit in lower thumb zone (>700px), got ${mPill.bottom}`);
+    assert.equal(mPill.radius, '999px', `Expected 999px pill radius, got ${mPill.radius}`);
+    assert.ok(mPill.backdrop.includes('blur('), `Expected backdrop blur on Floating Glass Pill, got ${mPill.backdrop}`);
+    assert.ok(mPill.bgImg.includes('radial-gradient'), `Expected radial accent reflex on Floating Glass Pill, got ${mPill.bgImg}`);
+    await mp.click('[data-ga="select"]');
+    await mp.waitForSelector('.oms-gal-dock.is-sel [data-sa="fav"]');
+    assert.equal(await mp.locator('.oms-gal-dock.is-sel [data-sa="trash"]').count(), 1, 'Select morph must show Delete action');
+    assert.equal(await mp.locator('.oms-gal-add-pill').count(), 0, 'Add photo pill must morph away in Select mode');
+    await mp.click('[data-ga="select"]');
+    await mp.waitForSelector('.oms-gal-dock .oms-gal-add-pill');
+    assert.equal(await mp.locator('.oms-gal-dock.is-sel').count(), 0, 'Done must morph back to Add photo pill');
     await maybeShot(mp, 'revamp_mobile_gallery.png');
 
     // Open first sample photo
@@ -1047,6 +1072,9 @@ async function run() {
 
     await dp.goto(BASE, { waitUntil: 'domcontentloaded' });
     await dp.waitForSelector('.oms-gal-tile', { timeout: 15000 });
+    assert.equal(await dp.locator('.oms-gal-add').count(), 0, 'Desktop Gallery must not render old slot-1 .oms-gal-add tile');
+    const dPillBottom = await dp.evaluate(() => document.querySelector('.oms-gal-dock .oms-gal-add-pill')?.getBoundingClientRect().bottom ?? 0);
+    assert.ok(dPillBottom > 700, `Desktop Floating Glass Pill should sit at bottom (>700px), got ${dPillBottom}`);
     await dp.click('.oms-gal-tile >> nth=1');
     await dp.waitForSelector('.oms-desktop-film-host .oms-look-card', { timeout: 15000 });
     await dp.waitForFunction(() => document.querySelectorAll('.oms-desktop-film-host .oms-look-card.is-ready').length >= 8, null, { timeout: 15000 });

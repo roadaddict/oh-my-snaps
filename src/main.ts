@@ -84,12 +84,26 @@ async function handleRestoreBackup(file: File): Promise<void> {
   }
 }
 
+function runViewTransition(update: () => void): void {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced && typeof doc.startViewTransition === 'function') {
+    try {
+      doc.startViewTransition(update);
+      return;
+    } catch {
+      // Fallback to direct DOM swap.
+    }
+  }
+  update();
+}
+
 function showGallery(): void {
   editorHandle?.dispose();
   editorHandle = null;
   galleryHandle = mountGalleryView(appEl, {
     getPhotos: () => photos,
-    onOpenPhoto: (id) => showEditor(id),
+    onOpenPhoto: (id) => runViewTransition(() => showEditor(id)),
     onImportFiles: async (files) => {
       try {
         showToast(`Importing ${files.length} photo${files.length === 1 ? '' : 's'}…`);
@@ -164,7 +178,7 @@ function showEditor(photoId: string): void {
     getUserLooks: () => userLooks,
     getFavouriteLookIds: () => favLookIds,
     hasCopiedEdits: () => copiedEdits !== null,
-    onBack: showGallery,
+    onBack: () => runViewTransition(() => showGallery()),
     onSaveEdits: async (id, edits, history) => {
       const target = photos.find((p) => p.id === id);
       if (target) {
