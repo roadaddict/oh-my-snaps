@@ -1225,11 +1225,11 @@ async function run() {
     await mp.goBack();
     await mp.waitForSelector('.oms-gal-tile', { timeout: 5000 });
 
-    // Forward × 2 steps cleanly into Looks -> Light
+    // Forward × 2 steps cleanly into Looks -> Light (longer timeout for Tri-X WebGL2 thumbnail burst on SwiftShader)
     await mp.goForward();
-    await mp.waitForSelector('.oms-looks-panel', { timeout: 5000 });
+    await mp.waitForSelector('.oms-looks-panel', { timeout: 25000 });
     await mp.goForward();
-    await mp.waitForSelector('.oms-fix-panel .oms-vdrum', { timeout: 5000 });
+    await mp.waitForSelector('.oms-fix-panel .oms-vdrum', { timeout: 25000 });
 
     // In-app Back button jumps straight to root Gallery (history.state.id === 0)
     await mp.click('[data-tb="back"]');
