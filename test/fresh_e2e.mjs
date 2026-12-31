@@ -764,7 +764,7 @@ async function run() {
       const rail = document.querySelector('.oms-effects-panel .oms-vdrum-rail');
       if (rail) rail.scrollLeft = 0;
     });
-    await mp.waitForTimeout(160);
+    await mp.waitForSelector('.oms-effects-panel [data-edge-prev].is-off', { state: 'attached', timeout: 5000 });
     const pushBefore = await mp.locator('[data-effect-key="pushPull"] .oms-vdrum-val').textContent();
     await dragVerticalDrum(mp, '[data-effect-key="pushPull"]', 40);
     const pushAfter = await mp.locator('[data-effect-key="pushPull"] .oms-vdrum-val').textContent();
