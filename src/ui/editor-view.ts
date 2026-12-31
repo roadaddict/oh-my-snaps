@@ -339,12 +339,42 @@ export function mountEditorView(
     });
   };
 
+  const dockFx = document.createElement('div');
+  dockFx.className = 'oms-dock-fx';
+  dockFx.setAttribute('aria-hidden', 'true');
+  dockFx.innerHTML = '<span class="oms-dock-fx-a"></span><span class="oms-dock-fx-b"></span>';
+  let dockFxTimer = 0;
+
+  const triggerDockFx = (tab: EditorTab, btn?: HTMLButtonElement) => {
+    let tapX = dock.clientWidth * 0.5;
+    if (btn) {
+      const dr = dock.getBoundingClientRect();
+      const br = btn.getBoundingClientRect();
+      if (dr.width > 0 && br.width > 0) {
+        tapX = br.left + br.width * 0.5 - dr.left;
+      }
+    }
+    if (dockFxTimer) window.clearTimeout(dockFxTimer);
+    dockFx.classList.remove('is-playing');
+    dockFx.dataset.fxTab = tab;
+    dockFx.style.setProperty('--oms-tap-x', `${Math.round(tapX)}px`);
+    void dockFx.offsetWidth;
+    dockFx.classList.add('is-playing');
+    dockFxTimer = window.setTimeout(() => {
+      dockFx.classList.remove('is-playing');
+      dockFxTimer = 0;
+    }, 1000);
+  };
+
+  dock.dataset.dockTab = activeTab;
+
   const toolbarNav = createToolbarNav(
     activeTab,
     (tab) => {
       if (isDesktop && tab === 'film') return;
       if (activeTab === tab) return;
       activeTab = tab;
+      dock.dataset.dockTab = tab;
       fixState = { ...fixState, expanded: false };
       pendingColourTab = null;
       pendingFixGroup = null;
@@ -354,12 +384,18 @@ export function mountEditorView(
       syncStageFlags();
       renderStage(false);
     },
-    { desktopExcludeFilm: true },
+    {
+      desktopExcludeFilm: true,
+      onTap: (tab, btn) => {
+        if (isDesktop && tab === 'film') return;
+        triggerDockFx(tab, btn);
+      },
+    },
   );
 
   // Desktop order: top Film grid -> settings -> optional docked Magic Pad (tall displays) -> lower toolbar.
   // Mobile order: tool panel -> nav bar.
-  dock.append(desktopFilmHost, panelHost, desktopPadHost, toolbarNav.el);
+  dock.append(dockFx, desktopFilmHost, panelHost, desktopPadHost, toolbarNav.el);
   workspace.append(stageCol, dock);
 
   // Hidden preset file input (.cube / .xmp)
@@ -703,6 +739,7 @@ export function mountEditorView(
     disposeToolPanel();
     syncChrome();
     root.dataset.activeTab = activeTab;
+    dock.dataset.dockTab = activeTab;
 
     if (activeTab === 'film') {
       mobileLooksHandle = createLooksPanel(buildLooksCallbacks('mobile'));
@@ -1286,6 +1323,7 @@ export function mountEditorView(
       disposed = true;
       clearTimeout(saveTimer);
       clearTimeout(historyPillTimer);
+      clearTimeout(dockFxTimer);
       if (stageRaf) cancelAnimationFrame(stageRaf);
       chromeRo?.disconnect();
       desktopMq?.removeEventListener('change', onMediaChange);

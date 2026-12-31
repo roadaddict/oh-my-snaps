@@ -300,6 +300,43 @@ async function run() {
     assert.ok(mLayout.canvasRect.bottom <= mLayout.dockRect.top + 1, 'Canvas should not overlap dock');
     assert.equal(await mp.locator('[data-pad-toggle="film"]').count(), 0, 'Looks must not render Magic Pad toggle');
 
+    // Bespoke per-tab toolbar click animations & --oms-tap-x tracking (returning to film)
+    const expectedFx = [
+      ['effects', 'oms-fx-halation-a'],
+      ['fix', 'oms-fx-beam-a'],
+      ['colour', 'oms-fx-prism-a'],
+      ['crop', 'oms-fx-reticle-a'],
+      ['film', 'oms-fx-ripple-a'],
+    ];
+    for (const [tabId, animName] of expectedFx) {
+      await mp.click(`[data-tab="${tabId}"]`);
+      const fx = await mp.evaluate((id) => {
+        const dock = document.querySelector('.oms-dock');
+        const layer = document.querySelector('.oms-dock-fx');
+        const a = document.querySelector('.oms-dock-fx-a');
+        const btn = document.querySelector(`.oms-nav-btn[data-tab="${id}"]`);
+        if (!dock || !layer || !a || !btn) return null;
+        const dr = dock.getBoundingClientRect();
+        const br = btn.getBoundingClientRect();
+        const tapX = parseFloat(layer.style.getPropertyValue('--oms-tap-x') || 'NaN');
+        const expectedX = br.left + br.width * 0.5 - dr.left;
+        return {
+          dockTab: dock.dataset.dockTab,
+          fxTab: layer.dataset.fxTab,
+          playing: layer.classList.contains('is-playing'),
+          anim: getComputedStyle(a).animationName,
+          tapDiff: Math.abs(tapX - expectedX),
+        };
+      }, tabId);
+      assert.ok(fx, `Missing dock FX elements for tab ${tabId}`);
+      assert.equal(fx.dockTab, tabId, `Expected dock data-dock-tab="${tabId}", got "${fx.dockTab}"`);
+      assert.equal(fx.fxTab, tabId, `Expected fx data-fx-tab="${tabId}", got "${fx.fxTab}"`);
+      assert.equal(fx.playing, true, `Expected .oms-dock-fx.is-playing on ${tabId} click`);
+      assert.equal(fx.anim, animName, `Expected animation ${animName} on ${tabId}, got "${fx.anim}"`);
+      assert.ok(fx.tapDiff <= 4, `Expected --oms-tap-x within 4px of ${tabId} button center, got diff=${fx.tapDiff.toFixed(1)}px`);
+    }
+    await mp.waitForSelector('.oms-looks-panel .oms-look-card', { timeout: 10000 });
+
     // Category tabs: Heart next to All, Lab excluded from All
     const catOrder = await mp.evaluate(() => Array.from(document.querySelectorAll('.oms-cat-tab')).map((b) => b.dataset.lookCat));
     assert.deepEqual(catOrder, ['all', 'favs', 'dehancer', 'film', 'cine', 'color', 'bw', 'custom']);

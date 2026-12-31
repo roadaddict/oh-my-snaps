@@ -18,8 +18,8 @@ export interface ToolbarNavHandle {
 
 export function createToolbarNav(
   initialTab: EditorTab,
-  onSelect: (tab: EditorTab) => void,
-  opts: { desktopExcludeFilm?: boolean } = {},
+  onSelect: (tab: EditorTab, btn: HTMLButtonElement) => void,
+  opts: { desktopExcludeFilm?: boolean; onTap?: (tab: EditorTab, btn: HTMLButtonElement) => void } = {},
 ): ToolbarNavHandle {
   const el = document.createElement('nav');
   el.className = `oms-toolbar-nav oms-fade-on-scrub${opts.desktopExcludeFilm ? ' is-desktop-no-film' : ''}`;
@@ -34,7 +34,8 @@ export function createToolbarNav(
     btn.innerHTML = `<span class="oms-nav-led" aria-hidden="true"></span><span class="oms-nav-ic">${t.icon}</span><span class="oms-nav-lbl">${t.label}</span><span class="oms-nav-dot" aria-hidden="true"></span><span class="oms-nav-mod" aria-hidden="true"></span>`;
     btn.addEventListener('click', () => {
       hapticTap();
-      onSelect(t.id);
+      opts.onTap?.(t.id, btn);
+      onSelect(t.id, btn);
     });
     el.appendChild(btn);
     btnMap.set(t.id, btn);
