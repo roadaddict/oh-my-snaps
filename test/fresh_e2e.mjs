@@ -145,6 +145,20 @@ async function run() {
     );
     assert.equal(hasSyne, true, 'Self-hosted Syne font should be loaded');
     assert.equal(await mp.locator('.oms-gal-tile').count(), 5, 'Expected 5 seeded sample photos');
+    const galAmbient = await mp.evaluate(() => {
+      const el = document.querySelector('.oms-gal-ambient');
+      if (!el) return null;
+      const before = getComputedStyle(el, '::before');
+      return {
+        pointerEvents: getComputedStyle(el).pointerEvents,
+        animationName: before.animationName,
+        bgImg: before.backgroundImage,
+      };
+    });
+    assert.ok(galAmbient, 'Expected .oms-gal-ambient layer in Gallery');
+    assert.equal(galAmbient.pointerEvents, 'none', 'Gallery ambient layer must not capture pointer events');
+    assert.equal(galAmbient.animationName, 'oms-gal-breath-a', `Expected oms-gal-breath-a animation on Gallery ambient ::before, got "${galAmbient.animationName}"`);
+    assert.ok(galAmbient.bgImg.includes('radial-gradient'), `Expected radial-gradient glow on Gallery ambient ::before, got "${galAmbient.bgImg}"`);
     await maybeShot(mp, 'revamp_mobile_gallery.png');
 
     // Open first sample photo
@@ -197,6 +211,44 @@ async function run() {
     assert.ok(!navStyle.shadow.includes('inset'), `Bottom toolbar should have no inset hairline border, got "${navStyle.shadow}"`);
     const activeNavBg = await mp.evaluate(() => getComputedStyle(document.querySelector('[data-toolbar="bold-flat"] .oms-nav-btn.is-active')).backgroundColor);
     assert.notEqual(activeNavBg, 'rgb(224, 49, 43)', `Active bold-flat tab must be frosted transparent glass, not solid red: ${activeNavBg}`);
+
+    // Liquid Glass theme + Liquid Capsule toolbar inherit Bold Flat breathing wave & frosted reflex effects
+    await mp.click('[data-tb="more"]');
+    await mp.waitForSelector('[data-act="styles"]');
+    await mp.click('[data-act="styles"]');
+    await mp.waitForSelector('.oms-styles-ov [data-tb="liquid-capsule"]');
+    await mp.click('.oms-styles-ov [data-tb="liquid-capsule"]');
+    await mp.click('.oms-styles-ov [data-th="liquid-glass"]');
+    await mp.click('.oms-styles-ov [data-close]');
+    await mp.waitForTimeout(160);
+    const lgCheck = await mp.evaluate(() => {
+      const dockBefore = getComputedStyle(document.querySelector('.oms-dock'), '::before');
+      const nav = getComputedStyle(document.querySelector('.oms-toolbar-nav'));
+      const active = getComputedStyle(document.querySelector('.oms-nav-btn.is-active'));
+      return {
+        theme: document.documentElement.dataset.theme,
+        toolbar: document.documentElement.dataset.toolbar,
+        waveAnim: dockBefore.animationName,
+        navRadius: nav.borderRadius,
+        navShadow: nav.boxShadow,
+        activeBgImg: active.backgroundImage,
+      };
+    });
+    assert.equal(lgCheck.theme, 'liquid-glass', `Expected theme liquid-glass, got ${lgCheck.theme}`);
+    assert.equal(lgCheck.toolbar, 'liquid-capsule', `Expected toolbar liquid-capsule, got ${lgCheck.toolbar}`);
+    assert.equal(lgCheck.waveAnim, 'oms-dock-wave-a', `Expected breathing edge wave on Liquid Glass dock, got "${lgCheck.waveAnim}"`);
+    assert.equal(lgCheck.navRadius, '999px', `Expected 999px capsule radius on Liquid Capsule toolbar, got "${lgCheck.navRadius}"`);
+    assert.ok(!lgCheck.navShadow.includes('inset'), `Liquid Capsule tray should have no inset hairline border, got "${lgCheck.navShadow}"`);
+    assert.ok(lgCheck.activeBgImg.includes('radial-gradient'), `Liquid Capsule active pill must show frosted radial accent reflex, got "${lgCheck.activeBgImg}"`);
+    // Restore default bold-flat + leica-crimson
+    await mp.click('[data-tb="more"]');
+    await mp.waitForSelector('[data-act="styles"]');
+    await mp.click('[data-act="styles"]');
+    await mp.waitForSelector('.oms-styles-ov [data-tb="bold-flat"]');
+    await mp.click('.oms-styles-ov [data-tb="bold-flat"]');
+    await mp.click('.oms-styles-ov [data-th="leica-crimson"]');
+    await mp.click('.oms-styles-ov [data-close]');
+    await mp.waitForTimeout(120);
     assert.ok(mLayout.canvasRect.top >= mLayout.topRect.bottom - 1, 'Canvas should not overlap topbar');
     assert.ok(mLayout.canvasRect.bottom <= mLayout.dockRect.top + 1, 'Canvas should not overlap dock');
     assert.equal(await mp.locator('[data-pad-toggle="film"]').count(), 0, 'Looks must not render Magic Pad toggle');

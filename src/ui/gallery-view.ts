@@ -52,11 +52,15 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
   grid.className = 'oms-gal-grid';
   gridWrap.append(trashBar, grid);
 
+  const ambient = document.createElement('div');
+  ambient.className = 'oms-gal-ambient';
+  ambient.setAttribute('aria-hidden', 'true');
+
   const selDock = document.createElement('div');
   selDock.className = 'oms-gal-seldock';
   selDock.hidden = true;
 
-  root.append(header, gridWrap, selDock, fileInput);
+  root.append(ambient, header, gridWrap, selDock, fileInput);
   container.innerHTML = '';
   container.appendChild(root);
 

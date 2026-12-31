@@ -41,7 +41,7 @@ export const UI_THEMES: readonly UiThemeSpec[] = [
   {
     id: 'liquid-glass',
     name: 'Liquid Glass',
-    subtitle: 'iOS 26 smoked translucent glass · Specular rims',
+    subtitle: 'iOS 26 smoked glass · specular reflex · breathing edge glow',
     accentHex: '#7CC4FF',
     swatches: ['#050608', '#1A1E28', '#7CC4FF'],
   },
@@ -85,7 +85,7 @@ export const TOOLBAR_STYLES: readonly ToolbarStyleSpec[] = [
   {
     id: 'liquid-capsule',
     name: 'Liquid Glass',
-    subtitle: 'Smoked floating capsule · specular glass active pill',
+    subtitle: 'Smoked glass capsule · frosted reflex pill · breathing edge glow',
   },
   {
     id: 'expanding-pill',
