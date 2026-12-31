@@ -1553,7 +1553,7 @@ async function run() {
     await dp.waitForSelector('[data-act="pro-heal"]');
     await dp.click('[data-act="pro-heal"]');
     await dp.waitForSelector('.oms-fix-panel .oms-pro-inline-nav');
-    assert.ok(await dp.locator('.oms-fix-panel [data-pro-tab="heal"]').evaluate((el) => el.classList.contains('is-active')), 'More -> Spot Heal should activate inline Heal tab');
+    assert.ok(await dp.locator('.oms-fix-panel [data-whole-pro="heal"]').evaluate((el) => el.classList.contains('is-active')), 'More -> Spot Heal should activate inline Heal tab');
 
     assert.deepEqual(dErrors, [], `Desktop console/page errors:\n${dErrors.join('\n')}`);
     await dCtx.close();
