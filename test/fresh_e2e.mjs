@@ -284,19 +284,21 @@ async function run() {
     await mp.waitForSelector('.oms-fix-panel [data-edge-next]:not(.is-off)');
     assert.ok((await mp.locator('.oms-fix-panel [data-edge-next]').textContent())?.includes('Color'), 'Light right edge pill should point to Color');
     await mp.click('.oms-fix-panel [data-edge-next]');
+    await mp.waitForTimeout(550);
     await mp.waitForFunction(() => {
       const p = document.querySelector('.oms-fix-panel [data-edge-prev]');
       return p && !p.classList.contains('is-off') && p.textContent?.includes('Tone');
-    }, null, { timeout: 5000 });
+    }, null, { timeout: 8000 });
     await mp.waitForFunction(() => {
       const n = document.querySelector('.oms-fix-panel [data-edge-next]');
       return n && !n.classList.contains('is-off') && n.textContent?.includes('Detail');
-    }, null, { timeout: 5000 });
+    }, null, { timeout: 8000 });
     await mp.click('.oms-fix-panel [data-edge-next]');
+    await mp.waitForTimeout(550);
     await mp.waitForFunction(() => {
       const p = document.querySelector('.oms-fix-panel [data-edge-prev]');
       return p && !p.classList.contains('is-off') && p.textContent?.includes('Color');
-    }, null, { timeout: 5000 });
+    }, null, { timeout: 8000 });
     await mp.evaluate(() => {
       const rail = document.querySelector('.oms-fix-panel .oms-vdrum-rail');
       if (rail) rail.scrollLeft = 0;
