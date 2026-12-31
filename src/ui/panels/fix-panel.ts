@@ -60,17 +60,11 @@ const FIX_DRUMS: readonly DrumSpec[] = [
   { key: 'colour', label: 'Colour', icon: ICONS.rgbVenn, dotColor: '#D67C6E', dotColorForValue: (dv) => mixHex([116, 118, 124], [232, 118, 102], (dv + 100) / 200), ...DIAL_PRESETS.signed100, editField: 'saturation' },
 ];
 
-export type FixGroupId = 'tone' | 'color' | 'detail';
+export type FixGroupId = 'tone' | 'detail';
 
 const WHOLE_TONE_SPECS = [
   { key: 'whites' as const, label: 'Whites', icon: ICONS.highlights, dotColor: '#F2F1EC', dotColorForValue: (dv: number) => mixHex([118, 120, 126], [248, 247, 242], (dv + 100) / 200), ...DIAL_PRESETS.signed100 },
   { key: 'blacks' as const, label: 'Blacks', icon: ICONS.shadows, dotColor: '#6E7480', dotColorForValue: (dv: number) => mixHex([72, 78, 92], [202, 206, 214], (dv + 100) / 200), ...DIAL_PRESETS.signed100 },
-];
-
-const WHOLE_COLOR_SPECS = [
-  { key: 'tint' as const, label: 'Tint', icon: ICONS.droplet, dotColor: '#C98BB8', dotColorForValue: (dv: number) => (dv < 0 ? mixHex([200, 204, 212], [84, 198, 140], -dv / 100) : mixHex([200, 204, 212], [224, 108, 190], dv / 100)), ...DIAL_PRESETS.signed100 },
-  { key: 'vibrance' as const, label: 'Vibrance', icon: ICONS.sparkle, dotColor: '#6AB8D4', dotColorForValue: (dv: number) => mixHex([116, 122, 130], [92, 188, 224], (dv + 100) / 200), ...DIAL_PRESETS.signed100 },
-  { key: 'skinTone' as const, label: 'Skin', icon: ICONS.sunSm, dotColor: '#D9A07E', dotColorForValue: (dv: number) => mixHex([132, 122, 116], [226, 160, 120], (dv + 100) / 200), ...DIAL_PRESETS.signed100 },
 ];
 
 const DETAIL_EXTRA = [
@@ -122,15 +116,10 @@ export function isWholeFixModified(e: EditState): boolean {
   return Boolean(
     e.exposure ||
       e.contrast ||
-      e.temperature ||
       e.highlights ||
       e.shadows ||
-      e.saturation ||
       e.whites ||
       e.blacks ||
-      e.tint ||
-      e.vibrance ||
-      e.skinTone ||
       e.clarity ||
       e.dehaze ||
       e.sharpen ||
@@ -462,8 +451,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     seg.hidden = isExp;
 
     wholeBtn.classList.toggle('is-active', !isSpot);
+    wholeBtn.classList.toggle('is-mod', isWholeFixModified(edits));
     wholeBtn.setAttribute('aria-selected', String(!isSpot));
     spotBtn.classList.toggle('is-active', isSpot);
+    spotBtn.classList.toggle('is-mod', edits.masks.length > 0);
     spotBtn.setAttribute('aria-selected', String(isSpot));
     const hasMultiSpots = isSpot && !isExp && edits.masks.length > 1;
     head.classList.toggle('is-spot-multi', hasMultiSpots);
@@ -535,7 +526,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     const isSpot = st.mode === 'spot';
     const edits = cb.getEdits();
     const mask = isSpot ? getSelectedMask() : undefined;
-    const totalCount = isSpot ? FIX_DRUMS.length : FIX_DRUMS.length + WHOLE_TONE_SPECS.length + WHOLE_COLOR_SPECS.length + DETAIL_EXTRA.length;
+    const activePrimarySpecs = isSpot
+      ? FIX_DRUMS
+      : FIX_DRUMS.filter((s) => s.key === 'light' || s.key === 'contrast' || s.key === 'highlights' || s.key === 'shadows');
+    const totalCount = isSpot ? FIX_DRUMS.length : activePrimarySpecs.length + WHOLE_TONE_SPECS.length + DETAIL_EXTRA.length;
     const useHorizontal = isDesktop && totalCount > 5;
 
     if (isDesktop) {
@@ -548,7 +542,7 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     const items: HTMLElement[] = [];
     const primaryByKey = new Map<FixDrumKey, HTMLElement>();
 
-    for (const spec of FIX_DRUMS) {
+    for (const spec of activePrimarySpecs) {
       const currentVal = isSpot
         ? Number(mask?.[spec.editField] ?? 0)
         : Number(edits[spec.editField] ?? 0);
@@ -588,13 +582,14 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
             cb.onPatch({ [spec.editField]: val } as Partial<EditState>);
             if (cb.getState().autoAppliedSnapshot) cb.onStateChange({ autoAppliedSnapshot: null }, false);
           }
-          if (padHandle && (spec.key === 'light' || spec.key === 'warmth')) {
+          if (padHandle) {
             const latestEdits = cb.getEdits();
-            const latestMask = spotNow ? getSelectedMask() : undefined;
-            padHandle.setValues(
-              spotNow ? Number(latestMask?.temperature ?? 0) : latestEdits.temperature,
-              spotNow ? Number(latestMask?.exposure ?? 0) : latestEdits.exposure,
-            );
+            if (spotNow && (spec.key === 'light' || spec.key === 'warmth')) {
+              const latestMask = getSelectedMask();
+              padHandle.setValues(Number(latestMask?.temperature ?? 0), Number(latestMask?.exposure ?? 0));
+            } else if (!spotNow && (spec.key === 'light' || spec.key === 'contrast')) {
+              padHandle.setValues(latestEdits.contrast, latestEdits.exposure);
+            }
           }
           syncHeader();
         },
@@ -618,13 +613,14 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
               `${spec.label} ${disp}`,
             );
           }
-          if (padHandle && (spec.key === 'light' || spec.key === 'warmth')) {
+          if (padHandle) {
             const latestEdits = cb.getEdits();
-            const latestMask = spotNow ? getSelectedMask() : undefined;
-            padHandle.setValues(
-              spotNow ? Number(latestMask?.temperature ?? 0) : latestEdits.temperature,
-              spotNow ? Number(latestMask?.exposure ?? 0) : latestEdits.exposure,
-            );
+            if (spotNow && (spec.key === 'light' || spec.key === 'warmth')) {
+              const latestMask = getSelectedMask();
+              padHandle.setValues(Number(latestMask?.temperature ?? 0), Number(latestMask?.exposure ?? 0));
+            } else if (!spotNow && (spec.key === 'light' || spec.key === 'contrast')) {
+              padHandle.setValues(latestEdits.contrast, latestEdits.exposure);
+            }
           }
           syncHeader();
         },
@@ -712,17 +708,6 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
           primaryByKey.get('highlights')!,
           primaryByKey.get('shadows')!,
           ...WHOLE_TONE_SPECS.map(buildExtraDial),
-        ],
-      },
-      {
-        id: 'color',
-        label: 'Color',
-        items: [
-          primaryByKey.get('warmth')!,
-          buildExtraDial(WHOLE_COLOR_SPECS[0]), // Tint
-          buildExtraDial(WHOLE_COLOR_SPECS[1]), // Vibrance
-          primaryByKey.get('colour')!,
-          buildExtraDial(WHOLE_COLOR_SPECS[2]), // Skin
         ],
       },
       {
@@ -935,30 +920,31 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
     const isSpot = st.mode === 'spot';
     const edits = cb.getEdits();
     const mask = isSpot ? getSelectedMask() : undefined;
-    const tempVal = isSpot ? Number(mask?.temperature ?? 0) : edits.temperature;
+    const xVal = isSpot ? Number(mask?.temperature ?? 0) : edits.contrast;
     const expVal = isSpot ? Number(mask?.exposure ?? 0) : edits.exposure;
     const docked = mountEl !== body;
 
-    const syncLightWarmthDrums = (nextTemp: number, nextExp: number) => {
+    const syncPadDrums = (nextX: number, nextExp: number, spotNow: boolean) => {
       for (const d of primaryDrums) {
-        if (d.spec.key === 'warmth') d.handle.setValue(nextTemp);
+        if (spotNow && d.spec.key === 'warmth') d.handle.setValue(nextX);
+        else if (!spotNow && d.spec.key === 'contrast') d.handle.setValue(nextX);
         else if (d.spec.key === 'light') d.handle.setValue(nextExp);
       }
     };
 
     padHandle = createTactilePad({
       title: docked && isSpot ? (mask?.name || 'Spot') : undefined,
-      theme: 'fix',
+      theme: isSpot ? 'fix' : 'tone',
       getSampleSource: cb.getWorkSource,
       xAxis: {
         min: -100,
         max: 100,
         step: 5,
         defaultValue: 0,
-        value: tempVal,
+        value: xVal,
         displayScale: 1,
-        negLabel: 'Cooler',
-        posLabel: 'Warmer',
+        negLabel: isSpot ? 'Cooler' : 'Softer',
+        posLabel: isSpot ? 'Warmer' : 'Punchier',
       },
       yAxis: {
         min: -2,
@@ -970,47 +956,47 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
         negLabel: 'Darker',
         posLabel: 'Brighter',
       },
-      onInput: (nextTemp, nextExp, dominant) => {
+      onInput: (nextX, nextExp, dominant) => {
         const spotNow = cb.getState().mode === 'spot';
-        const nextKey: FixDrumKey = dominant === 'x' ? 'warmth' : 'light';
+        const nextKey: FixDrumKey = dominant === 'x' ? (spotNow ? 'warmth' : 'contrast') : 'light';
         cb.onStateChange({ activeParamKey: nextKey }, false);
         if (spotNow) {
           const curMask = getSelectedMask();
           if (!curMask) return;
           cb.onPatch({
             masks: cb.getEdits().masks.map((m) =>
-              m.id === curMask.id ? { ...m, temperature: nextTemp, exposure: nextExp } : m,
+              m.id === curMask.id ? { ...m, temperature: nextX, exposure: nextExp } : m,
             ),
           });
         } else {
-          cb.onPatch({ temperature: nextTemp, exposure: nextExp });
+          cb.onPatch({ contrast: nextX, exposure: nextExp });
           if (cb.getState().autoAppliedSnapshot) cb.onStateChange({ autoAppliedSnapshot: null }, false);
         }
-        syncLightWarmthDrums(nextTemp, nextExp);
+        syncPadDrums(nextX, nextExp, spotNow);
         syncHeader();
       },
-      onCommit: (nextTemp, nextExp) => {
+      onCommit: (nextX, nextExp) => {
         const spotNow = cb.getState().mode === 'spot';
         const expDisp = fmtDialValue(nextExp, 0.02, true);
-        const tempDisp = fmtDialValue(nextTemp, 1, true);
+        const xDisp = fmtDialValue(nextX, 1, true);
         if (spotNow) {
           const curMask = getSelectedMask();
           if (!curMask) return;
           cb.onPatch(
             {
               masks: cb.getEdits().masks.map((m) =>
-                m.id === curMask.id ? { ...m, temperature: nextTemp, exposure: nextExp } : m,
+                m.id === curMask.id ? { ...m, temperature: nextX, exposure: nextExp } : m,
               ),
             },
             `${curMask.name} Light ${expDisp}`,
           );
         } else {
           cb.onPatch(
-            { temperature: nextTemp, exposure: nextExp },
-            `Light ${expDisp} / ${tempDisp}`,
+            { contrast: nextX, exposure: nextExp },
+            `Light ${expDisp} / Con ${xDisp}`,
           );
         }
-        syncLightWarmthDrums(nextTemp, nextExp);
+        syncPadDrums(nextX, nextExp, spotNow);
         syncHeader();
       },
     });
@@ -1119,15 +1105,10 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       {
         exposure: 0,
         contrast: 0,
-        temperature: 0,
         highlights: 0,
         shadows: 0,
-        saturation: 0,
         whites: 0,
         blacks: 0,
-        tint: 0,
-        vibrance: 0,
-        skinTone: 0,
         clarity: 0,
         texture: 0,
         dehaze: 0,
@@ -1202,9 +1183,9 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       d.handle.setValue(Number(edits[d.field] ?? 0));
     }
     if (padHandle) {
-      const tempVal = st.mode === 'spot' ? Number(mask?.temperature ?? 0) : edits.temperature;
+      const xVal = st.mode === 'spot' ? Number(mask?.temperature ?? 0) : edits.contrast;
       const expVal = st.mode === 'spot' ? Number(mask?.exposure ?? 0) : edits.exposure;
-      padHandle.setValues(tempVal, expVal);
+      padHandle.setValues(xVal, expVal);
     }
     if (featherWheel && mask) featherWheel.setValue(mask.feather);
     if (brushWheel && mask) brushWheel.setValue(mask.brushSize);

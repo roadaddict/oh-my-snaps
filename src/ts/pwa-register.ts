@@ -75,18 +75,18 @@ export function registerPwaServiceWorker(): void {
   };
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!window.crossOriginIsolated) {
-      triggerCoiReload();
-      return;
-    }
     if (hadController && !swUpdateReloaded) {
       swUpdateReloaded = true;
       window.location.reload();
+      return;
+    }
+    if (!window.crossOriginIsolated) {
+      triggerCoiReload();
     }
   });
 
   navigator.serviceWorker
-    .register('./sw.js', { scope: './' })
+    .register('./sw.js', { scope: './', updateViaCache: 'none' })
     .then((reg) => {
       if (!reg) {
         cancelPendingTourDelay();
@@ -98,11 +98,24 @@ export function registerPwaServiceWorker(): void {
       if (!window.crossOriginIsolated && reg.active && !navigator.serviceWorker.controller) {
         triggerCoiReload();
       }
+      let lastUpdateCheck = Date.now();
+      const checkForUpdate = () => {
+        lastUpdateCheck = Date.now();
+        void reg.update().catch(() => {});
+      };
+      checkForUpdate();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && Date.now() - lastUpdateCheck >= 30_000) {
+          checkForUpdate();
+        }
+      });
       reg.addEventListener('updatefound', () => {
         const nextWorker = reg.installing;
         if (!nextWorker) return;
         nextWorker.addEventListener('statechange', () => {
-          if (nextWorker.state === 'activated' && !window.crossOriginIsolated) {
+          if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            nextWorker.postMessage({ type: 'SKIP_WAITING' });
+          } else if (nextWorker.state === 'activated' && !window.crossOriginIsolated) {
             triggerCoiReload();
           }
         });

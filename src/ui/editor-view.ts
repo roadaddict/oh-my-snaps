@@ -798,12 +798,13 @@ export function mountEditorView(
     }
 
     if (activeTab === 'colour') {
-      const openTab: ColourTab = pendingColourTab ?? 'hsl';
+      const openTab: ColourTab = pendingColourTab ?? 'basic';
       pendingColourTab = null;
       colourHandle = createColourPanel({
         currentPhotoId: photo.id,
         getLibrary: cb.getLibrary,
         getEdits: () => workingEdits,
+        getWorkSource: () => workSource,
         getHistogram: () => photoCanvas.getHueHistogram(),
         getActiveBand: () => colourActiveBand,
         getActiveParam: () => colourActiveParam,
@@ -828,6 +829,12 @@ export function mountEditorView(
         },
         onPatch: (patch, coarse = false, commitLabel) => {
           workingEdits = { ...workingEdits, ...patch };
+          if (
+            fixState.autoAppliedSnapshot
+            && ('temperature' in patch || 'tint' in patch || 'vibrance' in patch)
+          ) {
+            fixState = { ...fixState, autoAppliedSnapshot: null };
+          }
           if (activeTab === 'colour' && colorMarkerPos) {
             photoCanvas.setColorMarkerLabel(formatColourSampleLabel(workingEdits, colourActiveBand, colourActiveParam));
           }
@@ -851,11 +858,17 @@ export function mountEditorView(
           if (!isColourModified(workingEdits)) return;
           workingEdits = {
             ...workingEdits,
+            temperature: 0,
+            tint: 0,
+            vibrance: 0,
+            saturation: 0,
+            skinTone: 0,
             hsl: createDefaultHsl(),
             pointColor: createDefaultPointColor(),
             wheels: createDefaultWheels(),
             colorCopy: createDefaultColorCopy(),
           };
+          fixState = { ...fixState, autoAppliedSnapshot: null };
           colorMarkerPos = null;
           commitEdits('Reset Colour', workingEdits);
           syncAllAfterEdit();

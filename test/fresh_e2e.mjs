@@ -161,11 +161,14 @@ async function run() {
     assert.ok(galAmbient.bgImg.includes('radial-gradient'), `Expected radial-gradient glow on Gallery ambient ::before, got "${galAmbient.bgImg}"`);
     assert.equal(await mp.locator('.oms-gal-add').count(), 0, 'Old dark slot-1 .oms-gal-add tile must be removed');
     const mPill = await mp.evaluate(() => {
+      const gal = document.querySelector('.oms-gallery');
       const dock = document.querySelector('.oms-gal-dock');
       const pill = dock?.querySelector('.oms-gal-add-pill');
-      if (!dock || !pill) return null;
+      if (!gal || !dock || !pill) return null;
       const ds = getComputedStyle(dock);
       return {
+        position: ds.position,
+        insideGallery: gal.contains(dock),
         bottom: dock.getBoundingClientRect().bottom,
         radius: ds.borderRadius,
         backdrop: ds.backdropFilter,
@@ -173,6 +176,8 @@ async function run() {
       };
     });
     assert.ok(mPill, 'Expected .oms-gal-dock .oms-gal-add-pill on mobile Gallery');
+    assert.equal(mPill.position, 'absolute', `Floating Glass Pill dock must use position: absolute inside .oms-gallery, got ${mPill.position}`);
+    assert.equal(mPill.insideGallery, true, 'Floating Glass Pill dock must be mounted inside .oms-gallery');
     assert.ok(mPill.bottom > 700, `Floating Glass Pill should sit in lower thumb zone (>700px), got ${mPill.bottom}`);
     assert.equal(mPill.radius, '999px', `Expected 999px pill radius, got ${mPill.radius}`);
     assert.ok(mPill.backdrop.includes('blur('), `Expected backdrop blur on Floating Glass Pill, got ${mPill.backdrop}`);
@@ -334,11 +339,11 @@ async function run() {
       return cards.length === 1 && cards[0].classList.contains('is-ready') && cards[0].querySelector('img')?.src.startsWith('data:image/jpeg');
     }, null, { polling: 300, timeout: 15000 });
 
-    // Switch to Fix tab — Whole photo (15 grouped drums: Tone/Color/Detail + Edge Jump Pills + header Curves button)
+    // Switch to Fix tab — Whole photo (10 grouped drums: Tone/Detail + Edge Jump Pills + header Curves button)
     await mp.click('[data-tab="fix"]');
     await mp.waitForSelector('.oms-fix-panel .oms-vdrum-rail .oms-vdrum');
-    assert.equal(await mp.locator('.oms-fix-panel .oms-vdrum').count(), 15, 'Light Whole photo must show 15 vertical drums (Tone 6 + Color 5 + Detail 4)');
-    assert.equal(await mp.locator('.oms-fix-panel [data-dial-group]').count(), 3, 'Light Whole photo must show 3 dial groups');
+    assert.equal(await mp.locator('.oms-fix-panel .oms-vdrum').count(), 10, 'Light Whole photo must show 10 vertical drums (Tone 6 + Detail 4)');
+    assert.equal(await mp.locator('.oms-fix-panel [data-dial-group]').count(), 2, 'Light Whole photo must show 2 dial groups (Tone, Detail)');
     assert.deepEqual(
       await mp.locator('.oms-fix-panel [data-dial-group="tone"] .oms-vdrum').evaluateAll((els) => els.map((e) => e.dataset.fixKey)),
       ['light', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'],
@@ -357,24 +362,15 @@ async function run() {
       };
     });
     assert.ok(lightRailCheck.scrollW > lightRailCheck.clientW + 20, `Light drum rail should overflow horizontally: ${JSON.stringify(lightRailCheck)}`);
-    // Verify Variant 1 Edge Jump Pill progression: Color → -> ← Tone / Detail → -> ← Color
+    // Verify Variant 1 Edge Jump Pill progression: Detail → -> ← Tone (right pill off)
     await mp.waitForSelector('.oms-fix-panel [data-edge-next]:not(.is-off)');
-    assert.ok((await mp.locator('.oms-fix-panel [data-edge-next]').textContent())?.includes('Color'), 'Light right edge pill should point to Color');
+    assert.ok((await mp.locator('.oms-fix-panel [data-edge-next]').textContent())?.includes('Detail'), 'Light right edge pill should point to Detail');
     await mp.click('.oms-fix-panel [data-edge-next]');
     await mp.waitForTimeout(550);
     await mp.waitForFunction(() => {
       const p = document.querySelector('.oms-fix-panel [data-edge-prev]');
-      return p && !p.classList.contains('is-off') && p.textContent?.includes('Tone');
-    }, null, { timeout: 8000 });
-    await mp.waitForFunction(() => {
       const n = document.querySelector('.oms-fix-panel [data-edge-next]');
-      return n && !n.classList.contains('is-off') && n.textContent?.includes('Detail');
-    }, null, { timeout: 8000 });
-    await mp.click('.oms-fix-panel [data-edge-next]');
-    await mp.waitForTimeout(550);
-    await mp.waitForFunction(() => {
-      const p = document.querySelector('.oms-fix-panel [data-edge-prev]');
-      return p && !p.classList.contains('is-off') && p.textContent?.includes('Color');
+      return p && !p.classList.contains('is-off') && p.textContent?.includes('Tone') && (!n || n.classList.contains('is-off'));
     }, null, { timeout: 8000 });
     await mp.evaluate(() => {
       const rail = document.querySelector('.oms-fix-panel .oms-vdrum-rail');
@@ -421,8 +417,7 @@ async function run() {
       const get = (k) => Number(document.querySelector(`[data-fix-key="${k}"] .oms-vdrum-val`)?.textContent?.trim() || '0');
       return {
         light: get('light'),
-        warmth: get('warmth'),
-        tint: get('tint'),
+        contrast: get('contrast'),
         highlights: get('highlights'),
         shadows: get('shadows'),
         clarity: get('clarity'),
@@ -431,7 +426,7 @@ async function run() {
     });
     const autoOn = await readFixVals();
     assert.ok(Math.abs(autoOn.light) <= 25, `Auto light should stay subtle on portrait-patio, got ${JSON.stringify(autoOn)}`);
-    assert.ok(Math.abs(autoOn.warmth) <= 5 && Math.abs(autoOn.tint) <= 5, `Auto WB must stay clean on portrait-patio, got ${JSON.stringify(autoOn)}`);
+    assert.ok(Math.abs(autoOn.contrast) <= 20, `Auto contrast should stay subtle on portrait-patio, got ${JSON.stringify(autoOn)}`);
     assert.ok(Math.abs(autoOn.highlights) <= 20 && Math.abs(autoOn.shadows) <= 20, `Auto hi/sh should stay subtle, got ${JSON.stringify(autoOn)}`);
     assert.ok(Math.abs(autoOn.clarity) <= 12 && Math.abs(autoOn.dehaze) <= 12, `Auto clarity/dehaze should stay subtle, got ${JSON.stringify(autoOn)}`);
     await mp.click('.oms-auto-btn');
@@ -648,10 +643,17 @@ async function run() {
     });
     assert.ok(peekCheck && peekCheck.halLeft < peekCheck.railRight && peekCheck.halRight > peekCheck.railRight - 2, `Expected Halation drum to peek on right edge of Film rail: ${JSON.stringify(peekCheck)}`);
     await mp.waitForSelector('.oms-effects-panel [data-edge-next]:not(.is-off)');
-    assert.ok((await mp.locator('.oms-effects-panel [data-edge-next]').textContent())?.includes('Emulsion'), 'Film right edge pill should point to Emulsion');
+    assert.ok((await mp.locator('.oms-effects-panel [data-edge-next]').textContent())?.includes('Finish'), 'Film right edge pill should skip visible Emulsion and point to Finish');
 
-    // Scroll Halation into view via Edge Jump Pill before dragging
+    // Jump to Finish via Edge Jump Pill -> left pill becomes Emulsion and right pill hides
     await mp.click('.oms-effects-panel [data-edge-next]');
+    await mp.waitForTimeout(450);
+    await mp.waitForFunction(() => {
+      const p = document.querySelector('.oms-effects-panel [data-edge-prev]');
+      const n = document.querySelector('.oms-effects-panel [data-edge-next]');
+      return p && !p.classList.contains('is-off') && p.textContent?.includes('Emulsion') && (!n || n.classList.contains('is-off'));
+    }, null, { timeout: 6000 });
+    await mp.click('.oms-effects-panel [data-edge-prev]');
     await mp.waitForTimeout(420);
     await dragVerticalDrum(mp, '[data-effect-key="halation"]', 48);
 
@@ -711,8 +713,52 @@ async function run() {
     await mp.waitForTimeout(200);
     assert.ok((await mp.locator('.oms-print-toggle').textContent())?.includes('2383'), 'Expected Print toggle pill to show 2383');
 
-    // Switch to Colour tab — live 64-bar band-aligned Color Graph + 8-zone bar + 3 machined horizontal barrels
+    // Switch to Colour tab — lands on Basic (4 Leica Micro-LED tabs: Basic | HSL | Wheels | Match)
     await mp.click('[data-tab="colour"]');
+    await mp.waitForSelector('.oms-colour-panel .oms-vdrum[data-colour-key="warmth"]');
+    const colTabs = await mp.locator('[data-colour-tab]').evaluateAll((els) => els.map((e) => e.dataset.colourTab));
+    assert.deepEqual(colTabs, ['basic', 'hsl', 'wheels', 'match'], `Unexpected Colour tabs: ${JSON.stringify(colTabs)}`);
+    const ledCheck = await mp.evaluate(() => {
+      const pill = document.querySelector('.oms-colour-panel .oms-seg-pill');
+      const opt = document.querySelector('.oms-colour-panel .oms-seg-opt.is-active');
+      if (!pill || !opt) return null;
+      const ps = getComputedStyle(pill);
+      const os = getComputedStyle(opt);
+      const after = getComputedStyle(opt, '::after');
+      return {
+        pillBg: ps.backgroundColor,
+        transform: os.textTransform,
+        font: os.fontFamily,
+        afterW: after.width,
+        afterH: after.height,
+      };
+    });
+    assert.ok(ledCheck, 'Colour Leica Micro-LED tab metrics missing');
+    assert.ok(/rgba\(0,\s*0,\s*0,\s*0\)|transparent/.test(ledCheck.pillBg), `Expected transparent .oms-seg-pill background, got ${ledCheck.pillBg}`);
+    assert.equal(ledCheck.transform, 'uppercase', `Expected uppercase Leica Micro-LED tabs, got ${ledCheck.transform}`);
+    assert.ok(ledCheck.afterW === '12px' && ledCheck.afterH === '2px', `Expected 12px × 2px active micro-LED bar, got ${ledCheck.afterW} × ${ledCheck.afterH}`);
+    assert.deepEqual(
+      await mp.locator('.oms-colour-panel .oms-vdrum').evaluateAll((els) => els.map((e) => e.dataset.colourKey)),
+      ['warmth', 'tint', 'vibrance', 'colour', 'skinTone'],
+      'Mobile Colour Basic must render 5 vertical drums in order',
+    );
+    await dragVerticalDrum(mp, '[data-colour-key="warmth"]', 42);
+    await mp.waitForFunction(() => document.querySelector('[data-colour-tab="basic"]')?.classList.contains('is-mod'), null, { timeout: 5000 });
+    await maybeShot(mp, 'revamp_mobile_colour_basic.png');
+
+    // Colour Basic 2D Magic Pad: Warmth × Vibrance
+    await mp.click('[data-pad-toggle="colour"]');
+    await mp.waitForSelector('.oms-colour-panel .oms-pad');
+    await dragPad(mp, '.oms-colour-panel .oms-pad', 0.78, 0.25);
+    const basicPadR = (await mp.locator('.oms-colour-panel .oms-pad-lbl.is-right').textContent())?.trim() || '';
+    const basicPadT = (await mp.locator('.oms-colour-panel .oms-pad-lbl.is-top').textContent())?.trim() || '';
+    assert.ok(/^Warmer \d+$/.test(basicPadR), `Expected Basic pad right label "Warmer XX", got "${basicPadR}"`);
+    assert.ok(/^Vivid \d+$/.test(basicPadT), `Expected Basic pad top label "Vivid XX", got "${basicPadT}"`);
+    await mp.click('[data-pad-toggle="colour"]');
+    await mp.waitForSelector('.oms-colour-panel .oms-vdrum[data-colour-key="warmth"]');
+
+    // Switch to HSL tab — live 64-bar band-aligned Color Graph + 8-zone bar + 3 machined horizontal barrels
+    await mp.click('[data-colour-tab="hsl"]');
     await mp.waitForSelector('.oms-colour-graph');
     assert.equal(await mp.locator('[data-expand]').count(), 0, 'Colour must not render [data-expand] button');
     assert.equal(await mp.locator('.oms-colour-graph .oms-hsl-bar').count(), 64, 'Color Graph must show 64 hue bars');
@@ -816,7 +862,7 @@ async function run() {
       return b && !b.hidden;
     }, null, { timeout: 4000 });
 
-    // Global Colour Reset clears HSL, Wheels, Color Match, dots, and banner
+    // Global Colour Reset clears Basic, HSL, Wheels, Color Match, dots, and banner
     await mp.click('[data-colour-reset="all"]');
     await mp.waitForFunction(() => {
       const b = document.querySelector('.oms-cc-banner');
@@ -825,6 +871,11 @@ async function run() {
     }, null, { timeout: 5000 });
     assert.equal(await mp.locator('.oms-seg-opt.is-mod').count(), 0, 'Global Colour Reset must clear all tab modified dots');
     assert.equal(await mp.locator('[data-tab="colour"]').evaluate((el) => el.classList.contains('has-edit')), false, 'Global Colour Reset must clear bottom Colour tab modified dot');
+    await mp.click('[data-colour-tab="basic"]');
+    await mp.waitForSelector('[data-colour-key="warmth"] .oms-vdrum-val');
+    assert.equal((await mp.locator('[data-colour-key="warmth"] .oms-vdrum-val').textContent())?.trim(), '0', 'Global Colour Reset must zero Basic warmth dial');
+    await mp.click('[data-colour-tab="hsl"]');
+    await mp.waitForSelector('.oms-colour-graph');
 
     // ••• More → Color Wheels & Color Match route directly into inline Colour tabs
     await mp.click('[data-tb="more"]');
@@ -1112,7 +1163,7 @@ async function run() {
     });
     assert.equal(dInfo.cols, 3, `Desktop Film grid must be 3 columns (+32% bigger cards), got ${dInfo.cols}`);
     assert.deepEqual(dInfo.visibleTabs, ['effects', 'fix', 'colour', 'crop'], `Unexpected desktop tabs: ${JSON.stringify(dInfo.visibleTabs)}`);
-    assert.equal(dInfo.hwheels, 15, `Desktop Light Whole photo must render 15 horizontal wheels (Tone 6 + Color 5 + Detail 4), got ${dInfo.hwheels}`);
+    assert.equal(dInfo.hwheels, 10, `Desktop Light Whole photo must render 10 horizontal wheels (Tone 6 + Detail 4), got ${dInfo.hwheels}`);
     assert.equal(dInfo.expandCount, 0, 'Desktop must not render [data-expand] buttons');
     assert.equal(await dp.locator('[data-pad-toggle="film"]').count(), 0, 'Desktop Looks must not render Magic Pad toggle');
     assert.ok(dInfo.filmShare >= 0.37 && dInfo.filmShare <= 0.43, `Desktop Looks must occupy ~40% of dock height, got ${(dInfo.filmShare * 100).toFixed(1)}%`);
@@ -1152,9 +1203,9 @@ async function run() {
     });
     assert.ok(histGeom.histBottom <= histGeom.lightTop + 1, `Histogram must sit above Light dial: ${JSON.stringify(histGeom)}`);
     assert.ok(histGeom.blacksBottom <= histGeom.panelBottom + 6, `All 6 Tone dials should fit above fold at 1366×820: ${JSON.stringify(histGeom)}`);
-    // Desktop sticky Edge Jump Pill jumps down to Color and reveals Tone ↑
+    // Desktop sticky Edge Jump Pill jumps down to Detail and reveals Tone ↑
     await dp.waitForSelector('.oms-fix-panel [data-edge-next]:not(.is-off)');
-    assert.ok((await dp.locator('.oms-fix-panel [data-edge-next]').textContent())?.includes('Color'), 'Desktop Light bottom edge pill should point to Color');
+    assert.ok((await dp.locator('.oms-fix-panel [data-edge-next]').textContent())?.includes('Detail'), 'Desktop Light bottom edge pill should point to Detail');
     await dp.click('.oms-fix-panel [data-edge-next]');
     await dp.waitForFunction(() => {
       const host = document.querySelector('.oms-panel-host');
@@ -1278,10 +1329,10 @@ async function run() {
     await maybeShot(dp, 'dials_100_desktop_edit.png');
     await hiInput.press('Escape');
 
-    // Drag docked Light Magic Pad -> dials above update bidirectionally
+    // Drag docked Light Magic Pad -> dials above update bidirectionally (Contrast × Light)
     await dragPad(dp, '.oms-desktop-pad-host .oms-pad', 0.72, 0.25);
-    const warmAfterPad = Number((await dp.locator('[data-fix-key="warmth"] .oms-hwheel-val').textContent())?.trim() || '0');
-    assert.ok(warmAfterPad > 0, `Dragging docked Light pad right must increase Warmth dial, got ${warmAfterPad}`);
+    const conAfterPad = Number((await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim() || '0');
+    assert.ok(conAfterPad > 0, `Dragging docked Light pad right must increase Contrast dial, got ${conAfterPad}`);
 
     // Toggle docked pad off & back on via header button (Histogram + Dials stay mounted)
     await dp.click('[data-pad-toggle="fix"]');
@@ -1291,8 +1342,10 @@ async function run() {
     await dp.click('[data-pad-toggle="fix"]');
     await dp.waitForSelector('.oms-desktop-pad-host:not([hidden]) .oms-pad', { timeout: 5000 });
 
-    // Switch to Colour on tall desktop -> docked Colour Magic Pad visible
+    // Switch to Colour on tall desktop -> 5 horizontal Basic wheels + docked Basic Magic Pad visible
     await dp.click('[data-tab="colour"]');
+    await dp.waitForSelector('.oms-colour-panel .oms-hwheel[data-colour-key="warmth"]');
+    assert.equal(await dp.locator('.oms-colour-panel .oms-hwheel').count(), 5, 'Desktop Colour Basic must render 5 horizontal wheels');
     await dp.waitForSelector('.oms-desktop-pad-host:not([hidden]) .oms-pad', { timeout: 5000 });
     await dp.waitForTimeout(200);
     await maybeShot(dp, 'desktop_1440_tall_colour_pad.png');
@@ -1307,7 +1360,6 @@ async function run() {
     await dp.waitForSelector('.oms-desktop-pad-host:not([hidden]) .oms-pad', { timeout: 5000 });
     await dp.click('[data-fix-key="contrast"] .oms-hwheel-reset');
     await dp.click('[data-fix-key="light"] .oms-hwheel-reset');
-    await dp.click('[data-fix-key="warmth"] .oms-hwheel-reset');
     await dp.waitForTimeout(160);
     assert.equal((await dp.locator('[data-fix-key="light"] .oms-hwheel-val').textContent())?.trim(), '0', 'Reset after inline edit must restore Light to 0');
 
@@ -1323,6 +1375,11 @@ async function run() {
       ['develop', 'emulsion', 'finish'],
       'Desktop Film groups must follow Develop -> Emulsion -> Finish order',
     );
+    const deskFilmNext = await dp.evaluate(() => {
+      const btn = document.querySelector('.oms-effects-panel [data-edge-next]:not(.is-off)');
+      return btn ? (btn.textContent || '') : '';
+    });
+    assert.ok(!deskFilmNext.includes('Emulsion'), `Desktop Film edge pill must not show visible Emulsion group, got "${deskFilmNext}"`);
 
     // Desktop live coupling: Lab CineStill 800T updates Film wheels, Original flushes them back to 0 / Auto
     await dp.click('.oms-desktop-film-host [data-look-cat="dehancer"]');

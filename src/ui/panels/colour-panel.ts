@@ -22,7 +22,7 @@ import type {
   PhotoRecord,
 } from '../../engine/types.ts';
 import { ICONS } from '../icons.ts';
-import { DIAL_MAJOR_PX, DIAL_PRESETS, createHorizontalWheel, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
+import { DIAL_MAJOR_PX, DIAL_PRESETS, createHorizontalWheel, createVerticalDrum, fmtDialValue, type TactileDialHandle } from '../tactile-dial.ts';
 import { createTactilePad, syncPadToggleBtn, type TactilePadHandle } from '../tactile-pad.ts';
 import {
   createColorMatchPanel,
@@ -32,7 +32,38 @@ import {
 import { createWheelsPanel, type WheelsPanelHandle } from './wheels-panel.ts';
 
 export type ColourParamKey = 'sat' | 'lum' | 'hue';
-export type ColourTab = 'hsl' | 'wheels' | 'match';
+export type ColourTab = 'basic' | 'hsl' | 'wheels' | 'match';
+
+type BasicEditField = 'temperature' | 'tint' | 'vibrance' | 'saturation' | 'skinTone';
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.max(0, Math.min(1, t));
+const mixHex = (c1: [number, number, number], c2: [number, number, number], t: number) => {
+  const k = Math.max(0, Math.min(1, t));
+  return `rgb(${Math.round(lerp(c1[0], c2[0], k))}, ${Math.round(lerp(c1[1], c2[1], k))}, ${Math.round(lerp(c1[2], c2[2], k))})`;
+};
+
+const BASIC_COLOR_SPECS: readonly {
+  key: 'warmth' | 'tint' | 'vibrance' | 'colour' | 'skinTone';
+  editField: BasicEditField;
+  label: string;
+  icon: string;
+  dotColor: string;
+  dotColorForValue: (dv: number) => string;
+  min: number;
+  max: number;
+  step: number;
+  defaultValue: number;
+  displayScale: number;
+  tickStep: number;
+  signed: boolean;
+  minorTicks: number;
+}[] = [
+  { key: 'warmth', editField: 'temperature', label: 'Warmth', icon: ICONS.warmth, dotColor: '#E09A58', dotColorForValue: (dv) => (dv < 0 ? mixHex([200, 204, 212], [92, 168, 246], -dv / 100) : mixHex([200, 204, 212], [242, 138, 56], dv / 100)), ...DIAL_PRESETS.signed100 },
+  { key: 'tint', editField: 'tint', label: 'Tint', icon: ICONS.droplet, dotColor: '#C98BB8', dotColorForValue: (dv) => (dv < 0 ? mixHex([200, 204, 212], [84, 198, 140], -dv / 100) : mixHex([200, 204, 212], [224, 108, 190], dv / 100)), ...DIAL_PRESETS.signed100 },
+  { key: 'vibrance', editField: 'vibrance', label: 'Vibrance', icon: ICONS.sparkle, dotColor: '#6AB8D4', dotColorForValue: (dv) => mixHex([116, 122, 130], [92, 188, 224], (dv + 100) / 200), ...DIAL_PRESETS.signed100 },
+  { key: 'colour', editField: 'saturation', label: 'Colour', icon: ICONS.rgbVenn, dotColor: '#D67C6E', dotColorForValue: (dv) => mixHex([116, 118, 124], [232, 118, 102], (dv + 100) / 200), ...DIAL_PRESETS.signed100 },
+  { key: 'skinTone', editField: 'skinTone', label: 'Skin', icon: ICONS.sunSm, dotColor: '#D9A07E', dotColorForValue: (dv) => mixHex([132, 122, 116], [226, 160, 120], (dv + 100) / 200), ...DIAL_PRESETS.signed100 },
+];
 
 const PLURAL_BAND: Record<HslChannelId, string> = {
   red: 'Reds',
@@ -78,14 +109,19 @@ export function formatColourSampleLabel(
   return `Hue ${fmtDialValue(ch.hue, 0.5, true)}`;
 }
 
+export function isBasicColourModified(e: EditState): boolean {
+  return Boolean(e.temperature || e.tint || e.vibrance || e.saturation || e.skinTone);
+}
+
 export function isColourModified(e: EditState): boolean {
-  return isHslModified(e) || isWheelsModified(e.wheels) || e.colorCopy.active;
+  return isBasicColourModified(e) || isHslModified(e) || isWheelsModified(e.wheels) || e.colorCopy.active;
 }
 
 export interface ColourPanelCallbacks {
   currentPhotoId: string;
   getLibrary: () => PhotoRecord[];
   getEdits: () => EditState;
+  getWorkSource?: () => HTMLCanvasElement | null;
   getHistogram: () => number[];
   getActiveBand: () => HslChannelId;
   getActiveParam: () => ColourParamKey;
@@ -113,11 +149,11 @@ export interface ColourPanelHandle {
 }
 
 /**
- * Revamped Colour panel with unified HSL | Wheels | Match inline tabs + Global Colour Reset:
- * - Header: segmented [HSL | Wheels | Match] with modified dots, Global Reset button, and Magic Pad toggle (HSL only).
- * - HSL tab: optional active Color Match banner chip, live 64-bar Hue Spectrum Color Graph + 8-zone quick-tap bar, 3 cylindrical horizontal wheels (Richness, Brightness, Hue) or 2D Pad.
- * - Wheels tab: 3-way lift/gamma/gain color wheel + Luma wheel with layered Color Match caption.
- * - Match tab: device photo picker ("My photo") + library reference strip + 5-cell live signature breakdown + Match Strength wheel.
+ * 4-tab Colour panel with Leica Micro-LED Level-2 tabs + Global Colour Reset:
+ * - Basic: Warmth, Tint, Vibrance, Colour, Skin (5 drums on mobile, 5 barrels on desktop; Pad = Warmth × Vibrance).
+ * - HSL: live 64-bar Hue Spectrum Color Graph + 8-zone quick-tap bar, 3 horizontal wheels or 2D Pad.
+ * - Wheels: 3-way lift/gamma/gain color wheel + Luma wheel.
+ * - Match: device photo picker + library reference strip + Match Strength wheel.
  */
 export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   const el = document.createElement('div');
@@ -125,18 +161,19 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
 
   let activeBand: HslChannelId = cb.getActiveBand();
   let activeParam: ColourParamKey = cb.getActiveParam();
-  let activeTab: ColourTab = cb.initialTab ?? 'hsl';
+  let activeTab: ColourTab = cb.initialTab ?? 'basic';
 
   // Unified top header row
   const head = document.createElement('div');
   head.className = 'oms-panel-head oms-colour-head oms-fade-on-scrub';
 
   const seg = document.createElement('div');
-  seg.className = 'oms-seg-pill';
+  seg.className = 'oms-seg-pill no-scrollbar';
   seg.setAttribute('role', 'tablist');
   seg.setAttribute('aria-label', 'Colour mode');
 
   const tabDefs: readonly { id: ColourTab; label: string }[] = [
+    { id: 'basic', label: 'Basic' },
     { id: 'hsl', label: 'HSL' },
     { id: 'wheels', label: 'Wheels' },
     { id: 'match', label: 'Match' },
@@ -166,7 +203,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   globalResetBtn.className = 'oms-inline-reset';
   globalResetBtn.dataset.colourReset = 'all';
   globalResetBtn.setAttribute('aria-label', 'Reset all colour edits');
-  globalResetBtn.title = 'Reset HSL, Wheels & Match';
+  globalResetBtn.title = 'Reset Basic, HSL, Wheels & Match';
   globalResetBtn.innerHTML = ICONS.resetSmall;
   globalResetBtn.hidden = true;
   globalResetBtn.addEventListener('click', () => {
@@ -288,12 +325,24 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
 
   el.append(head, matchBanner, graphWrap, body);
 
+  let basicDials: { field: BasicEditField; key: string; handle: TactileDialHandle }[] = [];
   let richWheel: TactileDialHandle | null = null;
   let lumWheel: TactileDialHandle | null = null;
   let hueWheel: TactileDialHandle | null = null;
   let padHandle: TactilePadHandle | null = null;
   let wheelsHandle: WheelsPanelHandle | null = null;
   let matchHandle: ColorMatchPanelHandle | null = null;
+
+  const desktopMq = typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)') : null;
+  let isDesktop = desktopMq?.matches ?? false;
+  const onDesktopChange = () => {
+    const next = desktopMq?.matches ?? false;
+    if (next !== isDesktop) {
+      isDesktop = next;
+      if (activeTab === 'basic') renderBody();
+    }
+  };
+  desktopMq?.addEventListener('change', onDesktopChange);
 
   const getActiveDotHex = (): string => {
     const cur = cb.getEdits().hsl[activeBand];
@@ -390,6 +439,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
 
   const syncChromeAndHeader = () => {
     const e = cb.getEdits();
+    const basicMod = isBasicColourModified(e);
     const hslMod = isHslModified(e);
     const wheelsMod = isWheelsModified(e.wheels);
     const matchMod = e.colorCopy.active;
@@ -399,18 +449,25 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       const on = activeTab === td.id;
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-selected', String(on));
-      const mod = td.id === 'hsl' ? hslMod : td.id === 'wheels' ? wheelsMod : matchMod;
+      const mod = td.id === 'basic'
+        ? basicMod
+        : td.id === 'hsl'
+          ? hslMod
+          : td.id === 'wheels'
+            ? wheelsMod
+            : matchMod;
       b.classList.toggle('is-mod', mod);
     }
 
-    globalResetBtn.hidden = !(hslMod || wheelsMod || matchMod);
+    globalResetBtn.hidden = !(basicMod || hslMod || wheelsMod || matchMod);
 
     const dockMode = Boolean(cb.canDockPad?.() && cb.dockedPadHost);
-    const isPad = activeTab === 'hsl' && (dockMode ? Boolean(cb.isDockedPadOpen?.()) : cb.getPadMode());
-    padBtn.hidden = activeTab !== 'hsl';
-    syncPadToggleBtn(padBtn, { isPad, dockMode, dialsIcon: 'dials' });
+    const padSupported = activeTab === 'basic' || activeTab === 'hsl';
+    const isPad = padSupported && (dockMode ? Boolean(cb.isDockedPadOpen?.()) : cb.getPadMode());
+    padBtn.hidden = !padSupported;
+    syncPadToggleBtn(padBtn, { isPad, dockMode, dialsIcon: activeTab === 'basic' ? 'drums' : 'dials' });
 
-    const showBanner = activeTab === 'hsl' && matchMod;
+    const showBanner = (activeTab === 'hsl' || activeTab === 'basic') && matchMod;
     matchBanner.hidden = !showBanner;
     if (showBanner) {
       const sum = formatColorMatchSummary(e.colorCopy);
@@ -490,7 +547,11 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
 
   const syncAll = () => {
     syncGraph();
-    const cur = cb.getEdits().hsl[activeBand];
+    const e = cb.getEdits();
+    for (const d of basicDials) {
+      d.handle.setValue(Number(e[d.field] ?? 0));
+    }
+    const cur = e.hsl[activeBand];
     const spec = channelSpec(activeBand);
     const activeHex = getActiveDotHex();
     richWheel?.updateConfig({ value: cur.saturation, dotColor: activeHex });
@@ -500,12 +561,116 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     lumWheel?.setActive(activeParam === 'lum');
     hueWheel?.setActive(activeParam === 'hue');
     if (padHandle) {
-      padHandle.setTitle(PLURAL_BAND[activeBand]);
-      padHandle.setHue(cur.targetHue ?? spec.hueDeg);
-      padHandle.setValues(cur.saturation, cur.luminance);
+      if (activeTab === 'basic') {
+        padHandle.setValues(e.temperature, e.vibrance);
+      } else {
+        padHandle.setTitle(PLURAL_BAND[activeBand]);
+        padHandle.setHue(cur.targetHue ?? spec.hueDeg);
+        padHandle.setValues(cur.saturation, cur.luminance);
+      }
     }
     wheelsHandle?.syncValues();
     matchHandle?.syncValues();
+  };
+
+  const renderBasic = () => {
+    const edits = cb.getEdits();
+    const useHorizontal = isDesktop;
+    const container = document.createElement('div');
+    container.className = useHorizontal ? 'oms-hwheel-stack is-dense' : 'oms-vdrum-grid is-cols-5';
+
+    for (const spec of BASIC_COLOR_SPECS) {
+      const cfg = {
+        label: spec.label,
+        icon: spec.icon,
+        dotColor: spec.dotColor,
+        dotColorForValue: spec.dotColorForValue,
+        min: spec.min,
+        max: spec.max,
+        step: spec.step,
+        defaultValue: spec.defaultValue,
+        value: Number(edits[spec.editField] ?? 0),
+        displayScale: spec.displayScale,
+        tickStep: spec.tickStep,
+        signed: spec.signed,
+        minorTicks: spec.minorTicks,
+        majorPx: useHorizontal ? DIAL_MAJOR_PX.horizontalDense : DIAL_MAJOR_PX.vertical,
+        onInput: (val: number) => {
+          cb.onPatch({ [spec.editField]: val } as Partial<EditState>, true);
+          if (padHandle && (spec.editField === 'temperature' || spec.editField === 'vibrance')) {
+            const latest = cb.getEdits();
+            padHandle.setValues(latest.temperature, latest.vibrance);
+          }
+          syncChromeAndHeader();
+        },
+        onCommit: (val: number) => {
+          cb.onPatch(
+            { [spec.editField]: val } as Partial<EditState>,
+            false,
+            `${spec.label} ${fmtDialValue(val, spec.displayScale, spec.signed)}`,
+          );
+          if (padHandle && (spec.editField === 'temperature' || spec.editField === 'vibrance')) {
+            const latest = cb.getEdits();
+            padHandle.setValues(latest.temperature, latest.vibrance);
+          }
+          syncChromeAndHeader();
+        },
+      };
+      const handle = useHorizontal ? createHorizontalWheel(cfg) : createVerticalDrum(cfg);
+      handle.el.dataset.colourKey = spec.key;
+      basicDials.push({ field: spec.editField, key: spec.key, handle });
+      container.appendChild(handle.el);
+    }
+    body.appendChild(container);
+  };
+
+  const renderBasicPad = (target: HTMLElement = body) => {
+    const e = cb.getEdits();
+    const syncBasicPair = (tempVal: number, vibVal: number) => {
+      for (const d of basicDials) {
+        if (d.field === 'temperature') d.handle.setValue(tempVal);
+        else if (d.field === 'vibrance') d.handle.setValue(vibVal);
+      }
+    };
+    padHandle = createTactilePad({
+      theme: 'fix',
+      getSampleSource: cb.getWorkSource,
+      xAxis: {
+        min: -100,
+        max: 100,
+        step: 5,
+        defaultValue: 0,
+        value: e.temperature,
+        displayScale: 1,
+        negLabel: 'Cooler',
+        posLabel: 'Warmer',
+      },
+      yAxis: {
+        min: -100,
+        max: 100,
+        step: 5,
+        defaultValue: 0,
+        value: e.vibrance,
+        displayScale: 1,
+        negLabel: 'Quieter',
+        posLabel: 'Vivid',
+      },
+      onInput: (nextTemp, nextVib) => {
+        cb.onPatch({ temperature: nextTemp, vibrance: nextVib }, true);
+        syncBasicPair(nextTemp, nextVib);
+        syncChromeAndHeader();
+      },
+      onCommit: (nextTemp, nextVib) => {
+        cb.onPatch(
+          { temperature: nextTemp, vibrance: nextVib },
+          false,
+          `Warmth ${fmtDialValue(nextTemp, 1, true)} / Vibrance ${fmtDialValue(nextVib, 1, true)}`,
+        );
+        syncBasicPair(nextTemp, nextVib);
+        syncChromeAndHeader();
+      },
+    });
+    target.appendChild(padHandle.el);
   };
 
   const renderPrimary = () => {
@@ -678,6 +843,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     padHandle?.dispose();
     padHandle = null;
     clearDockedPad();
+    basicDials = [];
     richWheel = null;
     lumWheel = null;
     hueWheel = null;
@@ -690,7 +856,21 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   const renderBody = () => {
     disposeBody();
     const dockMode = Boolean(cb.canDockPad?.() && cb.dockedPadHost);
-    if (activeTab === 'wheels') {
+    if (activeTab === 'basic') {
+      if (dockMode) {
+        renderBasic();
+        if (cb.isDockedPadOpen?.() && cb.dockedPadHost) {
+          cb.dockedPadHost.hidden = false;
+          renderBasicPad(cb.dockedPadHost);
+        } else {
+          clearDockedPad();
+        }
+      } else if (cb.getPadMode()) {
+        renderBasicPad(body);
+      } else {
+        renderBasic();
+      }
+    } else if (activeTab === 'wheels') {
       clearDockedPad();
       wheelsHandle = createWheelsPanel(cb.getEdits, (next, commitLabel) => {
         cb.onWheelsChange(next, commitLabel);
@@ -727,7 +907,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   };
 
   padBtn.addEventListener('click', () => {
-    if (activeTab !== 'hsl') activeTab = 'hsl';
+    if (activeTab !== 'basic' && activeTab !== 'hsl') activeTab = 'hsl';
     if (cb.canDockPad?.() && cb.dockedPadHost) cb.onToggleDockedPad?.();
     else cb.onTogglePadMode();
     renderBody();
@@ -752,6 +932,9 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       renderBody();
     },
     syncValues: syncAll,
-    dispose: disposeBody,
+    dispose() {
+      desktopMq?.removeEventListener('change', onDesktopChange);
+      disposeBody();
+    },
   };
 }

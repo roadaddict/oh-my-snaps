@@ -1227,33 +1227,29 @@ export function createGroupedDrumRail(groups: readonly DialGroupSpec[]): Grouped
     const railLeft = rail.offsetLeft;
     const viewLeft = rail.scrollLeft;
     const viewRight = viewLeft + rail.clientWidth;
-    const probe = viewLeft + 44;
 
-    let activeIdx = 0;
     const metrics = groupNodes.map((g) => {
       const left = g.el.offsetLeft - railLeft;
       return { left, right: left + g.el.offsetWidth };
     });
 
-    if (viewLeft >= maxScroll - 8) {
-      activeIdx = groupNodes.length - 1;
-    } else {
-      for (let i = 0; i < metrics.length; i++) {
-        if (metrics[i].left <= probe) activeIdx = i;
-      }
-    }
-
-    const prevIdx = viewLeft > 12 && activeIdx > 0 ? activeIdx - 1 : null;
-    let nextIdx: number | null = null;
-    if (viewLeft < maxScroll - 12) {
-      for (let j = activeIdx + 1; j < metrics.length; j++) {
-        if (metrics[j].right > viewRight + 8) {
-          nextIdx = j;
+    let prevIdx: number | null = null;
+    if (viewLeft > 12) {
+      for (let k = metrics.length - 1; k >= 0; k--) {
+        if (metrics[k].left < viewLeft - 48) {
+          prevIdx = k;
           break;
         }
       }
-      if (nextIdx === null && activeIdx < groupNodes.length - 1) {
-        nextIdx = activeIdx + 1;
+    }
+
+    let nextIdx: number | null = null;
+    if (viewLeft < maxScroll - 12) {
+      for (let j = 0; j < metrics.length; j++) {
+        if (metrics[j].left >= viewRight - 48) {
+          nextIdx = j;
+          break;
+        }
       }
     }
 
@@ -1452,29 +1448,25 @@ export function createGroupedWheelStack(groups: readonly DialGroupSpec[]): Group
 
     const st = scroller.scrollTop;
     const viewBottom = st + scroller.clientHeight;
-    const probe = st + 44;
     const metrics = getGroupMetrics(scroller);
 
-    let activeIdx = 0;
-    if (st >= maxScroll - 8) {
-      activeIdx = groupNodes.length - 1;
-    } else {
-      for (let i = 0; i < metrics.length; i++) {
-        if (metrics[i].relTop <= probe) activeIdx = i;
-      }
-    }
-
-    const prevIdx = st > 16 && activeIdx > 0 ? activeIdx - 1 : null;
-    let nextIdx: number | null = null;
-    if (st < maxScroll - 16) {
-      for (let j = activeIdx + 1; j < metrics.length; j++) {
-        if (metrics[j].relBottom > viewBottom + 8) {
-          nextIdx = j;
+    let prevIdx: number | null = null;
+    if (st > 16) {
+      for (let k = metrics.length - 1; k >= 0; k--) {
+        if (metrics[k].relTop < st - 44) {
+          prevIdx = k;
           break;
         }
       }
-      if (nextIdx === null && activeIdx < groupNodes.length - 1) {
-        nextIdx = activeIdx + 1;
+    }
+
+    let nextIdx: number | null = null;
+    if (st < maxScroll - 16) {
+      for (let j = 0; j < metrics.length; j++) {
+        if (metrics[j].relTop >= viewBottom - 44) {
+          nextIdx = j;
+          break;
+        }
       }
     }
 

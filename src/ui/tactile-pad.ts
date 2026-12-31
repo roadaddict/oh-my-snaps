@@ -2,7 +2,7 @@ import { clamp } from '../engine/edit-math.ts';
 import { hapticDetent, hapticTick } from './haptics.ts';
 import { ICONS } from './icons.ts';
 
-export type TactilePadTheme = 'film' | 'fix' | 'effects' | 'colour';
+export type TactilePadTheme = 'film' | 'fix' | 'effects' | 'colour' | 'tone';
 
 export const DESKTOP_PAD_MIN_WIDTH = 1024;
 export const DESKTOP_PAD_MIN_HEIGHT = 920;
@@ -177,6 +177,20 @@ function computeDotRgb(
     const s = 26 + Math.abs(u - 0.5) * 58 + glow * 14;
     const l = 18 + v * 30 + glow * 26 + brightBoost * 24;
     return hslToRgb(h, s, l);
+  }
+  if (theme === 'tone') {
+    const t = clamp(u, 0, 1);
+    const l = 14 + v * 50 + (t - 0.5) * 14 + glow * 20 + brightBoost * 18;
+    const base = hslToRgb(220, 6 + t * 8, l);
+    if (photoRgb) {
+      const m = 0.18;
+      return [
+        Math.round(clamp(base[0] * (1 - m) + photoRgb[pIdx] * m, 14, 255)),
+        Math.round(clamp(base[1] * (1 - m) + photoRgb[pIdx + 1] * m, 14, 255)),
+        Math.round(clamp(base[2] * (1 - m) + photoRgb[pIdx + 2] * m, 16, 255)),
+      ];
+    }
+    return base;
   }
   if (theme === 'fix') {
     const t = clamp(u, 0, 1);
