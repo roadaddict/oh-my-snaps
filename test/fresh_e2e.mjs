@@ -388,10 +388,37 @@ async function run() {
     });
     await mp.waitForTimeout(120);
 
-    // Auto button works
+    // Auto button applies subtle image-aware enhance and toggles off cleanly
     await mp.click('.oms-auto-btn');
     await mp.waitForTimeout(300);
     assert.equal(await mp.locator('.oms-auto-btn.is-on').count(), 1, 'Auto button should highlight after click');
+    const readFixVals = async () => mp.evaluate(() => {
+      const get = (k) => Number(document.querySelector(`[data-fix-key="${k}"] .oms-vdrum-val`)?.textContent?.trim() || '0');
+      return {
+        light: get('light'),
+        warmth: get('warmth'),
+        tint: get('tint'),
+        highlights: get('highlights'),
+        shadows: get('shadows'),
+        clarity: get('clarity'),
+        dehaze: get('dehaze'),
+      };
+    });
+    const autoOn = await readFixVals();
+    assert.ok(Math.abs(autoOn.light) <= 25, `Auto light should stay subtle on portrait-patio, got ${JSON.stringify(autoOn)}`);
+    assert.ok(Math.abs(autoOn.warmth) <= 5 && Math.abs(autoOn.tint) <= 5, `Auto WB must stay clean on portrait-patio, got ${JSON.stringify(autoOn)}`);
+    assert.ok(Math.abs(autoOn.highlights) <= 20 && Math.abs(autoOn.shadows) <= 20, `Auto hi/sh should stay subtle, got ${JSON.stringify(autoOn)}`);
+    assert.ok(Math.abs(autoOn.clarity) <= 12 && Math.abs(autoOn.dehaze) <= 12, `Auto clarity/dehaze should stay subtle, got ${JSON.stringify(autoOn)}`);
+    await mp.click('.oms-auto-btn');
+    await mp.waitForTimeout(200);
+    assert.equal(await mp.locator('.oms-auto-btn.is-on').count(), 0, 'Second Auto click should revert Auto off');
+    const autoOff = await readFixVals();
+    for (const [k, v] of Object.entries(autoOff)) {
+      assert.equal(v, 0, `Auto revert must restore ${k} to 0, got ${v}`);
+    }
+    await mp.click('.oms-auto-btn');
+    await mp.waitForTimeout(250);
+    assert.equal(await mp.locator('.oms-auto-btn.is-on').count(), 1, 'Re-enabling Auto should highlight again');
     await dragVerticalDrum(mp, '[data-fix-key="light"]', 35);
 
     // Fix → ••• More → Tone Curves (HiDPI canvas) & return via ← Light

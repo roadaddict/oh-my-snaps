@@ -52,3 +52,54 @@ test('all outputs stay inside slider range', () => {
     for (const [k, v] of Object.entries(P)) assert.ok(Number.isFinite(v) && Math.abs(v) <= 100, `${k}=${v}`);
   }
 });
+
+test('night low-key scene preserves dark mood and warm lamp highlights', () => {
+  const night = img(N, (i, n) => {
+    if (i > n * 0.94) return [250, 180, 40];
+    const v = 10 + 38 * ((i % 100) / 99);
+    return [v * 0.85, v * 0.95, v * 1.15];
+  });
+  const P = ae.autoEnhanceRules(night);
+  assert.ok(P.exp <= 8, `night exp ${P.exp}`);
+  assert.ok(P.sh <= 15, `night sh ${P.sh}`);
+  assert.ok(P.con <= 8, `night con ${P.con}`);
+  assert.equal(P.deh, 0, `night deh ${P.deh}`);
+});
+
+test('portrait with green foliage and white anchor keeps WB clean and pop/vibrance gentle', () => {
+  const portrait = img(N, (i, n) => {
+    const t = i / n;
+    if (t < 0.25) return [225, 224, 222]; // neutral white anchor
+    if (t < 0.50) return [214, 168, 138]; // warm skin tones
+    if (t < 0.78) return [52, 118, 56]; // green foliage
+    return [62, 66, 72]; // neutral shadows
+  });
+  const P = ae.autoEnhanceRules(portrait);
+  assert.ok(Math.abs(P.temp) <= 3, `portrait temp ${P.temp}`);
+  assert.ok(Math.abs(P.tint) <= 3, `portrait tint ${P.tint}`);
+  assert.ok(P.vib <= 10, `portrait vib ${P.vib}`);
+  assert.ok(P.cla <= 6, `portrait cla ${P.cla}`);
+});
+
+test('hazy cool landscape triggers subtle dehaze while clean neutral ramp stays at 0', () => {
+  const hazy = img(N, (i, n) => {
+    const v = 120 + 70 * (i / (n - 1));
+    return [v * 0.92, v * 0.98, Math.min(255, v * 1.08)];
+  });
+  assert.ok(ae.autoEnhanceRules(hazy).deh >= 4, `hazy deh ${ae.autoEnhanceRules(hazy).deh}`);
+  assert.equal(ae.autoEnhanceRules(img(N, ramp(8, 247))).deh, 0);
+});
+
+test('green fluorescent cast gets gentle positive magenta tint correction', () => {
+  const fluor = img(N, (i, n) => {
+    const v = 60 + 130 * (i / (n - 1));
+    return [v * 0.90, Math.min(255, v * 1.10), v * 0.90];
+  });
+  const P = ae.autoEnhanceRules(fluor);
+  assert.ok(P.tint >= 4 && P.tint <= 10, `fluor tint ${P.tint}`);
+});
+
+test('empty pixel buffer returns finite zeros', () => {
+  const P = ae.autoEnhanceRules(new Uint8ClampedArray(0));
+  for (const [k, v] of Object.entries(P)) assert.equal(v, 0, `${k} should be 0`);
+});

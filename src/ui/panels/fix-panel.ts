@@ -1090,6 +1090,8 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       temperature: e.temperature,
       tint: e.tint,
       vibrance: e.vibrance,
+      clarity: e.clarity,
+      dehaze: e.dehaze,
     };
     const r = autoEnhanceParams(px);
     const nextPatch: Partial<EditState> = {
@@ -1102,11 +1104,13 @@ export function createFixPanel(cb: FixPanelCallbacks): FixPanelHandle {
       temperature: clamp(r.temp, -100, 100),
       tint: clamp(r.tint, -100, 100),
       vibrance: clamp(r.vib, -100, 100),
+      clarity: clamp(r.cla, -100, 100),
+      dehaze: clamp(r.deh, -100, 100),
     };
     cb.onStateChange({ autoAppliedSnapshot: snap }, false);
     cb.onPatch(nextPatch, 'Auto enhance');
     syncValues();
-    cb.onNotify('Auto balanced');
+    cb.onNotify('Auto enhanced');
   });
 
   resetBtn.addEventListener('click', () => {

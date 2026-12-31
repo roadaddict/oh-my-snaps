@@ -11,7 +11,9 @@ test('model is embedded and every output stays inside its clamp', () => {
   for (const f of [ramp(0, 0), ramp(255, 255), ramp(0, 255), ramp(2, 70), ramp(150, 255), (i) => [i % 256, (i * 7) % 256, (i * 13) % 256]]) {
     const P = ae.autoEnhanceParams(img(N, f));
     for (const [k, v] of Object.entries(P)) assert.ok(Number.isFinite(v) && Math.abs(v) <= 100, `${k}=${v}`);
-    assert.ok(P.hi <= 40 && P.sh >= -40, `hi ${P.hi} sh ${P.sh}`);
+    const Pm = ae.autoEnhanceParams(img(N, f), ae.AUTO_MODEL);
+    for (const [k, v] of Object.entries(Pm)) assert.ok(Number.isFinite(v) && Math.abs(v) <= 100, `model.${k}=${v}`);
+    assert.ok(Pm.hi <= 40 && Pm.sh >= -40, `hi ${Pm.hi} sh ${Pm.sh}`);
   }
 });
 
@@ -19,9 +21,14 @@ test('dark photos get more exposure than bright ones', () => {
   assert.ok(ae.autoEnhanceParams(img(N, ramp(2, 70))).exp > ae.autoEnhanceParams(img(N, ramp(150, 255))).exp + 15);
 });
 
-test('Lightroom-style prior: highlights pulled down and shadows lifted on a normal photo', () => {
+test('Google Photos-style subtle prior: well-exposed photo gets gentle polish without harsh HDR', () => {
   const P = ae.autoEnhanceParams(img(N, ramp(8, 247)));
-  assert.ok(P.hi < -10 && P.sh > 5, `hi ${P.hi} sh ${P.sh}`);
+  assert.ok(Math.abs(P.exp) <= 6, `exp ${P.exp}`);
+  assert.ok(P.hi >= -12 && P.hi <= 0, `hi ${P.hi}`);
+  assert.ok(P.sh >= 0 && P.sh <= 12, `sh ${P.sh}`);
+  assert.ok(P.vib <= 12, `vib ${P.vib}`);
+  assert.ok(P.cla <= 12, `cla ${P.cla}`);
+  assert.ok(Math.abs(P.temp) <= 2 && Math.abs(P.tint) <= 2, `temp ${P.temp} tint ${P.tint}`);
 });
 
 test('without a model autoEnhanceParams is exactly the rule engine', () => {
