@@ -21,9 +21,12 @@ import {
   saveUserLooks,
   updatePhotoEdits,
 } from './engine/library-store.ts';
-import type { EditState, FilmLook, PhotoRecord } from './engine/types.ts';
+import type { EditorTab, EditState, FilmLook, PhotoRecord } from './engine/types.ts';
+import { createAppHistory, type AppRoute, type EditorSubRoute, type GalleryMode } from './ts/app-history.ts';
+import { detectCapabilities } from './ts/capabilities.ts';
 import { registerPwaServiceWorker } from './ts/pwa-register.ts';
-import { mountEditorView } from './ui/editor-view.ts';
+import { dismissAllOverlays } from './ui/close-watcher.ts';
+import { mountEditorView, type EditorViewHandle } from './ui/editor-view.ts';
 import { mountGalleryView } from './ui/gallery-view.ts';
 import { initTheme } from './ui/themes.ts';
 
@@ -36,13 +39,15 @@ window.addEventListener('pagehide', () => {
 });
 
 const appEl = document.getElementById('app')!;
+const appHistory = createAppHistory();
 
 let photos: PhotoRecord[] = [];
 let userLooks: FilmLook[] = loadUserLooks();
 let favLookIds: string[] = loadFavouriteLookIds();
 let copiedEdits: EditState | null = null;
-let editorHandle: { dispose: () => void } | null = null;
-let galleryHandle: { refresh: () => void } | null = null;
+let editorHandle: EditorViewHandle | null = null;
+let galleryHandle: { refresh: () => void; applyState: (mode: GalleryMode, selecting: boolean) => void } | null = null;
+let pendingBackTransition = false;
 let toastTimer = 0;
 
 function showToast(msg: string): void {
@@ -98,12 +103,60 @@ function runViewTransition(update: () => void): void {
   update();
 }
 
-function showGallery(): void {
+function defaultEditorTab(): EditorTab {
+  return window.matchMedia('(min-width: 1024px)').matches ? 'fix' : 'film';
+}
+
+function applyPoppedRoute(route: AppRoute): void {
+  dismissAllOverlays();
+  if (route.view === 'gallery') {
+    if (editorHandle) {
+      void editorHandle.flushEdits();
+      const useVt = pendingBackTransition;
+      pendingBackTransition = false;
+      if (useVt) runViewTransition(() => showGallery(route.mode, Boolean(route.selecting)));
+      else showGallery(route.mode, Boolean(route.selecting));
+    } else if (galleryHandle) {
+      pendingBackTransition = false;
+      galleryHandle.applyState(route.mode, Boolean(route.selecting));
+    } else {
+      pendingBackTransition = false;
+      showGallery(route.mode, Boolean(route.selecting));
+    }
+    return;
+  }
+
+  pendingBackTransition = false;
+  const exists = photos.some((p) => p.id === route.photoId && !p.trashedAt);
+  if (!exists) {
+    appHistory.replace({ view: 'gallery', mode: 'all', selecting: false });
+    showGallery('all', false);
+    return;
+  }
+  if (editorHandle && editorHandle.getPhotoId() === route.photoId) {
+    editorHandle.applyRoute(route.tab, route.sub);
+    return;
+  }
+  showEditor(route.photoId, route.tab, route.sub);
+}
+
+function showGallery(initialMode: GalleryMode = 'all', initialSelecting = false): void {
   editorHandle?.dispose();
   editorHandle = null;
   galleryHandle = mountGalleryView(appEl, {
     getPhotos: () => photos,
-    onOpenPhoto: (id) => runViewTransition(() => showEditor(id)),
+    initialMode,
+    initialSelecting,
+    onStateChange: (mode, selecting, opts) => {
+      const target: AppRoute = { view: 'gallery', mode, selecting };
+      if (opts?.preferBack && appHistory.backIfPrevious(target)) return;
+      appHistory.push(target);
+    },
+    onOpenPhoto: (id) => {
+      const tab = defaultEditorTab();
+      appHistory.push({ view: 'editor', photoId: id, tab });
+      runViewTransition(() => showEditor(id, tab));
+    },
     onImportFiles: async (files) => {
       try {
         showToast(`Importing ${files.length} photo${files.length === 1 ? '' : 's'}…`);
@@ -111,7 +164,9 @@ function showGallery(): void {
         photos = [...added, ...photos];
         galleryHandle?.refresh();
         if (added.length === 1) {
-          showEditor(added[0].id);
+          const tab = defaultEditorTab();
+          appHistory.push({ view: 'editor', photoId: added[0].id, tab });
+          showEditor(added[0].id, tab);
         } else {
           showToast(`Added ${added.length} photos`);
         }
@@ -167,7 +222,7 @@ function showGallery(): void {
   });
 }
 
-function showEditor(photoId: string): void {
+function showEditor(photoId: string, initialTab?: EditorTab, initialSub?: EditorSubRoute): void {
   const photo = photos.find((p) => p.id === photoId);
   if (!photo) return;
   galleryHandle = null;
@@ -178,7 +233,24 @@ function showEditor(photoId: string): void {
     getUserLooks: () => userLooks,
     getFavouriteLookIds: () => favLookIds,
     hasCopiedEdits: () => copiedEdits !== null,
-    onBack: () => runViewTransition(() => showGallery()),
+    initialTab,
+    initialSub,
+    onRouteChange: (tab, sub, opts) => {
+      const target: AppRoute = { view: 'editor', photoId, tab, sub };
+      if (opts?.preferBack && appHistory.backIfPrevious(target)) return;
+      appHistory.push(target);
+    },
+    onBack: () => {
+      pendingBackTransition = true;
+      const stepped = appHistory.backTo(
+        (r) => r.view === 'gallery',
+        { view: 'gallery', mode: 'all', selecting: false },
+      );
+      if (!stepped) {
+        pendingBackTransition = false;
+        runViewTransition(() => showGallery('all', false));
+      }
+    },
     onSaveEdits: async (id, edits, history) => {
       const target = photos.find((p) => p.id === id);
       if (target) {
@@ -235,7 +307,23 @@ async function boot(): Promise<void> {
   } catch {
     photos = [];
   }
-  showGallery();
+  appHistory.init({ view: 'gallery', mode: 'all', selecting: false }, applyPoppedRoute);
+  showGallery('all', false);
+  if (detectCapabilities().capacitorNative) {
+    try {
+      const { App } = await import('@capacitor/app');
+      await App.addListener('backButton', () => {
+        if (dismissAllOverlays()) return;
+        if (appHistory.canGoBack()) {
+          window.history.back();
+          return;
+        }
+        void App.exitApp();
+      });
+    } catch {
+      // Ignore if @capacitor/app plugin is unavailable.
+    }
+  }
 }
 
 void boot();

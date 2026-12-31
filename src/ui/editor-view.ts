@@ -27,7 +27,9 @@ import { getPhotoOriginalBlob } from '../engine/library-store.ts';
 import { getLookById } from '../engine/looks-catalog.ts';
 import { parseCubeLut, parseXmpPreset, lut33ToBytes } from '../engine/lut-store.ts';
 import type { EditorTab, EditState, FilmLook, HslChannelId, MaskLayer, PhotoRecord } from '../engine/types.ts';
+import type { EditorSubRoute } from '../ts/app-history.ts';
 import { shareOrDownloadPhoto, triggerBlobDownload } from '../ts/export/share-photo.ts';
+import { dismissTopOverlay, registerOverlayClose } from './close-watcher.ts';
 import { hapticTap } from './haptics.ts';
 import { ICONS } from './icons.ts';
 import { openExportSheet, type ExportOptions } from './modals/export-sheet.ts';
@@ -65,6 +67,9 @@ export interface EditorCallbacks {
   getUserLooks: () => FilmLook[];
   getFavouriteLookIds: () => string[];
   hasCopiedEdits: () => boolean;
+  initialTab?: EditorTab;
+  initialSub?: EditorSubRoute;
+  onRouteChange?: (tab: EditorTab, sub?: EditorSubRoute, opts?: { preferBack?: boolean }) => void;
   onBack: () => void;
   onSaveEdits: (photoId: string, edits: EditState, history: HistoryState) => Promise<void>;
   onToggleFavouritePhoto: (photoId: string) => Promise<void>;
@@ -99,10 +104,17 @@ function writeDesktopLooksCollapsed(collapsed: boolean): void {
   }
 }
 
+export interface EditorViewHandle {
+  dispose: () => void;
+  getPhotoId: () => string;
+  applyRoute: (tab: EditorTab, sub?: EditorSubRoute) => void;
+  flushEdits: () => Promise<void>;
+}
+
 export function mountEditorView(
   container: HTMLElement,
   cb: EditorCallbacks,
-): { dispose: () => void } {
+): EditorViewHandle {
   const photo = cb.photo;
   let history: HistoryState = hydrateHistory(photo.history, photo.edits, photo.width, photo.height);
   let workingEdits: EditState = cloneEditState(getPresentState(history));
@@ -113,18 +125,27 @@ export function mountEditorView(
   let isTallDesktop = tallDesktopMq?.matches ?? false;
   let desktopPadDocked = true;
   let desktopLooksCollapsed = readDesktopLooksCollapsed();
-  let activeTab: EditorTab = isDesktop ? 'fix' : 'film';
+  const initialTabCandidate: EditorTab = cb.initialTab ?? (isDesktop ? 'fix' : 'film');
+  let activeTab: EditorTab = isDesktop && initialTabCandidate === 'film' ? 'fix' : initialTabCandidate;
 
   let splitCompare = false;
   let showHistogram = false;
   let padModes = { effects: false, fix: false, colour: false };
-  let pendingColourTab: ColourTab | null = null;
+  const initialSub = cb.initialSub;
+  const initColourTab: ColourTab =
+    activeTab === 'colour' && (initialSub === 'hsl' || initialSub === 'wheels' || initialSub === 'match')
+      ? initialSub
+      : 'basic';
+  let colourActiveTab: ColourTab = initColourTab;
+  let pendingColourTab: ColourTab | null = initColourTab !== 'basic' ? initColourTab : null;
   let pendingFixGroup: FixGroupId | null = null;
+  const initFixExpanded = activeTab === 'fix' && (initialSub === 'curves' || initialSub === 'heal');
+  const initFixSpot = activeTab === 'fix' && initialSub === 'spot' && workingEdits.masks.length > 0;
   let fixState: FixPanelState = {
-    mode: 'whole',
-    expanded: false,
+    mode: initFixSpot ? 'spot' : 'whole',
+    expanded: initFixExpanded,
     padMode: false,
-    wholeProTab: 'curves',
+    wholeProTab: initialSub === 'heal' ? 'heal' : 'curves',
     selectedMaskId: workingEdits.masks[0]?.id ?? null,
     showMaskOverlay: false,
     activeParamKey: 'light',
@@ -134,6 +155,18 @@ export function mountEditorView(
   let colourActiveBand: HslChannelId = 'orange';
   let colourActiveParam: ColourParamKey = 'sat';
   let colorMarkerPos: { x: number; y: number; hex: string } | null = null;
+
+  const getCurrentSub = (): EditorSubRoute | undefined => {
+    if (activeTab === 'fix') {
+      if (fixState.expanded) return fixState.wholeProTab === 'heal' ? 'heal' : 'curves';
+      if (fixState.mode === 'spot') return 'spot';
+      return undefined;
+    }
+    if (activeTab === 'colour') {
+      return colourActiveTab === 'basic' ? undefined : colourActiveTab;
+    }
+    return undefined;
+  };
 
   let fullSource: HTMLCanvasElement | ImageBitmap | null = null;
   let workSource: HTMLCanvasElement | null = null;
@@ -212,16 +245,20 @@ export function mountEditorView(
       }
       const dims = getOrientedDims();
       const m = createCircularRadialMask(nx, ny, dims.width, dims.height, workingEdits.masks.length + 1);
+      const prevMode = fixState.mode;
       workingEdits = { ...workingEdits, masks: [...workingEdits.masks, m] };
       fixState = { ...fixState, mode: 'spot', selectedMaskId: m.id, showMaskOverlay: false };
       commitEdits(`Added ${m.name}`, workingEdits);
+      if (prevMode !== 'spot') cb.onRouteChange?.('fix', 'spot');
       if (activeTab === 'fix') renderToolPanel();
       syncStageFlags();
       renderStage(false);
     },
     onSelectMask: (maskId) => {
       hapticTap();
+      const prevMode = fixState.mode;
       fixState = { ...fixState, mode: 'spot', selectedMaskId: maskId };
+      if (prevMode !== 'spot') cb.onRouteChange?.('fix', 'spot');
       if (activeTab === 'fix') renderToolPanel();
       syncStageFlags();
       renderStage(false);
@@ -376,6 +413,7 @@ export function mountEditorView(
       activeTab = tab;
       dock.dataset.dockTab = tab;
       fixState = { ...fixState, expanded: false };
+      colourActiveTab = 'basic';
       pendingColourTab = null;
       pendingFixGroup = null;
       if (tab !== 'colour') colorMarkerPos = null;
@@ -383,6 +421,7 @@ export function mountEditorView(
       renderToolPanel();
       syncStageFlags();
       renderStage(false);
+      cb.onRouteChange?.(activeTab, getCurrentSub());
     },
     {
       desktopExcludeFilm: true,
@@ -708,10 +747,12 @@ export function mountEditorView(
   const deleteSelectedMask = () => {
     const targetId = fixState.selectedMaskId ?? workingEdits.masks[0]?.id;
     if (!targetId) return;
+    const prevMode = fixState.mode;
     const nextMasks = workingEdits.masks.filter((m) => m.id !== targetId);
     workingEdits = { ...workingEdits, masks: nextMasks };
     if (nextMasks.length === 0) {
       fixState = { ...fixState, mode: 'whole', selectedMaskId: null, showMaskOverlay: false, expanded: false };
+      if (prevMode === 'spot') cb.onRouteChange?.('fix', undefined, { preferBack: true });
     } else {
       fixState = { ...fixState, selectedMaskId: nextMasks[0].id };
     }
@@ -795,8 +836,14 @@ export function mountEditorView(
         },
         initialScrollGroup: scrollGroup,
         onStateChange: (next, rerender) => {
+          const prevSub = getCurrentSub();
+          const prevExpanded = fixState.expanded;
           fixState = { ...fixState, ...next };
           padModes.fix = fixState.padMode;
+          const nextSub = getCurrentSub();
+          if (activeTab === 'fix' && nextSub !== prevSub) {
+            cb.onRouteChange?.('fix', nextSub, { preferBack: prevExpanded && !fixState.expanded });
+          }
           if (activeTab === 'fix' && fixState.mode === 'spot') {
             const selMask = workingEdits.masks.find((m) => m.id === fixState.selectedMaskId) ?? workingEdits.masks[0];
             photoCanvas.setSpotReadout(selMask ? formatSpotPillLabel(selMask, fixState.activeParamKey) : null);
@@ -835,8 +882,9 @@ export function mountEditorView(
     }
 
     if (activeTab === 'colour') {
-      const openTab: ColourTab = pendingColourTab ?? 'basic';
+      const openTab: ColourTab = pendingColourTab ?? colourActiveTab;
       pendingColourTab = null;
+      colourActiveTab = openTab;
       colourHandle = createColourPanel({
         currentPhotoId: photo.id,
         getLibrary: cb.getLibrary,
@@ -847,6 +895,10 @@ export function mountEditorView(
         getActiveParam: () => colourActiveParam,
         getPadMode: () => padModes.colour,
         initialTab: openTab,
+        onTabChange: (tab) => {
+          colourActiveTab = tab;
+          cb.onRouteChange?.('colour', tab === 'basic' ? undefined : tab);
+        },
         onTogglePadMode: () => {
           padModes.colour = !padModes.colour;
         },
@@ -986,21 +1038,25 @@ export function mountEditorView(
     showHistoryPill('redo', redoneLabel);
   };
 
+  const flushEdits = (): Promise<void> => {
+    clearTimeout(saveTimer);
+    if (JSON.stringify(workingEdits) !== JSON.stringify(getPresentState(history))) {
+      history = pushHistory(history, workingEdits, 'Edits');
+    }
+    const editsSnap = cloneEditState(workingEdits);
+    const histSnap = cloneHistory(history);
+    photo.edits = editsSnap;
+    photo.history = histSnap;
+    return cb.onSaveEdits(photo.id, editsSnap, histSnap);
+  };
+
   // Top bar actions
   topBar.addEventListener('click', (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tb]');
     if (!btn) return;
     const act = btn.dataset.tb;
     if (act === 'back') {
-      clearTimeout(saveTimer);
-      if (JSON.stringify(workingEdits) !== JSON.stringify(getPresentState(history))) {
-        history = pushHistory(history, workingEdits, 'Edits');
-      }
-      const editsSnap = cloneEditState(workingEdits);
-      const histSnap = cloneHistory(history);
-      photo.edits = editsSnap;
-      photo.history = histSnap;
-      void cb.onSaveEdits(photo.id, editsSnap, histSnap).finally(() => cb.onBack());
+      void flushEdits().finally(() => cb.onBack());
       return;
     }
     if (act === 'undo') applyUndo();
@@ -1044,21 +1100,25 @@ export function mountEditorView(
           } else if (tool === 'wheels') {
             activeTab = 'colour';
             fixState = { ...fixState, expanded: false };
+            colourActiveTab = 'wheels';
             pendingColourTab = 'wheels';
           }
           renderToolPanel();
           syncStageFlags();
           renderStage(false);
+          cb.onRouteChange?.(activeTab, getCurrentSub());
         },
         onImportPreset: () => presetInput.click(),
         onOpenColorCopy: () => {
           activeTab = 'colour';
+          colourActiveTab = 'match';
           pendingColourTab = 'match';
           fixState = { ...fixState, expanded: false };
           colorMarkerPos = null;
           renderToolPanel();
           syncStageFlags();
           renderStage(false);
+          cb.onRouteChange?.(activeTab, getCurrentSub());
         },
         onOpenHistory: () => {
           openHistorySheet(
@@ -1122,6 +1182,7 @@ export function mountEditorView(
   // Flat split-Share dropdown menu (Save photo + Options...)
   let shareMenuOpen = false;
   let exportBusy = false;
+  let cleanupShareClose: (() => void) | null = null;
   const shareMenu = document.createElement('div');
   shareMenu.className = 'oms-popover-menu oms-share-menu';
   shareMenu.setAttribute('role', 'menu');
@@ -1143,6 +1204,8 @@ export function mountEditorView(
   const closeShareMenu = () => {
     if (!shareMenuOpen) return;
     shareMenuOpen = false;
+    cleanupShareClose?.();
+    cleanupShareClose = null;
     shareMenu.hidden = true;
     shareCaretBtn?.setAttribute('aria-expanded', 'false');
     shareCaretBtn?.classList.remove('is-open');
@@ -1150,8 +1213,12 @@ export function mountEditorView(
 
   const toggleShareMenu = () => {
     if (exportBusy) return;
-    shareMenuOpen = !shareMenuOpen;
-    if (shareMenuOpen && shareSplitEl) {
+    if (shareMenuOpen) {
+      closeShareMenu();
+      return;
+    }
+    shareMenuOpen = true;
+    if (shareSplitEl) {
       const r = shareSplitEl.getBoundingClientRect();
       shareMenu.style.top = `${Math.round(r.bottom + 6)}px`;
       shareMenu.style.right = `${Math.max(12, Math.round(window.innerWidth - r.right))}px`;
@@ -1160,10 +1227,8 @@ export function mountEditorView(
       shareMenu.hidden = false;
       shareCaretBtn?.setAttribute('aria-expanded', 'true');
       shareCaretBtn?.classList.add('is-open');
-    } else {
-      shareMenu.hidden = true;
-      shareCaretBtn?.setAttribute('aria-expanded', 'false');
-      shareCaretBtn?.classList.remove('is-open');
+      cleanupShareClose?.();
+      cleanupShareClose = registerOverlayClose(() => closeShareMenu());
     }
   };
 
@@ -1282,8 +1347,12 @@ export function mountEditorView(
     } else if (e.key === '0') {
       photoCanvas.resetZoom();
     } else if (e.key === 'Escape') {
-      closeShareMenu();
-      document.querySelector('.oms-modal-ov')?.remove();
+      if (!('CloseWatcher' in window)) {
+        if (!dismissTopOverlay()) {
+          closeShareMenu();
+          document.querySelector('.oms-modal-ov')?.remove();
+        }
+      }
     }
   };
   const onKeyUp = (e: KeyboardEvent) => {
@@ -1318,7 +1387,65 @@ export function mountEditorView(
   renderToolPanel();
   syncChromeInsets();
 
+  const applyRoute = (tab: EditorTab, sub?: EditorSubRoute) => {
+    closeShareMenu();
+    const targetTab: EditorTab = isDesktop && tab === 'film' ? 'fix' : tab;
+    let targetSub: EditorSubRoute | undefined;
+    if (targetTab === 'fix') {
+      if (sub === 'curves' || sub === 'heal') {
+        targetSub = sub;
+      } else if (sub === 'spot' && workingEdits.masks.length > 0) {
+        targetSub = 'spot';
+      }
+    } else if (targetTab === 'colour') {
+      if (sub === 'hsl' || sub === 'wheels' || sub === 'match') {
+        targetSub = sub;
+      }
+    }
+
+    if (targetTab === activeTab && targetSub === getCurrentSub()) return;
+
+    activeTab = targetTab;
+    dock.dataset.dockTab = targetTab;
+    pendingFixGroup = null;
+    if (targetTab !== 'colour') colorMarkerPos = null;
+
+    if (targetTab === 'fix') {
+      if (targetSub === 'curves' || targetSub === 'heal') {
+        fixState = { ...fixState, mode: 'whole', expanded: true, padMode: false, wholeProTab: targetSub };
+      } else if (targetSub === 'spot') {
+        const validMaskId =
+          fixState.selectedMaskId && workingEdits.masks.some((m) => m.id === fixState.selectedMaskId)
+            ? fixState.selectedMaskId
+            : (workingEdits.masks[0]?.id ?? null);
+        fixState = { ...fixState, mode: 'spot', expanded: false, selectedMaskId: validMaskId };
+      } else {
+        fixState = { ...fixState, mode: 'whole', expanded: false };
+      }
+    } else {
+      fixState = { ...fixState, expanded: false };
+    }
+
+    if (targetTab === 'colour') {
+      const nextColourTab: ColourTab =
+        targetSub === 'hsl' || targetSub === 'wheels' || targetSub === 'match' ? targetSub : 'basic';
+      colourActiveTab = nextColourTab;
+      pendingColourTab = nextColourTab;
+    } else {
+      colourActiveTab = 'basic';
+      pendingColourTab = null;
+    }
+
+    toolbarNav.setActive(activeTab);
+    renderToolPanel();
+    syncStageFlags();
+    renderStage(false);
+  };
+
   return {
+    getPhotoId: () => photo.id,
+    applyRoute,
+    flushEdits,
     dispose() {
       disposed = true;
       clearTimeout(saveTimer);
@@ -1331,6 +1458,8 @@ export function mountEditorView(
       window.removeEventListener('resize', syncTallDesktop);
       document.removeEventListener('click', onShareDocClick);
       window.removeEventListener('resize', onShareWinResize);
+      cleanupShareClose?.();
+      cleanupShareClose = null;
       shareMenu.remove();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

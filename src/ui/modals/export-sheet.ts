@@ -1,3 +1,4 @@
+import { registerOverlayClose } from '../close-watcher.ts';
 import { ICONS } from '../icons.ts';
 import { createHorizontalWheel } from '../tactile-dial.ts';
 
@@ -34,6 +35,11 @@ export function openExportSheet(
   ov.setAttribute('role', 'dialog');
   ov.setAttribute('aria-modal', 'true');
   ov.setAttribute('aria-label', 'Export options');
+  const cleanupClose = registerOverlayClose(() => ov.remove());
+  const closeSheet = () => {
+    cleanupClose();
+    ov.remove();
+  };
 
   ov.innerHTML = `<div class="oms-modal-card oms-exp-card">
     <div class="oms-sheet-handle" aria-hidden="true"></div>
@@ -108,7 +114,7 @@ export function openExportSheet(
     try {
       const spec = SIZES.find((s) => s.id === sizeId)!;
       await onExport({ maxEdge: spec.maxEdge, format, quality }, mode);
-      ov.remove();
+      closeSheet();
     } catch (err) {
       shareBtn.disabled = false;
       saveFileBtn.disabled = false;
@@ -121,7 +127,7 @@ export function openExportSheet(
   ov.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
     if (t === ov || t.closest('[data-close]')) {
-      ov.remove();
+      closeSheet();
       return;
     }
     const sz = t.closest<HTMLButtonElement>('[data-sz]')?.dataset.sz as 'web' | 'social' | 'full' | undefined;

@@ -2,11 +2,15 @@ import { ACCEPTED_PHOTO_ACCEPT, isSupportedPhotoFile } from '../engine/decoder.t
 import { buildCssFilterPreview, isEditModified } from '../engine/edit-math.ts';
 import { getPhotoThumbUrl } from '../engine/library-store.ts';
 import type { PhotoRecord } from '../engine/types.ts';
+import type { GalleryMode } from '../ts/app-history.ts';
 import { ICONS } from './icons.ts';
 import { openThemeShowcaseModal } from './themes.ts';
 
 export interface GalleryCallbacks {
   getPhotos: () => PhotoRecord[];
+  initialMode?: GalleryMode;
+  initialSelecting?: boolean;
+  onStateChange?: (mode: GalleryMode, selecting: boolean, opts?: { preferBack?: boolean }) => void;
   onOpenPhoto: (id: string) => void;
   onImportFiles: (files: File[]) => Promise<void>;
   onToggleFavourite: (ids: string[]) => Promise<void>;
@@ -17,7 +21,7 @@ export interface GalleryCallbacks {
   onNotify: (msg: string) => void;
 }
 
-type GalleryViewMode = 'all' | 'fav' | 'trash';
+type GalleryViewMode = GalleryMode;
 
 const TIPS_HIDDEN_KEY = 'oms.galleryTipsHidden';
 const STUDIO_TIPS: readonly { tag: string; title: string; body: string }[] = [
@@ -45,13 +49,19 @@ function writeTipsHidden(hidden: boolean): void {
   }
 }
 
-export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): { refresh: () => void } {
-  let viewMode: GalleryViewMode = 'all';
-  let selecting = false;
+export function mountGalleryView(
+  container: HTMLElement,
+  cb: GalleryCallbacks,
+): { refresh: () => void; applyState: (mode: GalleryMode, selecting: boolean) => void } {
+  let viewMode: GalleryViewMode = cb.initialMode ?? 'all';
+  let selecting = Boolean(cb.initialSelecting);
   let shouldCascade = true;
-  let prevSelecting = false;
+  let prevSelecting = selecting;
   let tipsHidden = readTipsHidden();
   const selected = new Set<string>();
+  const notifyState = (preferBack = false) => {
+    cb.onStateChange?.(viewMode, selecting, { preferBack });
+  };
 
   const root = document.createElement('div');
   root.className = 'oms-gallery';
@@ -151,12 +161,14 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
     header.querySelector('[data-ga="fav"]')?.addEventListener('click', () => {
       viewMode = viewMode === 'fav' ? 'all' : 'fav';
       shouldCascade = true;
+      notifyState(viewMode === 'all' && !selecting);
       render();
     });
     header.querySelector('[data-ga="styles"]')?.addEventListener('click', () => openThemeShowcaseModal());
     header.querySelector('[data-ga="select"]')?.addEventListener('click', () => {
       selecting = !selecting;
       selected.clear();
+      notifyState(!selecting);
       render();
     });
 
@@ -177,6 +189,7 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
         selecting = false;
         selected.clear();
         shouldCascade = true;
+        notifyState(false);
         render();
       });
       trashBar.querySelector('[data-tr="back"]')?.addEventListener('click', () => {
@@ -184,12 +197,14 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
         selecting = false;
         selected.clear();
         shouldCascade = true;
+        notifyState(true);
         render();
       });
       trashBar.querySelector('[data-tr="empty"]')?.addEventListener('click', async () => {
         await cb.onEmptyTrash();
         viewMode = 'all';
         shouldCascade = true;
+        notifyState(true);
         render();
       });
     }
@@ -294,6 +309,7 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
       empty.querySelector('[data-show-all]')?.addEventListener('click', () => {
         viewMode = 'all';
         shouldCascade = true;
+        notifyState(true);
         render();
       });
       grid.appendChild(empty);
@@ -329,24 +345,28 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
           await cb.onToggleFavourite(Array.from(selected));
           selecting = false;
           selected.clear();
+          notifyState(true);
           render();
         });
         dock.querySelector('[data-sa="trash"]')?.addEventListener('click', async () => {
           await cb.onMoveToTrash(Array.from(selected));
           selecting = false;
           selected.clear();
+          notifyState(true);
           render();
         });
         dock.querySelector('[data-sa="restore"]')?.addEventListener('click', async () => {
           await cb.onRestoreFromTrash(Array.from(selected));
           selecting = false;
           selected.clear();
+          notifyState(true);
           render();
         });
         dock.querySelector('[data-sa="delete"]')?.addEventListener('click', async () => {
           await cb.onDeletePermanently(Array.from(selected));
           selecting = false;
           selected.clear();
+          notifyState(true);
           render();
         });
       } else {
@@ -392,5 +412,16 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
   };
 
   render();
-  return { refresh: render };
+  return {
+    refresh: render,
+    applyState(mode: GalleryMode, nextSelecting: boolean) {
+      if (viewMode === mode && selecting === nextSelecting) return;
+      const prevMode = viewMode;
+      viewMode = mode;
+      selecting = nextSelecting;
+      if (!selecting) selected.clear();
+      shouldCascade = mode !== prevMode;
+      render();
+    },
+  };
 }

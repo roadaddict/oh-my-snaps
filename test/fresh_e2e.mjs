@@ -1192,6 +1192,57 @@ async function run() {
     await mp.click('.oms-gal-tile >> nth=0');
     await mp.waitForSelector('.oms-topbar [data-tb="undo"]:not([disabled])', { timeout: 15000 });
 
+    // ── Mobile Browser Back / Forward & CloseWatcher Navigation ─────────────
+    await mp.click('[data-tab="fix"]');
+    await mp.waitForSelector('.oms-fix-panel .oms-vdrum');
+    await mp.click('[data-fix-curves-btn]');
+    await mp.waitForSelector('.oms-curves-canvas');
+    await mp.click('[data-tab="colour"]');
+    await mp.waitForSelector('[data-colour-tab="basic"].is-active');
+    await mp.click('[data-colour-tab="wheels"]');
+    await mp.waitForSelector('.oms-wheels-panel');
+    await mp.click('[data-tab="crop"]');
+    await mp.waitForSelector('.oms-crop-panel');
+
+    // CloseWatcher / Escape dismisses More sheet without navigating away from Crop
+    await mp.click('[data-tb="more"]');
+    await mp.waitForSelector('.oms-more-ov');
+    await mp.keyboard.press('Escape');
+    await mp.waitForSelector('.oms-more-ov', { state: 'detached', timeout: 3000 });
+    assert.equal(await mp.locator('.oms-crop-panel').count(), 1, 'Escape on More sheet must keep user on Crop tab');
+
+    // Back × 6 steps cleanly through Wheels -> Basic -> Curves -> Light -> Looks -> Gallery
+    await mp.goBack();
+    await mp.waitForSelector('.oms-wheels-panel', { timeout: 5000 });
+    await mp.goBack();
+    await mp.waitForSelector('[data-colour-tab="basic"].is-active', { timeout: 5000 });
+    await mp.goBack();
+    await mp.waitForSelector('.oms-curves-canvas', { timeout: 5000 });
+    await mp.goBack();
+    await mp.waitForSelector('.oms-fix-panel .oms-vdrum', { timeout: 5000 });
+    await mp.goBack();
+    await mp.waitForSelector('.oms-looks-panel', { timeout: 5000 });
+    await mp.goBack();
+    await mp.waitForSelector('.oms-gal-tile', { timeout: 5000 });
+
+    // Forward × 2 steps cleanly into Looks -> Light
+    await mp.goForward();
+    await mp.waitForSelector('.oms-looks-panel', { timeout: 5000 });
+    await mp.goForward();
+    await mp.waitForSelector('.oms-fix-panel .oms-vdrum', { timeout: 5000 });
+
+    // In-app Back button jumps straight to root Gallery (history.state.id === 0)
+    await mp.click('[data-tb="back"]');
+    await mp.waitForSelector('.oms-gal-tile', { timeout: 5000 });
+    await mp.waitForFunction(() => window.history.state?.id === 0, null, { timeout: 5000 });
+
+    // Gallery Select mode Back exits selection instead of exiting app
+    await mp.click('[data-ga="select"]');
+    await mp.waitForSelector('.oms-gal-dock.is-sel');
+    await mp.goBack();
+    await mp.waitForSelector('.oms-gal-dock .oms-gal-add-pill', { timeout: 5000 });
+    assert.equal(await mp.locator('.oms-gal-dock.is-sel').count(), 0, 'Back from Gallery Select must return to normal Gallery');
+
     assert.deepEqual(mErrors, [], `Mobile console/page errors:\n${mErrors.join('\n')}`);
     await mCtx.close();
     console.log('PASS fresh_e2e (mobile): 390×844 verified with 0 errors');
@@ -1554,6 +1605,20 @@ async function run() {
     await dp.click('[data-act="pro-heal"]');
     await dp.waitForSelector('.oms-fix-panel .oms-pro-inline-nav');
     assert.ok(await dp.locator('.oms-fix-panel [data-whole-pro="heal"]').evaluate((el) => el.classList.contains('is-active')), 'More -> Spot Heal should activate inline Heal tab');
+
+    // Desktop Back / Forward navigation (Light -> Colour -> Crop -> Back -> Back -> Forward)
+    await dp.click('[data-pro-back="fix"]');
+    await dp.waitForSelector('.oms-fix-panel .oms-hwheel');
+    await dp.click('[data-tab="colour"]');
+    await dp.waitForSelector('.oms-colour-panel');
+    await dp.click('[data-tab="crop"]');
+    await dp.waitForSelector('.oms-crop-panel');
+    await dp.goBack();
+    await dp.waitForSelector('.oms-colour-panel', { timeout: 5000 });
+    await dp.goBack();
+    await dp.waitForSelector('.oms-fix-panel .oms-hwheel', { timeout: 5000 });
+    await dp.goForward();
+    await dp.waitForSelector('.oms-colour-panel', { timeout: 5000 });
 
     assert.deepEqual(dErrors, [], `Desktop console/page errors:\n${dErrors.join('\n')}`);
     await dCtx.close();

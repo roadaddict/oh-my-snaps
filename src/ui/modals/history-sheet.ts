@@ -1,4 +1,5 @@
 import type { HistoryState } from '../../engine/edit-math.ts';
+import { registerOverlayClose } from '../close-watcher.ts';
 import { ICONS } from '../icons.ts';
 
 export function openHistorySheet(
@@ -13,6 +14,11 @@ export function openHistorySheet(
   ov.setAttribute('role', 'dialog');
   ov.setAttribute('aria-modal', 'true');
   ov.setAttribute('aria-label', 'Edit history');
+  const cleanupClose = registerOverlayClose(() => ov.remove());
+  const closeSheet = () => {
+    cleanupClose();
+    ov.remove();
+  };
 
   const rows = [...history.entries]
     .map((entry, idx) => ({ entry, idx }))
@@ -42,23 +48,23 @@ export function openHistorySheet(
   ov.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t === ov || t.closest('[data-close]')) {
-      ov.remove();
+      closeSheet();
       return;
     }
     const h = t.closest<HTMLButtonElement>('[data-h]')?.dataset.h;
     if (h === 'undo') {
-      ov.remove();
+      closeSheet();
       onUndo();
       return;
     }
     if (h === 'redo') {
-      ov.remove();
+      closeSheet();
       onRedo();
       return;
     }
     const hi = t.closest<HTMLButtonElement>('[data-hi]')?.dataset.hi;
     if (hi !== undefined) {
-      ov.remove();
+      closeSheet();
       onJump(Number(hi));
     }
   });

@@ -1,3 +1,4 @@
+import { dismissAllOverlays, registerOverlayClose } from './close-watcher.ts';
 import { ICONS } from './icons.ts';
 import type { EditorTab } from '../engine/types.ts';
 
@@ -179,6 +180,7 @@ const PREVIEW_TABS: { id: EditorTab; label: string; icon: string }[] = [
 ];
 
 export function openThemeShowcaseModal(onChange?: () => void): void {
+  dismissAllOverlays();
   document.querySelector('.oms-styles-ov')?.remove();
   let previewTab: EditorTab = 'film';
 
@@ -187,6 +189,11 @@ export function openThemeShowcaseModal(onChange?: () => void): void {
   ov.setAttribute('role', 'dialog');
   ov.setAttribute('aria-modal', 'true');
   ov.setAttribute('aria-label', 'Interface and toolbar styles');
+  const cleanupClose = registerOverlayClose(() => ov.remove());
+  const closeModal = () => {
+    cleanupClose();
+    ov.remove();
+  };
 
   const render = () => {
     const tbHtml = TOOLBAR_STYLES.map((tb) => {
@@ -254,7 +261,7 @@ export function openThemeShowcaseModal(onChange?: () => void): void {
   ov.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t === ov || t.closest('[data-close]')) {
-      ov.remove();
+      closeModal();
       return;
     }
     const pvTab = t.closest<HTMLElement>('[data-pv-tab]');

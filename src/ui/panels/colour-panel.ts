@@ -127,6 +127,7 @@ export interface ColourPanelCallbacks {
   getActiveParam: () => ColourParamKey;
   getPadMode: () => boolean;
   initialTab?: ColourTab;
+  onTabChange?: (tab: ColourTab) => void;
   onTogglePadMode: () => void;
   dockedPadHost?: HTMLElement | null;
   canDockPad?: () => boolean;
@@ -189,6 +190,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
     b.addEventListener('click', () => {
       if (activeTab === td.id) return;
       activeTab = td.id;
+      cb.onTabChange?.(activeTab);
       renderBody();
     });
     seg.appendChild(b);
@@ -241,6 +243,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
   matchBanner.append(mbLeft, mbRight);
   matchBanner.addEventListener('click', () => {
     activeTab = 'match';
+    cb.onTabChange?.(activeTab);
     renderBody();
   });
 
@@ -922,6 +925,7 @@ export function createColourPanel(cb: ColourPanelCallbacks): ColourPanelHandle {
       cb.onActiveChange(activeBand, activeParam);
       if (activeTab !== 'hsl') {
         activeTab = 'hsl';
+        cb.onTabChange?.(activeTab);
         renderBody();
         return;
       }

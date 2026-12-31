@@ -1,5 +1,6 @@
 import { countActiveEdits } from '../../engine/edit-math.ts';
 import type { PhotoRecord } from '../../engine/types.ts';
+import { dismissAllOverlays, registerOverlayClose } from '../close-watcher.ts';
 import { ICONS } from '../icons.ts';
 import { getActiveTheme, UI_THEMES } from '../themes.ts';
 
@@ -24,6 +25,7 @@ export interface MoreSheetCallbacks {
 }
 
 export function openMoreSheet(cb: MoreSheetCallbacks): void {
+  dismissAllOverlays();
   document.querySelector('.oms-more-ov')?.remove();
   const themeName = UI_THEMES.find((t) => t.id === getActiveTheme())?.name ?? getActiveTheme();
   const activeCount = countActiveEdits(cb.photo.edits);
@@ -38,6 +40,11 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
   ov.setAttribute('role', 'dialog');
   ov.setAttribute('aria-modal', 'true');
   ov.setAttribute('aria-label', 'Options');
+  const cleanupClose = registerOverlayClose(() => ov.remove());
+  const closeSheet = () => {
+    cleanupClose();
+    ov.remove();
+  };
 
   ov.innerHTML = `<div class="oms-modal-card">
     <div class="oms-sheet-handle" aria-hidden="true"></div>
@@ -92,12 +99,12 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
   ov.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t === ov || t.closest('[data-close]')) {
-      ov.remove();
+      closeSheet();
       return;
     }
     const act = t.closest<HTMLButtonElement>('[data-act]')?.dataset.act;
     if (!act) return;
-    ov.remove();
+    closeSheet();
     switch (act) {
       case 'pro-curves': cb.onOpenProTool('curves'); break;
       case 'pro-heal': cb.onOpenProTool('heal'); break;
