@@ -19,11 +19,38 @@ export interface GalleryCallbacks {
 
 type GalleryViewMode = 'all' | 'fav' | 'trash';
 
+const TIPS_HIDDEN_KEY = 'oms.galleryTipsHidden';
+const STUDIO_TIPS: readonly { tag: string; title: string; body: string }[] = [
+  { tag: 'Looks', title: 'Load custom LUTs', body: 'Import .cube LUTs & .xmp presets via Options → Load LUT.' },
+  { tag: 'Looks', title: 'Save your recipe', body: 'Store any edit stack as a reusable Look in Looks → Custom.' },
+  { tag: 'Film', title: 'Grain & halation', body: 'Sculpt 35mm grain, bloom & print stocks on the Film rail.' },
+  { tag: 'Colour', title: 'Color Wheels', body: 'Grade Shadows, Midtones & Highlights in Colour → Wheels.' },
+  { tag: 'Light', title: 'Local Spot masks', body: 'Tap directly on a photo in Light to sculpt just that spot.' },
+  { tag: 'Colour', title: 'Color Match', body: 'Borrow the palette & mood of any photo in Colour → Match.' },
+];
+
+function readTipsHidden(): boolean {
+  try {
+    return localStorage.getItem(TIPS_HIDDEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeTipsHidden(hidden: boolean): void {
+  try {
+    localStorage.setItem(TIPS_HIDDEN_KEY, hidden ? '1' : '0');
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): { refresh: () => void } {
   let viewMode: GalleryViewMode = 'all';
   let selecting = false;
   let shouldCascade = true;
   let prevSelecting = false;
+  let tipsHidden = readTipsHidden();
   const selected = new Set<string>();
 
   const root = document.createElement('div');
@@ -52,7 +79,13 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
 
   const grid = document.createElement('div');
   grid.className = 'oms-gal-grid';
-  gridWrap.append(trashBar, grid);
+
+  const tipsEl = document.createElement('section');
+  tipsEl.className = 'oms-gal-tips';
+  tipsEl.setAttribute('aria-label', 'Studio tips');
+  tipsEl.hidden = true;
+
+  gridWrap.append(trashBar, grid, tipsEl);
 
   const ambient = document.createElement('div');
   ambient.className = 'oms-gal-ambient';
@@ -320,6 +353,39 @@ export function mountGalleryView(container: HTMLElement, cb: GalleryCallbacks): 
         dock.innerHTML = `<button type="button" class="oms-gal-add-pill" aria-label="Add photo"><span class="oms-gal-add-ic">${ICONS.plus}</span><span>Add photo</span></button>`;
         dock.querySelector('.oms-gal-add-pill')?.addEventListener('click', () => fileInput.click());
       }
+    }
+
+    const showTipsSection = viewMode === 'all' && !selecting && nonTrash.length > 0 && nonTrash.length <= 9;
+    tipsEl.hidden = !showTipsSection;
+    tipsEl.classList.toggle('is-collapsed', showTipsSection && tipsHidden);
+    if (showTipsSection) {
+      if (tipsHidden) {
+        tipsEl.innerHTML = `<button type="button" class="oms-gal-tips-show" data-gal-tips-show>Show studio tips</button>`;
+        tipsEl.querySelector('[data-gal-tips-show]')?.addEventListener('click', () => {
+          tipsHidden = false;
+          writeTipsHidden(false);
+          render();
+        });
+      } else {
+        tipsEl.innerHTML = `<div class="oms-gal-tips-head">
+            <span>Studio tips</span>
+            <button type="button" class="oms-gal-tips-hide" data-gal-tips-hide aria-label="Hide studio tips">Hide ×</button>
+          </div>
+          <div class="oms-gal-tips-rail no-scrollbar">
+            ${STUDIO_TIPS.map((t) => `<article class="oms-gal-tip-card">
+              <div class="oms-gal-tip-tag">${t.tag}</div>
+              <div class="oms-gal-tip-title">${t.title}</div>
+              <div class="oms-gal-tip-body">${t.body}</div>
+            </article>`).join('')}
+          </div>`;
+        tipsEl.querySelector('[data-gal-tips-hide]')?.addEventListener('click', () => {
+          tipsHidden = true;
+          writeTipsHidden(true);
+          render();
+        });
+      }
+    } else {
+      tipsEl.innerHTML = '';
     }
 
     shouldCascade = false;

@@ -47,17 +47,9 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
     </div>
     <div class="oms-more-section-lbl">Pro tools</div>
     <div class="oms-pro-grid">
-      <button type="button" class="oms-pro-tile" data-act="pro-curves">
-        <span class="oms-pro-tile-ic">${ICONS.curve}</span>
-        <span class="oms-pro-tile-lbl">Tone Curves</span>
-      </button>
       <button type="button" class="oms-pro-tile" data-act="pro-heal">
         <span class="oms-pro-tile-ic">${ICONS.heal}</span>
         <span class="oms-pro-tile-lbl">Spot Heal</span>
-      </button>
-      <button type="button" class="oms-pro-tile" data-act="pro-detail">
-        <span class="oms-pro-tile-ic">${ICONS.sliders}</span>
-        <span class="oms-pro-tile-lbl">Detail</span>
       </button>
       <button type="button" class="oms-pro-tile" data-act="pro-wheels">
         <span class="oms-pro-tile-ic">${ICONS.disc}</span>
@@ -66,6 +58,10 @@ export function openMoreSheet(cb: MoreSheetCallbacks): void {
       <button type="button" class="oms-pro-tile${cb.photo.edits.colorCopy.active ? ' is-active' : ''}" data-act="colorcopy">
         <span class="oms-pro-tile-ic">${ICONS.pipette}</span>
         <span class="oms-pro-tile-lbl">Color Match</span>
+      </button>
+      <button type="button" class="oms-pro-tile" data-act="import">
+        <span class="oms-pro-tile-ic">${ICONS.fileUp}</span>
+        <span class="oms-pro-tile-lbl">Load LUT</span>
       </button>
     </div>
     <div class="oms-more-quick-row">

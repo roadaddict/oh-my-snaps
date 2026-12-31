@@ -190,6 +190,21 @@ async function run() {
     await mp.waitForSelector('.oms-gal-dock .oms-gal-add-pill');
     assert.equal(await mp.locator('.oms-gal-dock.is-sel').count(), 0, 'Done must morph back to Add photo pill');
 
+    // Subtle bottom-aligned Style B Gallery tips (hidable & recoverable)
+    assert.equal(await mp.locator('.oms-gal-tips .oms-gal-tip-card').count(), 6, 'Expected 6 subtle Studio tips cards in sparse Gallery');
+    const tipsGeom = await mp.evaluate(() => {
+      const tips = document.querySelector('.oms-gal-tips');
+      const dock = document.querySelector('.oms-gal-dock');
+      if (!tips || !dock) return null;
+      return { tipsTop: tips.getBoundingClientRect().top, tipsBottom: tips.getBoundingClientRect().bottom, dockTop: dock.getBoundingClientRect().top };
+    });
+    assert.ok(tipsGeom && tipsGeom.tipsTop > 480 && tipsGeom.tipsBottom <= tipsGeom.dockTop + 4, `Gallery tips should align quietly at bottom above dock: ${JSON.stringify(tipsGeom)}`);
+    await mp.click('[data-gal-tips-hide]');
+    await mp.waitForSelector('[data-gal-tips-show]');
+    assert.equal(await mp.locator('.oms-gal-tip-card').count(), 0, 'Hiding tips must collapse cards');
+    await mp.click('[data-gal-tips-show]');
+    await mp.waitForFunction(() => document.querySelectorAll('.oms-gal-tip-card').length === 6, null, { timeout: 3000 });
+
     // PWA update progress bar & Reload hint
     await mp.evaluate(() => window.__omsPwaUpdatePreview?.('installing', 0.64));
     await mp.waitForSelector('.oms-pwa-update.is-show.is-installing');
@@ -497,10 +512,8 @@ async function run() {
     assert.equal(await mp.locator('.oms-auto-btn.is-on').count(), 1, 'Re-enabling Auto should highlight again');
     await dragVerticalDrum(mp, '[data-fix-key="light"]', 35);
 
-    // Fix → ••• More → Tone Curves (HiDPI canvas) & return via ← Light
-    await mp.click('[data-tb="more"]');
-    await mp.waitForSelector('[data-act="pro-curves"]');
-    await mp.click('[data-act="pro-curves"]');
+    // Fix → header Curves button → Tone Curves (HiDPI canvas) & return via ← Light
+    await mp.click('[data-fix-curves-btn]');
     await mp.waitForSelector('.oms-curves-canvas');
     const fixProRowCheck = await mp.evaluate(() => {
       const back = document.querySelector('[data-pro-back="fix"]')?.getBoundingClientRect();
@@ -993,13 +1006,15 @@ async function run() {
     }, beforeStraighten, { polling: 1000, timeout: 30000 });
     await maybeShot(mp, 'revamp_mobile_crop.png');
 
-    // Open More sheet (cleaned-up 2-col Pro Tools grid, 5 tiles with wide 5th tile, no favourites, zero scroll) & Export ("Share") sheet
+    // Open More sheet (cleaned-up 2×2 Pro Tools grid: Spot Heal, Color Wheels, Color Match, Load LUT) & Export ("Share") sheet
     await mp.click('[data-tb="more"]');
     await mp.waitForSelector('.oms-pro-grid .oms-pro-tile');
-    assert.equal(await mp.locator('.oms-pro-grid .oms-pro-tile').count(), 5, 'Options must show 5 Pro Tools tiles');
-    assert.equal(await mp.locator('[data-act="pro-detail"]').count(), 1, 'Options must show Detail tile');
+    assert.equal(await mp.locator('.oms-pro-grid .oms-pro-tile').count(), 4, 'Options must show 4 Pro Tools tiles (2×2)');
+    assert.equal(await mp.locator('[data-act="pro-curves"]').count(), 0, 'Options must not show removed Tone Curves tile');
+    assert.equal(await mp.locator('[data-act="pro-detail"]').count(), 0, 'Options must not show removed Detail tile');
     assert.equal(await mp.locator('[data-act="pro-lab"]').count(), 0, 'Options must not show removed pro-lab tile');
     assert.equal(await mp.locator('[data-act="fav"]').count(), 0, 'Options must not render Favourites row');
+    assert.ok((await mp.locator('[data-act="import"]').textContent())?.includes('Load LUT'), 'Options must show Load LUT tile');
     const optCheck = await mp.evaluate(() => {
       const grid = document.querySelector('.oms-pro-grid');
       const card = document.querySelector('.oms-more-ov .oms-modal-card');
@@ -1528,15 +1543,12 @@ async function run() {
     await dp.waitForSelector('.oms-fix-panel .oms-pad');
     assert.equal(await dp.locator('.oms-fix-panel .oms-fix-hist').count(), 0, 'Desktop Pad mode must hide inline histogram');
 
-    // ••• More -> Detail jumps inline into Light Detail group
+    // ••• More -> Spot Heal opens inline Heal Pro tool
     await dp.click('[data-tb="more"]');
-    await dp.waitForSelector('[data-act="pro-detail"]');
-    await dp.click('[data-act="pro-detail"]');
-    await dp.waitForSelector('.oms-fix-panel [data-dial-group="detail"]');
-    await dp.waitForFunction(() => {
-      const host = document.querySelector('.oms-panel-host');
-      return host && host.scrollTop > 40;
-    }, null, { timeout: 5000 });
+    await dp.waitForSelector('[data-act="pro-heal"]');
+    await dp.click('[data-act="pro-heal"]');
+    await dp.waitForSelector('.oms-fix-panel .oms-pro-inline-nav');
+    assert.ok(await dp.locator('.oms-fix-panel [data-pro-tab="heal"]').evaluate((el) => el.classList.contains('is-active')), 'More -> Spot Heal should activate inline Heal tab');
 
     assert.deepEqual(dErrors, [], `Desktop console/page errors:\n${dErrors.join('\n')}`);
     await dCtx.close();

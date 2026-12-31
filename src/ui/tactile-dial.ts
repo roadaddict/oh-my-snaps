@@ -1279,13 +1279,14 @@ export function createGroupedDrumRail(groups: readonly DialGroupSpec[]): Grouped
     if (idx < 0) return;
     const node = groupNodes[idx].el;
     const left = idx === 0 ? 0 : Math.max(0, node.offsetLeft - rail.offsetLeft - 8);
-    rail.scrollTo({ left, behavior: instant ? 'instant' : 'smooth' });
+    const useInstant = instant || (typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
+    rail.scrollTo({ left, behavior: useInstant ? 'instant' : 'smooth' });
     syncEdges();
     if (syncTimer !== null) window.clearTimeout(syncTimer);
     syncTimer = window.setTimeout(() => {
       syncTimer = null;
       syncEdges();
-    }, instant ? 40 : 360);
+    }, useInstant ? 40 : 360);
   };
 
   const onPillPointerDown = (e: PointerEvent) => {
