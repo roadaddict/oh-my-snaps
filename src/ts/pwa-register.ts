@@ -1,12 +1,25 @@
+import { createPwaUpdateBanner } from './pwa-update-banner.ts';
+
 const SW_RELOAD_KEY = 'csSwCoiReloaded';
 
 export function registerPwaServiceWorker(): void {
   if (typeof window === 'undefined' || !window.isSecureContext) return;
-  if (!('serviceWorker' in navigator)) return;
   const win = window as unknown as {
     __TAURI__?: unknown;
     Capacitor?: { isNativePlatform?: () => boolean };
+    __omsPwaUpdatePreview?: (state: 'installing' | 'ready' | 'reloading' | 'hide', progress?: number | null) => void;
+    __csCoiReloadExpected?: boolean;
+    tourMaybeShow?: () => void;
   };
+  const banner = createPwaUpdateBanner();
+  win.__omsPwaUpdatePreview = (state, progress) => {
+    if (state === 'installing') banner.showInstalling(progress);
+    else if (state === 'ready') banner.showReady(() => banner.showReloading());
+    else if (state === 'reloading') banner.showReloading();
+    else banner.hide();
+  };
+
+  if (!('serviceWorker' in navigator)) return;
   if (win.__TAURI__ || win.Capacitor?.isNativePlatform?.()) return;
 
   const isProd = Boolean(
@@ -29,13 +42,9 @@ export function registerPwaServiceWorker(): void {
     reloaded = false;
   }
 
-  const winExt = win as unknown as {
-    __csCoiReloadExpected?: boolean;
-    tourMaybeShow?: () => void;
-  };
   const shouldAwaitCoiReload = !window.crossOriginIsolated && !reloaded;
   if (shouldAwaitCoiReload) {
-    winExt.__csCoiReloadExpected = true;
+    win.__csCoiReloadExpected = true;
   }
 
   let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
@@ -45,9 +54,9 @@ export function registerPwaServiceWorker(): void {
       fallbackTimer = null;
     }
     if (reloaded) return;
-    if (winExt.__csCoiReloadExpected) {
-      winExt.__csCoiReloadExpected = false;
-      winExt.tourMaybeShow?.();
+    if (win.__csCoiReloadExpected) {
+      win.__csCoiReloadExpected = false;
+      win.tourMaybeShow?.();
     }
   };
 
@@ -61,7 +70,7 @@ export function registerPwaServiceWorker(): void {
   const triggerCoiReload = () => {
     if (window.crossOriginIsolated || reloaded) return;
     reloaded = true;
-    winExt.__csCoiReloadExpected = true;
+    win.__csCoiReloadExpected = true;
     if (fallbackTimer !== null) {
       clearTimeout(fallbackTimer);
       fallbackTimer = null;
@@ -73,6 +82,22 @@ export function registerPwaServiceWorker(): void {
     }
     window.location.reload();
   };
+
+  const showWorkerReady = (worker: ServiceWorker) => {
+    banner.showReady(() => {
+      banner.showReloading();
+      worker.postMessage({ type: 'SKIP_WAITING' });
+    });
+  };
+
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const data = event.data as { type?: string; done?: number; total?: number } | undefined;
+    if (data?.type === 'OMS_SW_PROGRESS' && hadController) {
+      const total = Math.max(1, Number(data.total) || 1);
+      const done = Math.max(0, Number(data.done) || 0);
+      banner.showInstalling(done / total);
+    }
+  });
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (hadController && !swUpdateReloaded) {
@@ -93,7 +118,8 @@ export function registerPwaServiceWorker(): void {
         return;
       }
       if (reg.waiting) {
-        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        if (hadController) showWorkerReady(reg.waiting);
+        else reg.waiting.postMessage({ type: 'SKIP_WAITING' });
       }
       if (!window.crossOriginIsolated && reg.active && !navigator.serviceWorker.controller) {
         triggerCoiReload();
@@ -112,9 +138,14 @@ export function registerPwaServiceWorker(): void {
       reg.addEventListener('updatefound', () => {
         const nextWorker = reg.installing;
         if (!nextWorker) return;
+        if (hadController) {
+          banner.showInstalling(null);
+        }
         nextWorker.addEventListener('statechange', () => {
           if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
-            nextWorker.postMessage({ type: 'SKIP_WAITING' });
+            showWorkerReady(nextWorker);
+          } else if (nextWorker.state === 'redundant' && hadController) {
+            banner.hide();
           } else if (nextWorker.state === 'activated' && !window.crossOriginIsolated) {
             triggerCoiReload();
           }

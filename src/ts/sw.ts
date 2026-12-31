@@ -35,11 +35,33 @@ const coiPlugin: WorkboxPlugin = {
   handlerWillRespond: async ({ response }) => addCoiHeaders(response),
 };
 
+const manifestEntries = self.__WB_MANIFEST || [];
+const manifestTotal = Math.max(1, manifestEntries.length);
+let precachedCount = 0;
+
+const progressPlugin: WorkboxPlugin = {
+  cacheDidUpdate: async () => {
+    precachedCount = Math.min(manifestTotal, precachedCount + 1);
+    try {
+      const clients = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
+      for (const client of clients) {
+        client.postMessage({
+          type: 'OMS_SW_PROGRESS',
+          done: precachedCount,
+          total: manifestTotal,
+        });
+      }
+    } catch {
+      // Ignore client broadcast failures during install.
+    }
+  },
+};
+
 const precacheController = new PrecacheController({
-  plugins: [coiPlugin],
+  plugins: [coiPlugin, progressPlugin],
 });
 
-precacheController.addToCacheList(self.__WB_MANIFEST || []);
+precacheController.addToCacheList(manifestEntries);
 
 registerRoute(
   new PrecacheRoute(precacheController, {
@@ -74,7 +96,10 @@ cleanupOutdatedCaches();
 clientsClaim();
 
 self.addEventListener('install', (event) => {
-  void self.skipWaiting();
+  precachedCount = 0;
+  if (!self.registration.active) {
+    void self.skipWaiting();
+  }
   precacheController.install(event);
 });
 

@@ -189,6 +189,23 @@ async function run() {
     await mp.click('[data-ga="select"]');
     await mp.waitForSelector('.oms-gal-dock .oms-gal-add-pill');
     assert.equal(await mp.locator('.oms-gal-dock.is-sel').count(), 0, 'Done must morph back to Add photo pill');
+
+    // PWA update progress bar & Reload hint
+    await mp.evaluate(() => window.__omsPwaUpdatePreview?.('installing', 0.64));
+    await mp.waitForSelector('.oms-pwa-update.is-show.is-installing');
+    const pwaInst = await mp.evaluate(() => {
+      const msg = document.querySelector('.oms-pwa-msg')?.textContent?.trim() || '';
+      const bar = document.querySelector('.oms-pwa-progress-bar');
+      return { msg, width: bar ? bar.style.width : '', rectW: bar ? bar.getBoundingClientRect().width : 0 };
+    });
+    assert.ok(pwaInst.msg.includes('64%'), `Expected PWA installing msg to include 64%, got "${pwaInst.msg}"`);
+    assert.ok(pwaInst.width === '64%' && pwaInst.rectW > 0, `Expected PWA progress bar width 64% (>0px), got ${JSON.stringify(pwaInst)}`);
+    await mp.evaluate(() => window.__omsPwaUpdatePreview?.('ready'));
+    await mp.waitForSelector('.oms-pwa-update.is-show.is-ready [data-pwa-reload]:visible');
+    assert.equal((await mp.locator('.oms-pwa-msg').textContent())?.trim(), 'Update ready', 'Expected Update ready label');
+    await mp.click('[data-pwa-dismiss]');
+    await mp.waitForFunction(() => !document.querySelector('.oms-pwa-update')?.classList.contains('is-show'), null, { timeout: 3000 });
+
     await maybeShot(mp, 'revamp_mobile_gallery.png');
 
     // Open first sample photo
