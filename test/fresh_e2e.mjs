@@ -172,6 +172,8 @@ async function run() {
         toolbar: document.documentElement.dataset.toolbar,
         topBorder: getComputedStyle(top).borderBottomWidth,
         dockBorder: getComputedStyle(dock).borderTopWidth,
+        topShadow: getComputedStyle(top).boxShadow,
+        dockShadow: getComputedStyle(dock).boxShadow,
         topBlur: getComputedStyle(top).backdropFilter,
         dockBlur: getComputedStyle(dock).backdropFilter,
         topRect: top.getBoundingClientRect().toJSON(),
@@ -183,10 +185,16 @@ async function run() {
     assert.equal(mLayout.toolbar, 'bold-flat', `Expected default toolbar bold-flat, got ${mLayout.toolbar}`);
     assert.equal(mLayout.topBorder, '0px', 'Topbar should have 0px bottom border');
     assert.equal(mLayout.dockBorder, '0px', 'Dock should have 0px top border');
+    assert.ok(!mLayout.topShadow.includes('inset'), `Topbar should have no inset hairline border, got "${mLayout.topShadow}"`);
+    assert.ok(!mLayout.dockShadow.includes('inset'), `Dock should have no inset hairline border, got "${mLayout.dockShadow}"`);
     assert.ok(mLayout.topBlur.includes('blur('), 'Topbar should have standard backdrop-filter blur');
     assert.ok(mLayout.dockBlur.includes('blur('), 'Dock should have standard backdrop-filter blur');
-    const navBgImg = await mp.evaluate(() => getComputedStyle(document.querySelector('[data-toolbar="bold-flat"] .oms-toolbar-nav')).backgroundImage);
-    assert.ok(navBgImg.includes('linear-gradient'), `Bottom toolbar should use transparent gradient glass tray, got "${navBgImg}"`);
+    const navStyle = await mp.evaluate(() => {
+      const s = getComputedStyle(document.querySelector('[data-toolbar="bold-flat"] .oms-toolbar-nav'));
+      return { bgImg: s.backgroundImage, shadow: s.boxShadow };
+    });
+    assert.ok(navStyle.bgImg.includes('linear-gradient'), `Bottom toolbar should use transparent gradient glass tray, got "${navStyle.bgImg}"`);
+    assert.ok(!navStyle.shadow.includes('inset'), `Bottom toolbar should have no inset hairline border, got "${navStyle.shadow}"`);
     const activeNavBg = await mp.evaluate(() => getComputedStyle(document.querySelector('[data-toolbar="bold-flat"] .oms-nav-btn.is-active')).backgroundColor);
     assert.notEqual(activeNavBg, 'rgb(224, 49, 43)', `Active bold-flat tab must be frosted transparent glass, not solid red: ${activeNavBg}`);
     assert.ok(mLayout.canvasRect.top >= mLayout.topRect.bottom - 1, 'Canvas should not overlap topbar');
@@ -953,21 +961,33 @@ async function run() {
     const conSnapped = (await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim();
     assert.equal(conSnapped, '0', `Magnetic zero-snap must catch Contrast on 0, got ${conSnapped}`);
 
-    // Paced desktop wheel scroll: small trackpad deltas accumulate calmly instead of jumping every event
-    const conHit = dp.locator('[data-fix-key="contrast"] .oms-hwheel-hit');
-    const conHitBox = await conHit.boundingBox();
-    assert.ok(conHitBox, 'Contrast horizontal wheel hit area missing');
-    await dp.mouse.move(conHitBox.x + conHitBox.width * 0.5, conHitBox.y + conHitBox.height * 0.5);
-    await dp.mouse.wheel(0, -18);
-    await dp.mouse.wheel(0, -18);
-    await dp.waitForTimeout(80);
-    assert.equal((await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim(), '0', 'Small trackpad wheel ticks must accumulate before stepping');
-    await dp.mouse.wheel(0, -70);
-    await dp.waitForTimeout(80);
-    assert.equal((await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim(), '+5', 'Accumulated desktop wheel scroll must advance Contrast by +5');
-    await dp.mouse.wheel(0, 100);
-    await dp.waitForTimeout(80);
-    assert.equal((await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim(), '0', 'Single notched wheel down must step Contrast back to 0');
+    // Damped desktop wheel scroll: 160px smooth threshold + 115ms burst cooldown + 1:1 notched return
+    const wheelRes = await dp.evaluate(() => {
+      const hit = document.querySelector('[data-fix-key="contrast"] .oms-hwheel-hit');
+      const valEl = document.querySelector('[data-fix-key="contrast"] .oms-hwheel-val');
+      if (!hit || !valEl) return null;
+      const fire = (dy) => hit.dispatchEvent(new WheelEvent('wheel', { deltaY: dy, deltaMode: 0, cancelable: true, bubbles: true }));
+      fire(-35);
+      fire(-35);
+      const v1 = valEl.textContent?.trim();
+      fire(-55);
+      fire(-55);
+      const v2 = valEl.textContent?.trim();
+      fire(-100);
+      const vBurst = valEl.textContent?.trim();
+      return { v1, v2, vBurst };
+    });
+    assert.ok(wheelRes, 'Contrast horizontal wheel hit area missing');
+    assert.equal(wheelRes.v1, '0', `Small trackpad wheel ticks (<160px) must stay at 0, got ${wheelRes.v1}`);
+    assert.equal(wheelRes.v2, '+5', `Accumulated smooth scroll (>=160px) must advance Contrast by +5, got ${wheelRes.v2}`);
+    assert.equal(wheelRes.vBurst, '+5', `Wheel burst during cooldown must stay at +5, got ${wheelRes.vBurst}`);
+    await dp.waitForTimeout(160);
+    await dp.evaluate(() => {
+      const hit = document.querySelector('[data-fix-key="contrast"] .oms-hwheel-hit');
+      hit?.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, deltaMode: 0, cancelable: true, bubbles: true }));
+    });
+    await dp.waitForTimeout(60);
+    assert.equal((await dp.locator('[data-fix-key="contrast"] .oms-hwheel-val').textContent())?.trim(), '0', 'Single notched wheel down after cooldown must step Contrast back to 0');
 
     // Desktop direct inline exact-value entry: Enter commits, Escape cancels, scaled Light maps 25 -> +25
     await dp.click('[data-fix-key="contrast"] .oms-hwheel-val');

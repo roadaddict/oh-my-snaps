@@ -43,7 +43,7 @@ import { CORE_LOOKS, filterLooks, ORIGINAL_LOOK } from '../../src/engine/looks-c
 import { applyRecipeToThumbPixels, parseCubeLut, parseXmpPreset, sampleLut33 } from '../../src/engine/lut-store.ts';
 import { isSupportedPhotoFile, sniffHeifContainer } from '../../src/engine/decoder.ts';
 import { pcWeight } from '../../src/ts/color/hsl-pointcolor.ts';
-import { WHEEL_PX_PER_STEP, createWheelAccumulator, createZeroDetent, fmtDialValue, parseDialInput, resolveZeroSnapTarget } from '../../src/ui/tactile-dial.ts';
+import { WHEEL_NOTCH_PX, WHEEL_SMOOTH_PX, WHEEL_STEP_COOLDOWN_MS, createWheelAccumulator, createZeroDetent, fmtDialValue, parseDialInput, resolveZeroSnapTarget } from '../../src/ui/tactile-dial.ts';
 import { computeClippingFlags } from '../../src/ui/histogram-view.ts';
 import { shouldDockDesktopPad } from '../../src/ui/tactile-pad.ts';
 
@@ -862,33 +862,46 @@ test('fmtDialValue and parseDialInput format 0..100 integers and parse exact des
   assert.equal(parseDialInput('abc', { min: -100, max: 100, step: 1, displayScale: 1 }), null);
 });
 
-test('createWheelAccumulator paces trackpad micro-deltas and keeps notched mouse wheels 1:1', () => {
-  const acc = createWheelAccumulator(WHEEL_PX_PER_STEP, 400);
+test('createWheelAccumulator damps trackpad scrolling with 160px threshold, cooldown, and zero dwell', () => {
+  const acc = createWheelAccumulator({
+    notchPx: WHEEL_NOTCH_PX,
+    smoothPx: WHEEL_SMOOTH_PX,
+    cooldownMs: WHEEL_STEP_COOLDOWN_MS,
+    idleResetMs: 400,
+  });
 
-  // Small trackpad events accumulate quietly until thresholdPx is reached
-  assert.equal(acc.push(18, 0, 0), 0);
-  assert.equal(acc.push(24, 0, 20), 0);
-  assert.equal(acc.push(24, 0, 40), 0);
-  assert.equal(acc.push(30, 0, 60), 1);
-  // Resets after stepping so next tiny delta does not double-fire
-  assert.equal(acc.push(20, 0, 80), 0);
+  // Smooth trackpad micro-deltas require 160px before stepping once
+  assert.equal(acc.push(40, 0, 0), 0);
+  assert.equal(acc.push(40, 0, 20), 0);
+  assert.equal(acc.push(40, 0, 40), 0);
+  assert.equal(acc.push(40, 0, 60), 1);
+
+  // Rapid inertia events inside 115ms cooldown are dropped instead of banking extra steps
+  assert.equal(acc.push(120, 0, 90), 0);
+  assert.equal(acc.push(120, 0, 150), 0);
+  assert.equal(acc.push(120, 0, 180), 1);
+
+  // Zero-crossing dwell hold pauses emission for 220ms
+  acc.hold(220, 200);
+  assert.equal(acc.push(160, 0, 300), 0);
+  assert.equal(acc.push(160, 0, 419), 0);
+  assert.equal(acc.push(100, 0, 421), 1);
 
   // Direction reversal clears stale opposite delta
-  assert.equal(acc.push(50, 0, 100), 0);
-  assert.equal(acc.push(-40, 0, 120), 0);
-  assert.equal(acc.push(-60, 0, 140), -1);
+  assert.equal(acc.push(80, 0, 700), 0);
+  assert.equal(acc.push(-80, 0, 720), 0);
+  assert.equal(acc.push(-80, 0, 740), -1);
 
-  // Idle gap (>400ms) resets leftover accumulator
-  assert.equal(acc.push(70, 0, 200), 0);
-  assert.equal(acc.push(50, 0, 650), 0);
-  assert.equal(acc.push(50, 0, 690), 1);
+  // Idle gap (>400ms) resets leftover accumulator (smooth deltas < notchPx)
+  assert.equal(acc.push(90, 0, 1000), 0);
+  assert.equal(acc.push(90, 0, 1450), 0);
+  assert.equal(acc.push(70, 0, 1480), 1);
 
-  // Notched mouse wheels (pixel 100/120 and Firefox line mode 3) step exactly once per notch
-  assert.equal(acc.push(-100, 0, 900), -1);
-  assert.equal(acc.push(120, 0, 1200), 1);
-  assert.equal(acc.push(120, 0, 1500), 1);
-  assert.equal(acc.push(3, 1, 1800), 1);
-  assert.equal(acc.push(0, 0, 1850), 0);
+  // Discrete mouse wheel notches (±100, ±120, Firefox line mode 3) step 1:1 when spaced past cooldown
+  assert.equal(acc.push(-100, 0, 1800), -1);
+  assert.equal(acc.push(120, 0, 2100), 1);
+  assert.equal(acc.push(3, 1, 2400), 1);
+  assert.equal(acc.push(0, 0, 2600), 0);
 });
 
 test('computeClippingFlags detects shadow and highlight channel clipping', () => {

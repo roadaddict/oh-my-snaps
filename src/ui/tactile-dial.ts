@@ -285,31 +285,58 @@ export function createZeroDetent(opts: ZeroDetentOptions) {
   };
 }
 
-export const WHEEL_PX_PER_STEP = 96;
+export const WHEEL_NOTCH_PX = 96;
+export const WHEEL_SMOOTH_PX = 160;
+export const WHEEL_STEP_COOLDOWN_MS = 115;
+export const WHEEL_ZERO_DWELL_MS = 220;
 const WHEEL_IDLE_RESET_MS = 400;
 
-export function createWheelAccumulator(thresholdPx = WHEEL_PX_PER_STEP, idleResetMs = WHEEL_IDLE_RESET_MS) {
+export interface WheelAccumulatorOptions {
+  notchPx?: number;
+  smoothPx?: number;
+  cooldownMs?: number;
+  idleResetMs?: number;
+}
+
+export function createWheelAccumulator(opts: WheelAccumulatorOptions = {}) {
+  const notchPx = opts.notchPx ?? WHEEL_NOTCH_PX;
+  const smoothPx = opts.smoothPx ?? WHEEL_SMOOTH_PX;
+  const cooldownMs = opts.cooldownMs ?? WHEEL_STEP_COOLDOWN_MS;
+  const idleResetMs = opts.idleResetMs ?? WHEEL_IDLE_RESET_MS;
   let accum = 0;
-  let lastTs = -Infinity;
+  let lastEventTs = -Infinity;
+  let blockUntilTs = -Infinity;
 
   return {
     push(rawDelta: number, deltaMode = 0, nowMs = Date.now()): -1 | 0 | 1 {
       if (!Number.isFinite(rawDelta) || rawDelta === 0) return 0;
       const modeScale = deltaMode === 1 ? 32 : deltaMode === 2 ? 240 : 1;
       const px = rawDelta * modeScale;
-      if (nowMs - lastTs > idleResetMs || (accum !== 0 && Math.sign(px) !== Math.sign(accum))) {
+      if (nowMs < blockUntilTs) {
+        lastEventTs = nowMs;
+        return 0;
+      }
+      if (nowMs - lastEventTs > idleResetMs || (accum !== 0 && Math.sign(px) !== Math.sign(accum))) {
         accum = 0;
       }
-      lastTs = nowMs;
+      lastEventTs = nowMs;
+      const isNotch = deltaMode !== 0 || Math.abs(px) >= notchPx;
+      const threshold = isNotch ? notchPx : smoothPx;
       accum += px;
-      if (Math.abs(accum) < thresholdPx) return 0;
+      if (Math.abs(accum) < threshold) return 0;
       const dir: -1 | 1 = accum > 0 ? 1 : -1;
       accum = 0;
+      blockUntilTs = nowMs + cooldownMs;
       return dir;
+    },
+    hold(extraMs: number, nowMs = Date.now()) {
+      accum = 0;
+      blockUntilTs = Math.max(blockUntilTs, nowMs + extraMs);
     },
     reset() {
       accum = 0;
-      lastTs = -Infinity;
+      lastEventTs = -Infinity;
+      blockUntilTs = -Infinity;
     },
   };
 }
@@ -588,7 +615,8 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
   track.addEventListener('wheel', (e) => {
     if (cfg.allowHorizontalScroll && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     e.preventDefault();
-    const dir = wheelAccum.push(-e.deltaY, e.deltaMode, e.timeStamp || Date.now());
+    const evTs = e.timeStamp || Date.now();
+    const dir = wheelAccum.push(-e.deltaY, e.deltaMode, evTs);
     if (dir === 0) return;
     cfg.onFocus?.();
     const mult = e.shiftKey ? (cfg.step >= dispScale * 5 - 1e-5 ? 4 : 5) : 1;
@@ -606,8 +634,12 @@ export function createVerticalDrum(initial: TactileDialConfig): TactileDialHandl
     if (Math.abs(next - value) < 1e-5) return;
     const targetRef = snapTarget ?? cfg.defaultValue;
     const crossedZero = Math.sign(value - targetRef) !== 0 && Math.sign(next - targetRef) === 0;
-    if (crossedZero) hapticDetent();
-    else hapticTick();
+    if (crossedZero) {
+      wheelAccum.hold(WHEEL_ZERO_DWELL_MS, evTs);
+      hapticDetent();
+    } else {
+      hapticTick();
+    }
     value = next;
     syncVisual();
     cfg.onInput(value);
@@ -934,7 +966,8 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
   hit.addEventListener('wheel', (e) => {
     e.preventDefault();
     const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY;
-    const dir = wheelAccum.push(rawDelta, e.deltaMode, e.timeStamp || Date.now());
+    const evTs = e.timeStamp || Date.now();
+    const dir = wheelAccum.push(rawDelta, e.deltaMode, evTs);
     if (dir === 0) return;
     cfg.onFocus?.();
     const mult = e.shiftKey ? (cfg.step >= dispScale * 5 - 1e-5 ? 4 : 5) : 1;
@@ -952,8 +985,12 @@ export function createHorizontalWheel(initial: TactileDialConfig): TactileDialHa
     if (Math.abs(next - value) < 1e-5) return;
     const targetRef = snapTarget ?? cfg.defaultValue;
     const crossedZero = Math.sign(value - targetRef) !== 0 && Math.sign(next - targetRef) === 0;
-    if (crossedZero) hapticDetent();
-    else hapticTick();
+    if (crossedZero) {
+      wheelAccum.hold(WHEEL_ZERO_DWELL_MS, evTs);
+      hapticDetent();
+    } else {
+      hapticTick();
+    }
     value = next;
     syncVisual();
     cfg.onInput(value);
