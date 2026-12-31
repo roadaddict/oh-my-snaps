@@ -708,7 +708,16 @@ async function run() {
       return p && !p.classList.contains('is-off') && p.textContent?.includes('Emulsion') && (!n || n.classList.contains('is-off'));
     }, null, { timeout: 6000 });
     await mp.click('.oms-effects-panel [data-edge-prev]');
-    await mp.waitForTimeout(420);
+    await mp.waitForFunction(() => {
+      const rail = document.querySelector('.oms-effects-panel .oms-vdrum-rail');
+      const h = document.querySelector('[data-effect-key="halation"] .oms-vdrum-track');
+      if (!rail || !h) return false;
+      const rr = rail.getBoundingClientRect();
+      const hr = h.getBoundingClientRect();
+      const prev = window.__omsPrevHalLeft;
+      window.__omsPrevHalLeft = rail.scrollLeft;
+      return hr.left >= rr.left + 8 && hr.right <= rr.right - 8 && prev === rail.scrollLeft;
+    }, null, { polling: 160, timeout: 6000 });
     await dragVerticalDrum(mp, '[data-effect-key="halation"]', 48);
 
     // Hold drag on Grain drum to verify gorgeous 0.28 dim fade
