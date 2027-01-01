@@ -9,12 +9,9 @@ export type UiThemeId =
   | 'swiss-mono';
 
 export type ToolbarStyleId =
-  | 'tactile-pill'
   | 'bold-flat'
-  | 'swiss-type'
-  | 'fuji-tactile'
+  | 'tactile-pill'
   | 'liquid-capsule'
-  | 'expanding-pill'
   | 'pure-minimal';
 
 export interface UiThemeSpec {
@@ -74,24 +71,9 @@ export const TOOLBAR_STYLES: readonly ToolbarStyleSpec[] = [
     subtitle: 'Clean matte darkroom text pills · soft tonal active capsule',
   },
   {
-    id: 'swiss-type',
-    name: 'Bold Type',
-    subtitle: 'Flat Swiss editorial · heavy uppercase labels · top bar',
-  },
-  {
-    id: 'fuji-tactile',
-    name: 'Fuji X-Dial',
-    subtitle: 'Machined recessed bar · glowing LED · mono labels',
-  },
-  {
     id: 'liquid-capsule',
     name: 'Liquid Glass',
     subtitle: 'Smoked glass capsule · frosted reflex pill · breathing edge glow',
-  },
-  {
-    id: 'expanding-pill',
-    name: 'Expanding Pill',
-    subtitle: 'Solid ivory active pill · bare inactive icons',
   },
   {
     id: 'pure-minimal',
@@ -124,10 +106,7 @@ function loadToolbar(): ToolbarStyleId {
     if (
       raw === 'tactile-pill' ||
       raw === 'bold-flat' ||
-      raw === 'swiss-type' ||
-      raw === 'fuji-tactile' ||
       raw === 'liquid-capsule' ||
-      raw === 'expanding-pill' ||
       raw === 'pure-minimal'
     ) {
       return raw;
@@ -200,7 +179,6 @@ export function openThemeShowcaseModal(onChange?: () => void): void {
       const selected = tb.id === activeToolbar;
       const items = PREVIEW_TABS.map(
         (t) => `<span class="oms-pv-tab${t.id === previewTab ? ' is-on' : ''}" data-pv-tab="${t.id}">
-          <span class="oms-pv-led" aria-hidden="true"></span>
           <span class="oms-pv-ic">${t.icon}</span>
           <span class="oms-pv-lbl">${t.label}</span>
           <span class="oms-pv-dot" aria-hidden="true"></span>

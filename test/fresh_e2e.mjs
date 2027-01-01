@@ -338,6 +338,9 @@ async function run() {
     await mp.waitForSelector('[data-act="styles"]');
     await mp.click('[data-act="styles"]');
     await mp.waitForSelector('.oms-styles-ov [data-tb="liquid-capsule"]');
+    const tbStyleIds = await mp.locator('.oms-styles-ov .oms-tb-card').evaluateAll((els) => els.map((e) => e.dataset.tb));
+    assert.deepEqual(tbStyleIds, ['bold-flat', 'tactile-pill', 'liquid-capsule', 'pure-minimal'], `Expected 4 kept toolbar styles, got ${JSON.stringify(tbStyleIds)}`);
+    assert.equal(await mp.locator('.oms-styles-ov [data-tb="swiss-type"], .oms-styles-ov [data-tb="fuji-tactile"], .oms-styles-ov [data-tb="expanding-pill"]').count(), 0, 'Removed toolbar styles must not appear in Styles modal');
     await mp.click('.oms-styles-ov [data-tb="liquid-capsule"]');
     await mp.click('.oms-styles-ov [data-th="liquid-glass"]');
     await mp.click('.oms-styles-ov [data-close]');
