@@ -207,20 +207,37 @@ async function run() {
     await mp.click('[data-gal-tips-show]');
     await mp.waitForFunction(() => document.querySelectorAll('.oms-gal-tip-card').length === 6, null, { timeout: 3000 });
 
-    // PWA update progress bar & Reload hint
+    // Flat black PWA update chip (auto-apply, no confirmation buttons)
     await mp.evaluate(() => window.__omsPwaUpdatePreview?.('installing', 0.64));
     await mp.waitForSelector('.oms-pwa-update.is-show.is-installing');
     const pwaInst = await mp.evaluate(() => {
+      const el = document.querySelector('.oms-pwa-update');
+      const cs = el ? getComputedStyle(el) : null;
       const msg = document.querySelector('.oms-pwa-msg')?.textContent?.trim() || '';
       const bar = document.querySelector('.oms-pwa-progress-bar');
-      return { msg, width: bar ? bar.style.width : '', rectW: bar ? bar.getBoundingClientRect().width : 0 };
+      return {
+        msg,
+        width: bar ? bar.style.width : '',
+        rectW: bar ? bar.getBoundingClientRect().width : 0,
+        bg: cs?.backgroundColor || '',
+        backdrop: cs?.backdropFilter || '',
+        radius: cs?.borderRadius || '',
+        reloadCount: document.querySelectorAll('[data-pwa-reload]').length,
+        dismissCount: document.querySelectorAll('[data-pwa-dismiss]').length,
+      };
     });
-    assert.ok(pwaInst.msg.includes('64%'), `Expected PWA installing msg to include 64%, got "${pwaInst.msg}"`);
+    assert.equal(pwaInst.msg, 'Updating… 64%', `Expected "Updating… 64%", got "${pwaInst.msg}"`);
     assert.ok(pwaInst.width === '64%' && pwaInst.rectW > 0, `Expected PWA progress bar width 64% (>0px), got ${JSON.stringify(pwaInst)}`);
-    await mp.evaluate(() => window.__omsPwaUpdatePreview?.('ready'));
-    await mp.waitForSelector('.oms-pwa-update.is-show.is-ready [data-pwa-reload]:visible');
-    assert.equal((await mp.locator('.oms-pwa-msg').textContent())?.trim(), 'Update ready', 'Expected Update ready label');
-    await mp.click('[data-pwa-dismiss]');
+    assert.equal(pwaInst.bg, 'rgb(11, 11, 13)', `Expected flat black #0B0B0D bg, got ${pwaInst.bg}`);
+    assert.equal(pwaInst.backdrop, 'none', `Expected no backdrop blur on flat update chip, got ${pwaInst.backdrop}`);
+    assert.equal(pwaInst.radius, '8px', `Expected 8px machined radius on update chip, got ${pwaInst.radius}`);
+    assert.equal(pwaInst.reloadCount, 0, 'Expected no Reload confirmation button');
+    assert.equal(pwaInst.dismissCount, 0, 'Expected no Dismiss confirmation button');
+    await mp.evaluate(() => window.__omsPwaUpdatePreview?.('reloading'));
+    await mp.waitForSelector('.oms-pwa-update.is-show.is-reloading');
+    assert.equal((await mp.locator('.oms-pwa-msg').textContent())?.trim(), 'Updating…', 'Expected "Updating…" during reload');
+    assert.equal(await mp.locator('.oms-pwa-progress-bar').evaluate((el) => el.style.width), '100%', 'Expected 100% progress bar during reload');
+    await mp.evaluate(() => window.__omsPwaUpdatePreview?.('hide'));
     await mp.waitForFunction(() => !document.querySelector('.oms-pwa-update')?.classList.contains('is-show'), null, { timeout: 3000 });
 
     await maybeShot(mp, 'revamp_mobile_gallery.png');

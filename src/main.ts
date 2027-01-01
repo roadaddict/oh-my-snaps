@@ -34,6 +34,7 @@ initTheme();
 registerPwaServiceWorker();
 
 window.addEventListener('pagehide', () => {
+  void editorHandle?.flushEdits();
   editorHandle?.dispose();
   editorHandle = null;
 });

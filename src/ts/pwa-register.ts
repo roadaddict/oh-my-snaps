@@ -7,14 +7,13 @@ export function registerPwaServiceWorker(): void {
   const win = window as unknown as {
     __TAURI__?: unknown;
     Capacitor?: { isNativePlatform?: () => boolean };
-    __omsPwaUpdatePreview?: (state: 'installing' | 'ready' | 'reloading' | 'hide', progress?: number | null) => void;
+    __omsPwaUpdatePreview?: (state: 'installing' | 'reloading' | 'hide', progress?: number | null) => void;
     __csCoiReloadExpected?: boolean;
     tourMaybeShow?: () => void;
   };
   const banner = createPwaUpdateBanner();
   win.__omsPwaUpdatePreview = (state, progress) => {
     if (state === 'installing') banner.showInstalling(progress);
-    else if (state === 'ready') banner.showReady(() => banner.showReloading());
     else if (state === 'reloading') banner.showReloading();
     else banner.hide();
   };
@@ -83,11 +82,15 @@ export function registerPwaServiceWorker(): void {
     window.location.reload();
   };
 
-  const showWorkerReady = (worker: ServiceWorker) => {
-    banner.showReady(() => {
-      banner.showReloading();
+  const applyWorkerUpdate = (worker: ServiceWorker, immediate = false) => {
+    banner.showReloading();
+    if (immediate) {
       worker.postMessage({ type: 'SKIP_WAITING' });
-    });
+      return;
+    }
+    window.setTimeout(() => {
+      worker.postMessage({ type: 'SKIP_WAITING' });
+    }, 220);
   };
 
   navigator.serviceWorker.addEventListener('message', (event) => {
@@ -118,7 +121,7 @@ export function registerPwaServiceWorker(): void {
         return;
       }
       if (reg.waiting) {
-        if (hadController) showWorkerReady(reg.waiting);
+        if (hadController) applyWorkerUpdate(reg.waiting, true);
         else reg.waiting.postMessage({ type: 'SKIP_WAITING' });
       }
       if (!window.crossOriginIsolated && reg.active && !navigator.serviceWorker.controller) {
@@ -135,6 +138,7 @@ export function registerPwaServiceWorker(): void {
           checkForUpdate();
         }
       });
+      window.addEventListener('online', checkForUpdate);
       reg.addEventListener('updatefound', () => {
         const nextWorker = reg.installing;
         if (!nextWorker) return;
@@ -143,7 +147,7 @@ export function registerPwaServiceWorker(): void {
         }
         nextWorker.addEventListener('statechange', () => {
           if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
-            showWorkerReady(nextWorker);
+            applyWorkerUpdate(nextWorker);
           } else if (nextWorker.state === 'redundant' && hadController) {
             banner.hide();
           } else if (nextWorker.state === 'activated' && !window.crossOriginIsolated) {

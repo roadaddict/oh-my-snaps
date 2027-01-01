@@ -4039,27 +4039,21 @@ button { cursor: pointer; }
   position: fixed;
   top: calc(env(safe-area-inset-top) + 62px);
   left: 50%;
-  transform: translateX(-50%) translateY(-16px);
+  transform: translateX(-50%) translateY(-12px);
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  min-height: 36px;
-  padding: 5px 14px 7px;
-  border-radius: 999px;
+  gap: 8px;
+  min-height: 30px;
+  padding: 5px 12px 7px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   overflow: hidden;
-  background:
-    radial-gradient(80% 100% at 50% 115%, color-mix(in srgb, var(--oms-accent) 32%, transparent) 0%, transparent 72%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(14, 16, 22, 0.86) 100%);
-  -webkit-backdrop-filter: blur(var(--oms-dock-blur)) saturate(var(--oms-dock-sat));
-  backdrop-filter: blur(var(--oms-dock-blur)) saturate(var(--oms-dock-sat));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 color-mix(in srgb, var(--oms-accent) 42%, transparent),
-    0 12px 28px rgba(0, 0, 0, 0.50);
-  color: #F4F4F5;
+  background: #0B0B0D;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  color: #E4E4E7;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 200ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
   z-index: 95;
   white-space: nowrap;
 }
@@ -4067,67 +4061,29 @@ button { cursor: pointer; }
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
-.oms-pwa-update.is-ready {
-  padding-right: 6px;
-  pointer-events: auto;
-}
 .oms-pwa-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--oms-accent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--oms-accent) 80%, transparent);
   flex: 0 0 auto;
 }
 .oms-pwa-update.is-installing .oms-pwa-dot {
   animation: oms-pwa-pulse 1.2s ease-in-out infinite;
 }
 .oms-pwa-msg {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: -0.005em;
-  color: #F4F4F5;
+  letter-spacing: 0.01em;
+  color: #E4E4E7;
 }
-.oms-pwa-reload-btn {
-  border: 0;
-  border-radius: 999px;
-  height: 26px;
-  padding: 0 11px;
-  background: #F7F5F0;
-  color: #09090B;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  transition: opacity 140ms ease, transform 120ms ease;
-}
-.oms-pwa-reload-btn:hover:not(:disabled) { opacity: 0.92; }
-.oms-pwa-reload-btn:active:not(:disabled) { transform: scale(0.95); }
-.oms-pwa-reload-btn:disabled { opacity: 0.5; cursor: default; }
-.oms-pwa-dismiss-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  color: #D4D4D8;
-  font-size: 15px;
-  line-height: 1;
-  padding: 0;
-  cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
-}
-.oms-pwa-dismiss-btn:hover { background: rgba(255, 255, 255, 0.16); color: #FFFFFF; }
 .oms-pwa-progress {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 2.5px;
-  background: rgba(255, 255, 255, 0.10);
+  height: 2px;
+  background: rgba(255, 255, 255, 0.08);
   overflow: hidden;
   pointer-events: none;
 }
@@ -4136,7 +4092,6 @@ button { cursor: pointer; }
   height: 100%;
   width: 0;
   background: var(--oms-accent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--oms-accent) 75%, transparent);
   transition: width 220ms ease;
 }
 .oms-pwa-progress-bar.is-indeterminate {
