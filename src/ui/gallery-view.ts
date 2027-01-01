@@ -142,35 +142,18 @@ export function mountGalleryView(
           ? `${String(visible.length).padStart(2, '0')}/${totalPad}`
           : totalPad;
 
-    // Exact 3-control header matching Screenshot 13.09.50 (Favs, Styles, Select)
+    // Minimal top header — Favs & Select live in the bottom 3-key console
     header.innerHTML = `<div class="oms-gal-inner">
       <div class="oms-gal-brand">
         <span class="oms-wordmark font-display">Oh My Snaps</span>
         <span class="oms-count tabular-nums">${countLabel}</span>
       </div>
       <div class="oms-gal-actions">
-        ${selecting
-          ? `<span class="oms-sel-hdr-count tabular-nums">${selected.size} sel</span>
-             <button type="button" class="oms-gal-done-btn" data-ga="select">Done</button>`
-          : `<button type="button" class="oms-gal-ic${favOnly ? ' is-on' : ''}" data-ga="fav" aria-label="${favOnly ? 'Show all photos' : 'Show favourite photos'}" aria-pressed="${favOnly}">${ICONS.heart}</button>
-             <button type="button" class="oms-gal-ic" data-ga="styles" aria-label="Interface and toolbar styles">${ICONS.palette}</button>
-             <button type="button" class="oms-gal-select-btn" data-ga="select">Select</button>`}
+        <button type="button" class="oms-gal-ic" data-ga="styles" aria-label="Interface and toolbar styles">${ICONS.palette}</button>
       </div>
     </div>`;
 
-    header.querySelector('[data-ga="fav"]')?.addEventListener('click', () => {
-      viewMode = viewMode === 'fav' ? 'all' : 'fav';
-      shouldCascade = true;
-      notifyState(viewMode === 'all' && !selecting);
-      render();
-    });
     header.querySelector('[data-ga="styles"]')?.addEventListener('click', () => openThemeShowcaseModal());
-    header.querySelector('[data-ga="select"]')?.addEventListener('click', () => {
-      selecting = !selecting;
-      selected.clear();
-      notifyState(!selecting);
-      render();
-    });
 
     // Discreet trash bar shown ONLY when trashed frames exist
     trashBar.hidden = trashed.length === 0 && viewMode !== 'trash';
@@ -335,12 +318,20 @@ export function mountGalleryView(
         const count = selected.size;
         const isTrash = viewMode === 'trash';
         dock.innerHTML = isTrash
-          ? `<button type="button" class="oms-sel-act" data-sa="restore"${count ? '' : ' disabled'}>Restore</button>
-             <span class="oms-sel-div"></span>
-             <button type="button" class="oms-sel-act oms-danger" data-sa="delete"${count ? '' : ' disabled'}>Delete</button>`
-          : `<button type="button" class="oms-sel-act" data-sa="fav"${count ? '' : ' disabled'}>${ICONS.heart}<span>Favourite</span></button>
-             <span class="oms-sel-div"></span>
-             <button type="button" class="oms-sel-act oms-danger" data-sa="trash"${count ? '' : ' disabled'}>${ICONS.trash}<span>Delete</span></button>`;
+          ? `<span class="oms-gal-sel-count tabular-nums">${count} sel</span>
+             <button type="button" class="oms-sel-act" data-sa="restore"${count ? '' : ' disabled'}>Restore</button>
+             <button type="button" class="oms-sel-act oms-danger" data-sa="delete"${count ? '' : ' disabled'}>Delete</button>
+             <button type="button" class="oms-gal-done-key" data-ga="select">Done</button>`
+          : `<span class="oms-gal-sel-count tabular-nums">${count} sel</span>
+             <button type="button" class="oms-sel-act" data-sa="fav"${count ? '' : ' disabled'}>${ICONS.heart}<span>Fav</span></button>
+             <button type="button" class="oms-sel-act oms-danger" data-sa="trash"${count ? '' : ' disabled'}>${ICONS.trash}<span>Del</span></button>
+             <button type="button" class="oms-gal-done-key" data-ga="select">Done</button>`;
+        dock.querySelector('[data-ga="select"]')?.addEventListener('click', () => {
+          selecting = false;
+          selected.clear();
+          notifyState(true);
+          render();
+        });
         dock.querySelector('[data-sa="fav"]')?.addEventListener('click', async () => {
           await cb.onToggleFavourite(Array.from(selected));
           selecting = false;
@@ -370,8 +361,22 @@ export function mountGalleryView(
           render();
         });
       } else {
-        dock.innerHTML = `<button type="button" class="oms-gal-add-pill" aria-label="Add photo"><span class="oms-gal-add-ic">${ICONS.plus}</span><span>Add photo</span></button>`;
-        dock.querySelector('.oms-gal-add-pill')?.addEventListener('click', () => fileInput.click());
+        dock.innerHTML = `<button type="button" class="oms-gal-sunken-key${favOnly ? ' is-on' : ''}" data-ga="fav" aria-label="${favOnly ? 'Show all photos' : 'Show favourite photos'}" aria-pressed="${favOnly}">${favOnly ? ICONS.heartFill : ICONS.heart}<span class="oms-gal-key-lbl">Favs</span></button>
+          <button type="button" class="oms-gal-add-key" aria-label="Add photo"><span class="oms-gal-add-ic">${ICONS.plus}</span><span>Add photo</span></button>
+          <button type="button" class="oms-gal-sunken-key" data-ga="select" aria-label="Select photos">${ICONS.selectBox}<span class="oms-gal-key-lbl">Select</span></button>`;
+        dock.querySelector('[data-ga="fav"]')?.addEventListener('click', () => {
+          viewMode = viewMode === 'fav' ? 'all' : 'fav';
+          shouldCascade = true;
+          notifyState(viewMode === 'all' && !selecting);
+          render();
+        });
+        dock.querySelector('.oms-gal-add-key')?.addEventListener('click', () => fileInput.click());
+        dock.querySelector('[data-ga="select"]')?.addEventListener('click', () => {
+          selecting = true;
+          selected.clear();
+          notifyState(false);
+          render();
+        });
       }
     }
 

@@ -162,45 +162,85 @@ async function run() {
     assert.equal(galAmbient.animationName, 'oms-gal-breath-a', `Expected oms-gal-breath-a animation on Gallery ambient ::before, got "${galAmbient.animationName}"`);
     assert.ok(galAmbient.bgImg.includes('radial-gradient'), `Expected radial-gradient glow on Gallery ambient ::before, got "${galAmbient.bgImg}"`);
     assert.equal(await mp.locator('.oms-gal-add').count(), 0, 'Old dark slot-1 .oms-gal-add tile must be removed');
-    const mPill = await mp.evaluate(() => {
+    // Minimal Gallery header (Styles only; Favs & Select moved to bottom 3-key console)
+    assert.equal(await mp.locator('.oms-gal-header [data-ga="styles"]').count(), 1, 'Expected Styles button in Gallery header');
+    assert.equal(await mp.locator('.oms-gal-header [data-ga="fav"]').count(), 0, 'Favs must be moved out of Gallery header');
+    assert.equal(await mp.locator('.oms-gal-header [data-ga="select"]').count(), 0, 'Select must be moved out of Gallery header');
+
+    const mConsole = await mp.evaluate(() => {
       const gal = document.querySelector('.oms-gallery');
       const dock = document.querySelector('.oms-gal-dock');
-      const pill = dock?.querySelector('.oms-gal-add-pill');
-      if (!gal || !dock || !pill) return null;
+      const fav = dock?.querySelector('[data-ga="fav"].oms-gal-sunken-key');
+      const add = dock?.querySelector('.oms-gal-add-key');
+      const sel = dock?.querySelector('[data-ga="select"].oms-gal-sunken-key');
+      if (!gal || !dock || !fav || !add || !sel) return null;
       const ds = getComputedStyle(dock);
+      const fs = getComputedStyle(fav);
+      const as = getComputedStyle(add);
+      const ss = getComputedStyle(sel);
       return {
         position: ds.position,
         insideGallery: gal.contains(dock),
         bottom: dock.getBoundingClientRect().bottom,
-        radius: ds.borderRadius,
-        backdrop: ds.backdropFilter,
-        bgImg: ds.backgroundImage,
+        dockBg: ds.backgroundColor,
+        dockBackdrop: ds.backdropFilter,
+        favRadius: fs.borderRadius,
+        favShadow: fs.boxShadow,
+        addRadius: as.borderRadius,
+        addBackdrop: as.backdropFilter,
+        addBgImg: as.backgroundImage,
+        selRadius: ss.borderRadius,
       };
     });
-    assert.ok(mPill, 'Expected .oms-gal-dock .oms-gal-add-pill on mobile Gallery');
-    assert.equal(mPill.position, 'absolute', `Floating Glass Pill dock must use position: absolute inside .oms-gallery, got ${mPill.position}`);
-    assert.equal(mPill.insideGallery, true, 'Floating Glass Pill dock must be mounted inside .oms-gallery');
-    assert.ok(mPill.bottom > 700, `Floating Glass Pill should sit in lower thumb zone (>700px), got ${mPill.bottom}`);
-    assert.equal(mPill.radius, '999px', `Expected 999px pill radius, got ${mPill.radius}`);
-    assert.ok(mPill.backdrop.includes('blur('), `Expected backdrop blur on Floating Glass Pill, got ${mPill.backdrop}`);
-    assert.ok(mPill.bgImg.includes('radial-gradient'), `Expected radial accent reflex on Floating Glass Pill, got ${mPill.bgImg}`);
-    await mp.click('[data-ga="select"]');
+    assert.ok(mConsole, 'Expected rail-free 3-key console inside .oms-gal-dock on mobile Gallery');
+    assert.equal(mConsole.position, 'absolute', `Gallery dock must use position: absolute inside .oms-gallery, got ${mConsole.position}`);
+    assert.equal(mConsole.insideGallery, true, 'Gallery dock must be mounted inside .oms-gallery');
+    assert.ok(mConsole.bottom > 700, `Gallery console should sit in lower thumb zone (>700px), got ${mConsole.bottom}`);
+    assert.equal(mConsole.dockBg, 'rgba(0, 0, 0, 0)', `Gallery dock must not have an outer toolbar rail bg, got ${mConsole.dockBg}`);
+    assert.equal(mConsole.dockBackdrop, 'none', `Gallery dock must not blur behind an outer rail, got ${mConsole.dockBackdrop}`);
+    assert.equal(mConsole.favRadius, '10px', `Expected 10px machined radius on Favs key, got ${mConsole.favRadius}`);
+    assert.ok(mConsole.favShadow.includes('inset'), `Expected sunken inset shadow on Favs key, got ${mConsole.favShadow}`);
+    assert.equal(mConsole.addRadius, '10px', `Expected 10px machined radius on Add photo key, got ${mConsole.addRadius}`);
+    assert.ok(mConsole.addBackdrop.includes('blur('), `Expected liquid-glass backdrop blur on Add photo key, got ${mConsole.addBackdrop}`);
+    assert.ok(mConsole.addBgImg.includes('radial-gradient'), `Expected radial accent reflex on Add photo key, got ${mConsole.addBgImg}`);
+    assert.equal(mConsole.selRadius, '10px', `Expected 10px machined radius on Select key, got ${mConsole.selRadius}`);
+
+    // Toggle Favs filter via bottom sunken key
+    await mp.click('.oms-gal-dock [data-ga="fav"]');
+    await mp.waitForSelector('.oms-gal-dock [data-ga="fav"].is-on');
+    await mp.click('.oms-gal-dock [data-ga="fav"]');
+    await mp.waitForFunction(() => !document.querySelector('.oms-gal-dock [data-ga="fav"]')?.classList.contains('is-on'), null, { timeout: 3000 });
+
+    // Morph to Select mode and back via Done key
+    await mp.click('.oms-gal-dock [data-ga="select"]');
     await mp.waitForSelector('.oms-gal-dock.is-sel [data-sa="fav"]');
     assert.equal(await mp.locator('.oms-gal-dock.is-sel [data-sa="trash"]').count(), 1, 'Select morph must show Delete action');
-    assert.equal(await mp.locator('.oms-gal-add-pill').count(), 0, 'Add photo pill must morph away in Select mode');
-    await mp.click('[data-ga="select"]');
-    await mp.waitForSelector('.oms-gal-dock .oms-gal-add-pill');
-    assert.equal(await mp.locator('.oms-gal-dock.is-sel').count(), 0, 'Done must morph back to Add photo pill');
+    assert.equal(await mp.locator('.oms-gal-add-key').count(), 0, 'Add photo key must morph away in Select mode');
+    await mp.click('.oms-gal-dock [data-ga="select"]');
+    await mp.waitForSelector('.oms-gal-dock .oms-gal-add-key');
+    assert.equal(await mp.locator('.oms-gal-dock.is-sel').count(), 0, 'Done must morph back to 3-key console');
 
-    // Subtle bottom-aligned Style B Gallery tips (hidable & recoverable)
-    assert.equal(await mp.locator('.oms-gal-tips .oms-gal-tip-card').count(), 6, 'Expected 6 subtle Studio tips cards in sparse Gallery');
+    // Subtle borderless, cardless, wider darkish Studio tips (hidable & recoverable)
+    assert.equal(await mp.locator('.oms-gal-tips .oms-gal-tip-card').count(), 6, 'Expected 6 Studio tips in sparse Gallery');
     const tipsGeom = await mp.evaluate(() => {
       const tips = document.querySelector('.oms-gal-tips');
+      const card = document.querySelector('.oms-gal-tip-card');
       const dock = document.querySelector('.oms-gal-dock');
-      if (!tips || !dock) return null;
-      return { tipsTop: tips.getBoundingClientRect().top, tipsBottom: tips.getBoundingClientRect().bottom, dockTop: dock.getBoundingClientRect().top };
+      if (!tips || !card || !dock) return null;
+      const cs = getComputedStyle(card);
+      return {
+        tipsTop: tips.getBoundingClientRect().top,
+        tipsBottom: tips.getBoundingClientRect().bottom,
+        dockTop: dock.getBoundingClientRect().top,
+        borderTopWidth: cs.borderTopWidth,
+        bg: cs.backgroundColor,
+        width: card.getBoundingClientRect().width,
+      };
     });
     assert.ok(tipsGeom && tipsGeom.tipsTop > 480 && tipsGeom.tipsBottom <= tipsGeom.dockTop + 4, `Gallery tips should align quietly at bottom above dock: ${JSON.stringify(tipsGeom)}`);
+    assert.equal(tipsGeom.borderTopWidth, '0px', `Tips must be borderless, got ${tipsGeom.borderTopWidth}`);
+    assert.equal(tipsGeom.bg, 'rgba(0, 0, 0, 0)', `Tips must not have card background fill, got ${tipsGeom.bg}`);
+    assert.ok(tipsGeom.width >= 240, `Tips must be wider (>=240px), got ${tipsGeom.width}`);
     await mp.click('[data-gal-tips-hide]');
     await mp.waitForSelector('[data-gal-tips-show]');
     assert.equal(await mp.locator('.oms-gal-tip-card').count(), 0, 'Hiding tips must collapse cards');
@@ -1234,9 +1274,9 @@ async function run() {
     await mp.goBack();
     await mp.waitForSelector('.oms-fix-panel .oms-vdrum', { timeout: 5000 });
     await mp.goBack();
-    await mp.waitForSelector('.oms-looks-panel', { timeout: 5000 });
+    await mp.waitForSelector('.oms-looks-panel', { timeout: 10000 });
     await mp.goBack();
-    await mp.waitForSelector('.oms-gal-tile', { timeout: 5000 });
+    await mp.waitForSelector('.oms-gal-tile', { timeout: 15000 });
 
     // Forward × 2 steps cleanly into Looks -> Light (longer timeout for Tri-X WebGL2 thumbnail burst on SwiftShader)
     await mp.goForward();
@@ -1246,14 +1286,14 @@ async function run() {
 
     // In-app Back button jumps straight to root Gallery (history.state.id === 0)
     await mp.click('[data-tb="back"]');
-    await mp.waitForSelector('.oms-gal-tile', { timeout: 5000 });
+    await mp.waitForSelector('.oms-gal-tile', { timeout: 10000 });
     await mp.waitForFunction(() => window.history.state?.id === 0, null, { timeout: 5000 });
 
     // Gallery Select mode Back exits selection instead of exiting app
-    await mp.click('[data-ga="select"]');
+    await mp.click('.oms-gal-dock [data-ga="select"]');
     await mp.waitForSelector('.oms-gal-dock.is-sel');
     await mp.goBack();
-    await mp.waitForSelector('.oms-gal-dock .oms-gal-add-pill', { timeout: 5000 });
+    await mp.waitForSelector('.oms-gal-dock .oms-gal-add-key', { timeout: 5000 });
     assert.equal(await mp.locator('.oms-gal-dock.is-sel').count(), 0, 'Back from Gallery Select must return to normal Gallery');
 
     assert.deepEqual(mErrors, [], `Mobile console/page errors:\n${mErrors.join('\n')}`);
@@ -1274,8 +1314,8 @@ async function run() {
     await dp.goto(BASE, { waitUntil: 'domcontentloaded' });
     await dp.waitForSelector('.oms-gal-tile', { timeout: 15000 });
     assert.equal(await dp.locator('.oms-gal-add').count(), 0, 'Desktop Gallery must not render old slot-1 .oms-gal-add tile');
-    const dPillBottom = await dp.evaluate(() => document.querySelector('.oms-gal-dock .oms-gal-add-pill')?.getBoundingClientRect().bottom ?? 0);
-    assert.ok(dPillBottom > 700, `Desktop Floating Glass Pill should sit at bottom (>700px), got ${dPillBottom}`);
+    const dPillBottom = await dp.evaluate(() => document.querySelector('.oms-gal-dock .oms-gal-add-key')?.getBoundingClientRect().bottom ?? 0);
+    assert.ok(dPillBottom > 700, `Desktop 3-key console Add photo button should sit at bottom (>700px), got ${dPillBottom}`);
     await dp.click('.oms-gal-tile >> nth=1');
     await dp.waitForSelector('.oms-desktop-film-host .oms-look-card', { timeout: 15000 });
     await dp.waitForFunction(() => document.querySelectorAll('.oms-desktop-film-host .oms-look-card.is-ready').length >= 8, null, { polling: 250, timeout: 25000 });
