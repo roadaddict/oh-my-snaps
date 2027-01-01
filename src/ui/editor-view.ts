@@ -382,7 +382,7 @@ export function mountEditorView(
   dockFx.innerHTML = '<span class="oms-dock-fx-a"></span><span class="oms-dock-fx-b"></span>';
   let dockFxTimer = 0;
 
-  const triggerDockFx = (tab: EditorTab, btn?: HTMLButtonElement) => {
+  const triggerDockFx = (btn?: HTMLButtonElement) => {
     let tapX = dock.clientWidth * 0.5;
     if (btn) {
       const dr = dock.getBoundingClientRect();
@@ -393,17 +393,14 @@ export function mountEditorView(
     }
     if (dockFxTimer) window.clearTimeout(dockFxTimer);
     dockFx.classList.remove('is-playing');
-    dockFx.dataset.fxTab = tab;
     dockFx.style.setProperty('--oms-tap-x', `${Math.round(tapX)}px`);
     void dockFx.offsetWidth;
     dockFx.classList.add('is-playing');
     dockFxTimer = window.setTimeout(() => {
       dockFx.classList.remove('is-playing');
       dockFxTimer = 0;
-    }, 1000);
+    }, 900);
   };
-
-  dock.dataset.dockTab = activeTab;
 
   const toolbarNav = createToolbarNav(
     activeTab,
@@ -411,7 +408,6 @@ export function mountEditorView(
       if (isDesktop && tab === 'film') return;
       if (activeTab === tab) return;
       activeTab = tab;
-      dock.dataset.dockTab = tab;
       fixState = { ...fixState, expanded: false };
       colourActiveTab = 'basic';
       pendingColourTab = null;
@@ -427,7 +423,7 @@ export function mountEditorView(
       desktopExcludeFilm: true,
       onTap: (tab, btn) => {
         if (isDesktop && tab === 'film') return;
-        triggerDockFx(tab, btn);
+        triggerDockFx(btn);
       },
     },
   );
@@ -780,7 +776,6 @@ export function mountEditorView(
     disposeToolPanel();
     syncChrome();
     root.dataset.activeTab = activeTab;
-    dock.dataset.dockTab = activeTab;
 
     if (activeTab === 'film') {
       mobileLooksHandle = createLooksPanel(buildLooksCallbacks('mobile'));
@@ -1406,7 +1401,6 @@ export function mountEditorView(
     if (targetTab === activeTab && targetSub === getCurrentSub()) return;
 
     activeTab = targetTab;
-    dock.dataset.dockTab = targetTab;
     pendingFixGroup = null;
     if (targetTab !== 'colour') colorMarkerPos = null;
 
